@@ -127,6 +127,7 @@ async function startRelay(token) {
       catch (e) { send({ type: "host_error", error: String(e && e.message || e) }); }
       return;
     }
+    if (m.msg.type === "remote_sessions") { send({ type: "host_sessions", cwd: agent ? agent.cwd : "", sessions: agent ? listSessions(agent.cwd) : [] }); return; }
     const line = agentHost.checkCommand(JSON.stringify(m.msg));
     if (line && agent) agent.pi.send(line);
   };
@@ -157,8 +158,8 @@ ipcMain.handle("verxl:agent-start", async (event, opts) => {
 });
 ipcMain.on("verxl:agent-send", (event, line) => { if (!fromVerxl(event)) return; const ok = agentHost.checkCommand(line); if (agent && ok) agent.pi.send(ok); });
 ipcMain.handle("verxl:agent-stop", async (event) => { guard(event); if (agent) { const a = agent; agent = null; a.pi.close(); } return true; });
-ipcMain.handle("verxl:agent-sessions", async (event, cwd) => {
-  guard(event);
+ipcMain.handle("verxl:agent-sessions", async (event, cwd) => { guard(event); return listSessions(cwd); });
+function listSessions(cwd) {
   const root = path.join(AGENT_DIR(), "sessions");
   const out = [];
   let dirs = []; try { dirs = fs.readdirSync(root); } catch { return []; }
@@ -183,7 +184,7 @@ ipcMain.handle("verxl:agent-sessions", async (event, cwd) => {
     }
   }
   return out.sort((a, b) => b.mtime - a.mtime).slice(0, 50);
-});
+}
 
 let tray = null, quitting = false;
 function makeTray() {
