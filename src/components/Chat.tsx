@@ -278,7 +278,7 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   {
     // TEMPORARY (2026-11-28): Bonsai 2.5 27B test on the Bulbasaur GPU.
     id: "bonsai-2.5-27b",
-    name: "Bulbasaur Bonsai 2.5 27B (32K) · Temporary",
+    name: "Bulbasaur Bonsai 2.5 27B (24K) · Temporary",
     tag: "Bare-Metal Reasoning Test",
     category: "bare-metal",
     promptRate: 0.10,
@@ -287,9 +287,9 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
     specialHoursPromptRate: null,
     specialHoursCompletionRate: null,
     specialHoursDesc: null,
-    context: "32,768 tokens (32K)",
-    contextTokens: 32768,
-    speed: "~20 TPS",
+    context: "24,576 tokens (24K)",
+    contextTokens: 24576,
+    speed: "~33 TPS",
     provider: "Prague Node 01 (Bulbasaur Bare-Metal)",
     isOfficialBridge: false,
     description: "Ternary Bonsai 2.5 27B (Qwen3.8-27B base, 1.76-bit) on the Prague GTX 1070 Ti. Thinking by default; slower than the 4B.",
