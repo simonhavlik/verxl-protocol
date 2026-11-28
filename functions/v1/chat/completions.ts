@@ -837,7 +837,15 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             },
           });
         } else {
+          const finishNonStream = async (): Promise<Response> => {
           const json = (await upstreamResponse.json()) as Record<string, any>;
+          if (!Array.isArray(json.choices) && json.error) {
+            // Upstream answered with an error object (node1 does this after committing a 200).
+            return new Response(JSON.stringify({ error: json.error }), {
+              status: 502,
+              headers: { "Content-Type": "application/json", ...protocolHeaders },
+            });
+          }
           const completionTokens = json.usage?.completion_tokens || 32;
           const promptTokens = json.usage?.prompt_tokens || estimatedPromptTokens;
           const computeCost =
@@ -962,6 +970,38 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
               ...protocolHeaders,
             },
           });
+          };
+
+          if (requestedModel === "bonsai-2.5-27b") {
+            // Bonsai can wait minutes behind background jobs on its single GPU slot, and
+            // Cloudflare drops a response that sends nothing for ~100 s (HTTP 524). Commit a
+            // 200 now and send spaces (leading JSON whitespace) until the answer is ready.
+            const encoder = new TextEncoder();
+            const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+            const writer = writable.getWriter();
+            writer.write(encoder.encode(" ")).catch(() => {});
+            const keepAlive = setInterval(() => {
+              writer.write(encoder.encode(" ")).catch(() => {});
+            }, 15000);
+            context.waitUntil((async () => {
+              try {
+                const res = await finishNonStream();
+                await writer.write(encoder.encode(await res.text()));
+              } catch {
+                await writer.write(encoder.encode(JSON.stringify({
+                  error: { message: "Bonsai failed before answering.", type: "upstream_error", code: "upstream_unavailable" },
+                }))).catch(() => {});
+              } finally {
+                clearInterval(keepAlive);
+                await writer.close().catch(() => {});
+              }
+            })());
+            return new Response(readable, {
+              status: 200,
+              headers: { "Content-Type": "application/json", "Cache-Control": "no-cache", ...protocolHeaders },
+            });
+          }
+          return await finishNonStream();
         }
       }
     } catch (err: any) {
