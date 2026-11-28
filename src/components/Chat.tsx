@@ -17,6 +17,7 @@ import {
 } from "../lib/chatCrypto";
 import { connectMetaMask } from "../lib/wallet";
 import { Portal } from "./Portal";
+import { CodeAgent } from "./CodeAgent";
 import {
   Plus,
   MessageSquare,
@@ -357,6 +358,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   } = useAuth();
 
   const balanceUsd = user ? Number(user.balance_usd) : 0.0;
+  const [mode, setModeState] = useState<"chat" | "code">(() => {
+    try { return new URLSearchParams(window.location.search).get("mode") === "code" || localStorage.getItem("vrxl_mode") === "code" ? "code" : "chat"; } catch { return "chat"; }
+  });
+  const setMode = (m: "chat" | "code") => { setModeState(m); try { localStorage.setItem("vrxl_mode", m); } catch {} };
 
   // Auth Modal State
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -2128,6 +2133,15 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     syncSessionToDb(updated);
   };
 
+  if (mode === "code") {
+    return (
+      <div className="flex h-[100dvh] min-h-0 w-full">
+        <CodeAgent token={authToken} models={modelList.map((m) => ({ id: m.id, name: m.name }))} onChat={() => setMode("chat")}
+          onSignIn={() => { setMode("chat"); setShowAuthModal(true); }} />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`relative flex min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100 max-lg:mx-0 max-lg:mt-0 max-lg:mb-0 lg:h-dvh lg:min-h-0 ${
@@ -2387,6 +2401,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             >
               <PanelLeft className="h-4 w-4" />
             </button>
+            <div className="flex shrink-0 border border-white/15 font-mono text-[11px]">
+              <button type="button" className="bg-[#b8f6dd] px-2.5 py-1 text-[#070a0f]">Chat</button>
+              <button type="button" onClick={() => setMode("code")} className="px-2.5 py-1 text-[#8b989e] hover:text-white">Code</button>
+            </div>
 
             {/* Model Selector Pill */}
             <div className="relative">
@@ -2662,6 +2680,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           >
             <Menu className="w-5 h-5" />
           </button>
+          <button type="button" onClick={() => setMode("code")} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] uppercase text-[#b8f6dd]" aria-label="Switch to Code">Code</button>
           <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14] active:border-[#b8f6dd]/60">
             <span className="pointer-events-none shrink-0 pl-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</span>
             <select

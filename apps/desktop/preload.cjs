@@ -1,8 +1,20 @@
-// Exposes one narrow call to verxl.com: run an app-only route step (e.g. the user's own ChatGPT sign-in) from this
-// computer's network. The main process checks the page origin and the destination before sending anything.
+// Exposes narrow calls to verxl.com: run an app-only route step (e.g. the user's own ChatGPT sign-in) from this
+// computer's network, and drive Verxl Code (pi, the coding agent) in a folder on this computer. The main process
+// checks the page origin, and for route steps the destination, before doing anything.
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("verxlNative", {
   platform: process.platform,
   request: (req) => ipcRenderer.invoke("verxl:provider-request", req),
+  agent: {
+    pickFolder: () => ipcRenderer.invoke("verxl:agent-pick-folder"),
+    start: (opts) => ipcRenderer.invoke("verxl:agent-start", opts),
+    send: (line) => ipcRenderer.send("verxl:agent-send", String(line)),
+    stop: () => ipcRenderer.invoke("verxl:agent-stop"),
+    onRecord: (fn) => {
+      const h = (_e, line) => fn(line);
+      ipcRenderer.on("verxl:agent-record", h);
+      return () => ipcRenderer.removeListener("verxl:agent-record", h);
+    },
+  },
 });

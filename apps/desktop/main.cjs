@@ -1,5 +1,7 @@
+const fs = require("fs");
 const path = require("path");
-const { app, BrowserWindow, ipcMain, net, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
+const agentHost = require("./agent-host.cjs");
 
 const APP_URL = "https://verxl.com/chat?app=1";
 const ALLOWED_ORIGIN = "https://verxl.com";
@@ -29,6 +31,75 @@ ipcMain.handle("verxl:provider-request", async (event, req) => {
   } finally {
     clearTimeout(timer);
   }
+});
+
+// Verxl Code: pi, the coding agent, runs here on this computer in a folder the person picks, one per window.
+// It uses this app's own Node (Electron in Node mode) and keeps its settings and sessions in the app's data folder.
+const agents = new Map(); // webContents id -> { pi, cwd, token }
+const fromVerxl = (event) => new URL(event.senderFrame.url).origin === ALLOWED_ORIGIN;
+
+function piCli() {
+  const dir = path.join(__dirname, "node_modules", "@earendil-works", "pi-coding-agent");
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+  const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.pi;
+  return path.join(dir, bin);
+}
+
+ipcMain.handle("verxl:agent-pick-folder", async (event) => {
+  if (!fromVerxl(event)) throw new Error("not allowed from this page");
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+    title: "Choose a folder for Code", properties: ["openDirectory", "createDirectory"],
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle("verxl:agent-start", async (event, opts) => {
+  if (!fromVerxl(event)) throw new Error("not allowed from this page");
+  const cwd = String((opts && opts.cwd) || "");
+  const token = String((opts && opts.token) || "");
+  if (!token) throw new Error("Sign in first.");
+  if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw new Error("That folder doesn't exist.");
+  const wc = event.sender;
+  const have = agents.get(wc.id);
+  if (have && have.cwd === cwd && have.token === token && !(opts && opts.restart)) return { cwd, where: "local", reused: true };
+  if (have) { agents.delete(wc.id); have.pi.close(); }
+  const agentDir = path.join(app.getPath("userData"), "pi-agent");
+  const models = await agentHost.verxlModelsJson(token);
+  agentHost.writeModelsJson(agentDir, models);
+  const m = agentHost.startModel(models, opts && opts.model);
+  const pi = agentHost.startPi({
+    command: process.execPath,
+    args: [piCli(), ...agentHost.PI_FLAGS, ...(m ? ["--model", m] : [])],
+    cwd,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", VERXL_TOKEN: token, PI_CODING_AGENT_DIR: agentDir, PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
+  });
+  const entry = { pi, cwd, token };
+  agents.set(wc.id, entry);
+  pi.onRecord((line) => { if (!wc.isDestroyed()) wc.send("verxl:agent-record", line); });
+  pi.onExit((e) => {
+    if (agents.get(wc.id) === entry) agents.delete(wc.id);
+    const error = e.error || (e.code ? String(e.stderr || "").slice(-400) : undefined);
+    if (!wc.isDestroyed()) wc.send("verxl:agent-record", JSON.stringify({ type: "host_exit", code: e.code ?? null, error }));
+  });
+  return { cwd, where: "local" };
+});
+
+ipcMain.on("verxl:agent-send", (event, line) => {
+  if (!fromVerxl(event)) return;
+  const a = agents.get(event.sender.id);
+  const ok = agentHost.checkCommand(line);
+  if (a && ok) a.pi.send(ok);
+});
+
+ipcMain.handle("verxl:agent-stop", async (event) => {
+  if (!fromVerxl(event)) return false;
+  const a = agents.get(event.sender.id);
+  if (a) { agents.delete(event.sender.id); a.pi.close(); }
+  return true;
+});
+
+app.on("web-contents-created", (_e, wc) => {
+  wc.once("destroyed", () => { const a = agents.get(wc.id); if (a) { agents.delete(wc.id); a.pi.close(); } });
 });
 
 function createWindow() {
