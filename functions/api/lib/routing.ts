@@ -10,6 +10,7 @@
 
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
+import { ChatGPTError, asSSE, complete as chatgptComplete, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
 
 export type Profile = string;   // a route's name, chosen by the user
 export type RouteSettings = { timeout_s?: number; slow_s?: number };
@@ -23,8 +24,10 @@ export function validRouteName(name: string): string | null {
 }
 
 // Gateways people commonly bring keys for. "verxl" means verxl's own billed models.
-export const PRESETS: Record<string, { name: string; base_url: string; key_optional?: boolean; note?: string }> = {
+export const PRESETS: Record<string, { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean }> = {
   verxl: { name: "Verxl models", base_url: "", note: "verxl's own models, billed from your balance" },
+  chatgpt: { name: "ChatGPT (sign in)", base_url: "https://chatgpt.com/backend-api/codex", signin: true,
+             note: "Your own ChatGPT plan, used only by your own apps. Sign in with a code; OpenAI's terms and plan limits apply." },
   kilo: { name: "Kilo Gateway", base_url: "https://api.kilo.ai/api/gateway", key_optional: true, note: "free models work without a key" },
   openrouter: { name: "OpenRouter", base_url: "https://openrouter.ai/api/v1" },
   deepseek: { name: "DeepSeek", base_url: "https://api.deepseek.com/v1" },
@@ -34,6 +37,10 @@ export const PRESETS: Record<string, { name: string; base_url: string; key_optio
   together: { name: "Together", base_url: "https://api.together.xyz/v1" },
   gemini: { name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai" },
   literouter: { name: "LiteRouter", base_url: "https://api.literouter.com/v1" },
+  xai: { name: "xAI (Grok)", base_url: "https://api.x.ai/v1" },
+  moonshot: { name: "Moonshot (Kimi)", base_url: "https://api.moonshot.ai/v1" },
+  xiaomi_plan: { name: "Xiaomi MiMo token plan", base_url: "https://token-plan-ams.xiaomimimo.com/v1" },
+  qwen_plan: { name: "Alibaba Qwen token plan", base_url: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" },
   custom: { name: "Custom (OpenAI-compatible)", base_url: "" },
 };
 
@@ -301,6 +308,35 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     const t0 = Date.now();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    if (p.preset === "chatgpt") {
+      try {
+        let tokens = JSON.parse((await decryptSecret(env, p.api_key_enc)) || "{}") as ChatGPTTokens;
+        const fresh = await refreshIfNeeded(tokens);
+        if (fresh) {
+          tokens = fresh;
+          await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
+        }
+        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal);
+        clearTimeout(timer);
+        const total = Date.now() - t0;
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: stream ? "stream" : null });
+        flush();
+        return new Response(stream ? asSSE(chat) : JSON.stringify(chat), {
+          status: 200,
+          headers: {
+            "Content-Type": stream ? "text/event-stream" : "application/json", "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "X-Verxl-Served-By, X-Verxl-Route", "X-Verxl-Served-By": label, "X-Verxl-Route": profile, "Cache-Control": "no-cache",
+          },
+        });
+      } catch (err: any) {
+        clearTimeout(timer);
+        const status = err instanceof ChatGPTError ? err.status : 0;
+        const outcome = status ? outcomeOf(status) : err?.name === "AbortError" ? "timeout" : "error";
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: status || null, latencyMs: Date.now() - t0, detail: String(err?.message || err).slice(0, 160) });
+        tried.push(`${label} (${outcome})`);
+        continue;
+      }
+    }
     try {
       let upstream: Response;
       if (p.preset === "verxl") {
