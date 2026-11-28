@@ -1,8 +1,6 @@
-// Verxl routing profiles: verxl-fast / verxl-slow / verxl-agentic.
-//
-// A user adds providers (verxl's own models, BYOK keys for known gateways, or any OpenAI-compatible
-// endpoint) and orders them into three profiles. Their apps call model "verxl-fast" (etc.) and the edge
-// walks the chain: skip providers over the user's caps or cooling down after a rate limit, move models
+// Verxl routes: each user builds their own named routes ("my-fast", "agent", anything) out of their own
+// providers (verxl's own models, BYOK keys for known gateways, or any OpenAI-compatible endpoint). The route's
+// name is the model id their apps call; nothing is predefined. The edge walks the route's chain: skip providers over the user's caps or cooling down after a rate limit, move models
 // that are failing or slow to the end, and fall through on errors before the first byte.
 // Every attempt is logged to verxl.routing_events, which feeds the Console's per-model, per-provider
 // and per-app statistics. BYOK traffic is free: the user pays their own providers. Steps that use
@@ -13,13 +11,16 @@
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
 
-export const PROFILES = ["fast", "slow", "agentic"] as const;
-export type Profile = (typeof PROFILES)[number];
-export const PROFILE_MODELS: Record<string, Profile> = {
-  "verxl-fast": "fast",
-  "verxl-slow": "slow",
-  "verxl-agentic": "agentic",
-};
+export type Profile = string;   // a route's name, chosen by the user
+export type RouteSettings = { timeout_s?: number; slow_s?: number };
+const RESERVED = new Set(["qwen3.5-4b-uncensored-64k", "qwen3.5-4b-uncensored-32k", "deepseek-v4.1-flash", "mimo-v2.6-flash", "bonsai-2.5-27b"]);
+
+/** Route names are model ids: lowercase letters, digits, dot, dash, underscore and slash; not a verxl model. */
+export function validRouteName(name: string): string | null {
+  if (!/^[a-z0-9][a-z0-9._\/-]{0,47}$/.test(name)) return "Use 1–48 lowercase letters, digits, . _ - or /.";
+  if (RESERVED.has(name)) return "That name is one of verxl's own models.";
+  return null;
+}
 
 // Gateways people commonly bring keys for. "verxl" means verxl's own billed models.
 export const PRESETS: Record<string, { name: string; base_url: string; key_optional?: boolean; note?: string }> = {
@@ -36,10 +37,9 @@ export const PRESETS: Record<string, { name: string; base_url: string; key_optio
   custom: { name: "Custom (OpenAI-compatible)", base_url: "" },
 };
 
-// How long to wait for the first byte before moving on, per profile.
-const FIRST_BYTE_TIMEOUT_MS: Record<Profile, number> = { fast: 45_000, agentic: 90_000, slow: 600_000 };
-// A model whose recent median exceeds this (seconds) is tried after the healthy ones.
-const SLOW_S: Record<Profile, number> = { fast: 25, agentic: 40, slow: 240 };
+// Per-route defaults: how long to wait for the first byte before moving on, and when a model counts as slow.
+const DEFAULT_TIMEOUT_S = 90;
+const DEFAULT_SLOW_S = 40;
 const COOLDOWN_AFTER_429_S = 300;
 const EVENT_RETENTION_DAYS = 30;
 
@@ -106,6 +106,8 @@ export function ensureSchema(): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS routing_events_user_time ON routing_events (user_id, created_at DESC);
+        ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+        ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0;
       `);
     })().catch((e) => {
       schemaReady = null;
@@ -180,15 +182,16 @@ export async function listProviders(userId: string): Promise<ProviderRow[]> {
   return queryPg<ProviderRow>("SELECT * FROM routing_providers WHERE user_id = $1 ORDER BY created_at", [userId]);
 }
 
-export async function getSteps(userId: string, keyId: string | null, profile: Profile): Promise<{ steps: Step[]; source: "key" | "account" | "none" }> {
-  const rows = await queryPg<{ api_key_id: string; steps: Step[] }>(
-    "SELECT api_key_id, steps FROM routing_profiles WHERE user_id = $1 AND profile = $2 AND api_key_id IN ('', $3)",
-    [userId, profile, keyId || ""],
+/** The caller's route with this name (a key-specific copy wins over the account's), or null if none. */
+export async function findRoute(userId: string, keyId: string | null, name: string): Promise<{ steps: Step[]; settings: RouteSettings } | null> {
+  const rows = await queryPg<{ api_key_id: string; steps: Step[]; settings: RouteSettings }>(
+    "SELECT api_key_id, steps, settings FROM routing_profiles WHERE user_id = $1 AND profile = $2 AND api_key_id IN ('', $3)",
+    [userId, name, keyId || ""],
   );
-  const own = rows.find((r) => r.api_key_id && r.api_key_id === keyId && (r.steps || []).length);
-  if (own) return { steps: own.steps, source: "key" };
+  const own = rows.find((r) => r.api_key_id && r.api_key_id === keyId);
   const acct = rows.find((r) => r.api_key_id === "");
-  return acct && (acct.steps || []).length ? { steps: acct.steps, source: "account" } : { steps: [], source: "none" };
+  const r = own || acct;
+  return r ? { steps: r.steps || [], settings: r.settings || {} } : null;
 }
 
 // ---------------------------------------------------------------- health and caps from recent events
@@ -204,13 +207,13 @@ async function recentEvents(userId: string): Promise<Recent[]> {
   );
 }
 
-function healthOf(recent: Recent[], providerId: string, model: string, profile: Profile): "" | "slow" | "degraded" {
+function healthOf(recent: Recent[], providerId: string, model: string, slowS: number): "" | "slow" | "degraded" {
   // "busy" is not a fault (the model is just occupied), so it never counts against health
   const mine = recent.filter((e) => e.provider_id === providerId && e.model === model && e.age_s < 1800 && e.outcome !== "busy").slice(0, 12);
   const fails = mine.filter((e) => e.outcome !== "ok").length;
   if (mine.length >= 3 && fails / mine.length >= 0.6) return "degraded";
   const oks = mine.filter((e) => e.outcome === "ok").slice(0, 5).map((e) => (e.latency_ms || 0) / 1000).sort((a, b) => a - b);
-  if (oks.length >= 3 && oks[Math.floor(oks.length / 2)] > SLOW_S[profile]) return "slow";
+  if (oks.length >= 3 && oks[Math.floor(oks.length / 2)] > slowS) return "slow";
   return "";
 }
 
@@ -252,26 +255,31 @@ function outcomeOf(status: number, detail = ""): string {
 // ---------------------------------------------------------------- the router
 const JSON_HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
-export async function routeProfile(context: any, body: any, profile: Profile): Promise<Response> {
-  const { request, env } = context;
+/** If the model id is one of the caller's routes, run it; otherwise return null so the normal model path continues. */
+export async function tryUserRoute(context: any, body: any, name: string): Promise<Response | null> {
+  if (validRouteName(name)) return null;
+  const caller = await identify(context.request).catch(() => null);
+  if (!caller) return null;
   await ensureSchema();
-  const caller = await identify(request);
-  if (!caller) {
-    return new Response(JSON.stringify({ error: { message: "verxl routing profiles need a verxl API key (Authorization: Bearer vrxl_...).", type: "unauthorized" } }), { status: 401, headers: JSON_HEADERS });
-  }
+  const route = await findRoute(caller.userId, caller.keyId, name);
+  if (!route) return null;
+  return routeProfile(context, body, name, caller, route);
+}
+
+export async function routeProfile(context: any, body: any, profile: Profile, caller: Caller, route: { steps: Step[]; settings: RouteSettings }): Promise<Response> {
+  const { request, env } = context;
   const app = appOf(request, caller);
-  const [{ steps }, providers, recent] = await Promise.all([
-    getSteps(caller.userId, caller.keyId, profile),
-    listProviders(caller.userId),
-    recentEvents(caller.userId),
-  ]);
+  const steps = route.steps;
+  const timeoutMs = Math.max(5, Math.min(1800, Number(route.settings.timeout_s) || DEFAULT_TIMEOUT_S)) * 1000;
+  const slowS = Math.max(1, Number(route.settings.slow_s) || DEFAULT_SLOW_S);
+  const [providers, recent] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId)]);
   if (!steps.length) {
-    return new Response(JSON.stringify({ error: { message: `Profile verxl-${profile} has no models yet. Set it up at https://verxl.com/console under Routing.`, type: "profile_empty" } }), { status: 400, headers: JSON_HEADERS });
+    return new Response(JSON.stringify({ error: { message: `Route ${profile} has no steps yet. Add providers to it at https://verxl.com/console (Routes).`, type: "route_empty" } }), { status: 400, headers: JSON_HEADERS });
   }
   const byId = new Map(providers.map((p) => [p.id, p]));
   const rank = { "": 0, slow: 1, degraded: 2 } as const;
   const ordered = steps
-    .map((s, i) => ({ s, i, h: healthOf(recent, s.provider_id, s.model, profile) }))
+    .map((s, i) => ({ s, i, h: healthOf(recent, s.provider_id, s.model, slowS) }))
     .sort((a, b) => rank[a.h] - rank[b.h] || a.i - b.i);
 
   const stream = Boolean(body.stream);
@@ -292,7 +300,7 @@ export async function routeProfile(context: any, body: any, profile: Profile): P
     }
     const t0 = Date.now();
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), FIRST_BYTE_TIMEOUT_MS[profile]);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       let upstream: Response;
       if (p.preset === "verxl") {
@@ -330,9 +338,9 @@ export async function routeProfile(context: any, body: any, profile: Profile): P
       const outHeaders = new Headers({
         "Content-Type": upstream.headers.get("Content-Type") || (stream ? "text/event-stream" : "application/json"),
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Expose-Headers": "X-Verxl-Served-By, X-Verxl-Profile",
+        "Access-Control-Expose-Headers": "X-Verxl-Served-By, X-Verxl-Route",
         "X-Verxl-Served-By": label,
-        "X-Verxl-Profile": `verxl-${profile}`,
+        "X-Verxl-Route": profile,
         "Cache-Control": "no-cache",
       });
       if (stream) {
@@ -367,7 +375,7 @@ export async function routeProfile(context: any, body: any, profile: Profile): P
   }
   log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: null, model: null, outcome: "exhausted", detail: tried.join("; ") });
   flush();
-  return new Response(JSON.stringify({ error: { message: `Every model in verxl-${profile} failed or was held back: ${tried.join("; ") || "none available"}.`, type: "profile_exhausted", tried } }), { status: 502, headers: JSON_HEADERS });
+  return new Response(JSON.stringify({ error: { message: `Every step of route ${profile} failed or was held back: ${tried.join("; ") || "none available"}.`, type: "route_exhausted", tried } }), { status: 502, headers: JSON_HEADERS });
 }
 
 // ---------------------------------------------------------------- stats
