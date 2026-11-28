@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiKeyItem } from "../context/AuthContext";
 
-type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string };
+type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean };
 type Provider = {
   id: string; name: string; preset: string; base_url: string; has_key: boolean; key_last4: string | null;
   per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean;
@@ -116,7 +116,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = (
     if (!d) return;
     if (d.kind === "provider") {
       const p = providers.find((x) => x.id === d.id);
-      change(route, (r) => { r.steps.splice(index, 0, { provider_id: d.id, model: p?.preset === "verxl" ? "bonsai-2.5-27b" : "", skip_if_busy: false }); return r; });
+      change(route, (r) => { r.steps.splice(index, 0, { provider_id: d.id, model: p?.preset === "verxl" ? "bonsai-2.5-27b" : p?.preset === "chatgpt" ? "gpt-6-luna" : "", skip_if_busy: false }); return r; });
       if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p);
       return;
     }
@@ -177,7 +177,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = (
               <span className="w-1 self-stretch" style={{ background: colorOf(i) }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
-                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.has_key ? `key ••${p.key_last4}` : "no key"}</div>
+                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}</div>
               </div>
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
@@ -313,9 +313,27 @@ const ProviderEditor: React.FC<{
     catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
   const isVerxl = (provider?.preset || preset) === "verxl";
+  const isSignin = Boolean(presets[provider?.preset || preset]?.signin);
 
   return (
     <div className={`${C.box} p-2 space-y-1.5 bg-[#070A0F]`}>
+      {isSignin && (!provider ? (
+        <>
+          <select className={`${C.input} w-full`} value={preset} onChange={(e) => setPreset(e.target.value)}>
+            {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+          </select>
+          <SignIn api={api} note={pre?.note} onDone={onDone} onError={onError} onCancel={() => onDone()} />
+        </>
+      ) : (
+        <>
+          <div className="text-[11px] text-[#C9D3D1]">{provider.name}</div>
+          <SignIn api={api} providerId={provider.id} label="Sign in again" onDone={onDone} onError={onError} onCancel={() => onDone()} />
+          <div className="flex gap-1.5">
+            <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>
+          </div>
+        </>
+      ))}
+      {!isSignin && <>
       {!provider && (
         <select className={`${C.input} w-full`} value={preset} onChange={(e) => setPreset(e.target.value)}>
           {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
@@ -339,6 +357,47 @@ const ProviderEditor: React.FC<{
         {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
         <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
       </div>
+      </>}
+    </div>
+  );
+};
+
+/** Device-code sign-in: show a code, the user approves it at the provider, we poll until it's done. */
+const SignIn: React.FC<{ api: Api; providerId?: string; label?: string; note?: string; onDone: (m?: string) => void; onError: (m: string) => void; onCancel: () => void }> =
+  ({ api, providerId, label = "Sign in with ChatGPT", note, onDone, onError, onCancel }) => {
+  const [code, setCode] = useState<{ device_auth_id: string; user_code: string; interval: number; verify_url: string } | null>(null);
+  const [state, setState] = useState<"idle" | "waiting" | "done">("idle");
+  const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []);
+
+  const start = async () => {
+    try {
+      const c = await api("/api/routing/signin", { method: "POST", body: JSON.stringify({ action: "start", service: "chatgpt" }) });
+      setCode(c); setState("waiting"); stop.current = false;
+      const deadline = Date.now() + 15 * 60 * 1000;
+      while (!stop.current && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, Math.max(3, c.interval) * 1000));
+        if (stop.current) return;
+        const r = await api("/api/routing/signin", { method: "POST", body: JSON.stringify({ action: "poll", service: "chatgpt", device_auth_id: c.device_auth_id, user_code: c.user_code, provider_id: providerId }) });
+        if (!r.pending) { setState("done"); onDone(`Signed in${r.signed_in_as ? ` as ${r.signed_in_as}` : ""}. Drag it onto a route to use it.`); return; }
+      }
+      if (!stop.current) { setState("idle"); setCode(null); onError("The sign-in code expired; start again."); }
+    } catch (e: any) { setState("idle"); onError(e.message); }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      {note && <p className="text-[10px] text-[#65737B]">{note}</p>}
+      {state === "idle" && <button type="button" className={`${C.btn} bg-[#5F8A7A] text-[#070A0F] border-[#5F8A7A] w-full`} onClick={start}>{label}</button>}
+      {state === "waiting" && code && (
+        <div className="space-y-1">
+          <p className="text-[10.5px] text-[#8B989E]">Open the link, sign in, and enter this code. It's valid for 15 minutes.</p>
+          <a href={code.verify_url} target="_blank" rel="noreferrer" className="block font-mono text-[10.5px] text-[#B8F6DD] underline break-all">{code.verify_url}</a>
+          <div className="font-mono text-[18px] tracking-[0.12em] text-[#F3F6F5] select-all">{code.user_code}</div>
+          <p className="text-[10px] text-[#65737B]">Waiting for you to approve… If ChatGPT says device sign-in is off, enable it under ChatGPT → Settings → Security first.</p>
+          <button type="button" className={C.btn} onClick={() => { stop.current = true; setState("idle"); setCode(null); onCancel(); }}>Cancel</button>
+        </div>
+      )}
     </div>
   );
 };

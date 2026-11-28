@@ -43,6 +43,7 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
   const body: any = await request.json().catch(() => ({}));
   const preset = String(body.preset || "custom");
   if (!PRESETS[preset]) return json({ error: "Unknown provider type." }, 400);
+  if (PRESETS[preset].signin) return json({ error: `${PRESETS[preset].name} is added by signing in, not with a key.` }, 400);
   const base_url = preset === "verxl" ? "" : String(body.base_url || PRESETS[preset].base_url || "").trim();
   if (preset !== "verxl" && !validBaseUrl(base_url)) return json({ error: "Base URL must be an https:// address without credentials." }, 400);
   const name = String(body.name || PRESETS[preset].name).trim().slice(0, 60) || PRESETS[preset].name;
@@ -77,11 +78,11 @@ export const onRequestPatch: PagesFunction = async ({ request, env }) => {
   const vals: any[] = [];
   const set = (col: string, v: any) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
   if (typeof body.name === "string" && body.name.trim()) set("name", body.name.trim().slice(0, 60));
-  if (typeof body.base_url === "string" && p.preset !== "verxl") {
+  if (typeof body.base_url === "string" && p.preset !== "verxl" && !PRESETS[p.preset]?.signin) {
     if (!validBaseUrl(body.base_url.trim())) return json({ error: "Base URL must be an https:// address without credentials." }, 400);
     set("base_url", body.base_url.trim());
   }
-  if (typeof body.api_key === "string" && p.preset !== "verxl") {
+  if (typeof body.api_key === "string" && p.preset !== "verxl" && !PRESETS[p.preset]?.signin) {
     const k = body.api_key.trim();
     set("api_key_enc", k ? await encryptSecret(env, k) : null);
     set("key_last4", k ? lastFour(k) : null);
