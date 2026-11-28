@@ -1,5 +1,6 @@
-// Verxl Code: pi (the coding agent) driven from the Verxl page. In the desktop app pi runs on this computer in a
-// folder you pick; in a browser or the phone app it runs in a Verxl sandbox for the people who have one.
+// Verxl Code: pi (the coding agent) driven from the Verxl page. Pi runs only on the person's own computer, inside the
+// Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
+// and Code points to the desktop app.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 type Block = { kind: "text" | "thinking" | "tool"; text: string; id?: string; name?: string; args?: any; out?: string; status?: "run" | "ok" | "err" };
@@ -19,8 +20,6 @@ const brief = (args: any) => {
 };
 
 export const CodeAgent: React.FC<{ token: string | null; models: { id: string; name: string }[]; onChat: () => void; onSignIn: () => void }> = ({ token, models, onChat, onSignIn }) => {
-  const [access, setAccess] = useState<{ remote: { allowed: boolean; url: string | null } } | null>(null);
-  const [where, setWhere] = useState<"local" | "sandbox">(native() ? "local" : "sandbox");
   const [folder, setFolder] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_folder") || ""; } catch { return ""; } });
   const [status, setStatus] = useState<"idle" | "connecting" | "ready" | "error">("idle");
   const [err, setErr] = useState<string | null>(null);
@@ -34,10 +33,6 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const endRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
 
-  useEffect(() => {
-    if (!token) return;
-    fetch("/api/agent/access", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((j: any) => setAccess(j)).catch(() => setAccess(null));
-  }, [token]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [items]);
   useEffect(() => () => link.current?.close(), []);
 
@@ -133,26 +128,12 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     link.current?.close(); link.current = null;
     setErr(null); setStatus("connecting");
     try {
-      if (where === "local") {
-        const n = native();
-        if (!dir) { setStatus("idle"); return; }
-        const off = n.onRecord(onRecord);
-        link.current = { send: (o: any) => n.send(JSON.stringify(o)), close: () => off() };
-        await n.start({ cwd: dir, token, model, restart });
-        await afterConnect();
-      } else {
-        const url = access?.remote?.url;
-        if (!url) throw new Error("No sandbox for this account.");
-        const ws = new WebSocket(url);
-        link.current = { send: (o: any) => ws.readyState === 1 && ws.send(JSON.stringify(o)), close: () => ws.close() };
-        ws.onopen = () => ws.send(JSON.stringify({ type: "hello", token, model }));
-        ws.onmessage = (ev) => {
-          const line = String(ev.data);
-          if (line.includes('"host_ready"')) { void afterConnect(); return; }
-          onRecord(line);
-        };
-        ws.onclose = () => { if (link.current?.close === undefined) return; setStatus((s) => (s === "ready" ? "error" : s)); setErr((e) => e || "Disconnected. Reconnect to pick up where you left off."); };
-      }
+      const n = native();
+      if (!n || !dir) { setStatus("idle"); return; }
+      const off = n.onRecord(onRecord);
+      link.current = { send: (o: any) => n.send(JSON.stringify(o)), close: () => off() };
+      await n.start({ cwd: dir, token, model, restart });
+      await afterConnect();
     } catch (e: any) { setStatus("error"); setErr(String(e?.message || e)); }
   };
 
@@ -182,7 +163,6 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const newSession = async () => { if (status !== "ready") return; await call({ type: "new_session" }); setItems([]); };
 
   const canLocal = Boolean(native());
-  const canRemote = Boolean(access?.remote?.allowed);
   const modelOpts = useMemo(() => (models.some((m) => m.id === model) || !model ? models : [{ id: model, name: model }, ...models]), [models, model]);
 
   const Switch = (
@@ -195,34 +175,18 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   let body: React.ReactNode;
   if (!token) {
     body = <Center title="Sign in to use Code" text="Code is pi, a coding agent that reads, edits and runs code with your Verxl models and routes." action={["Sign in", onSignIn]} />;
-  } else if (!canLocal && !canRemote) {
-    body = <Center title="Code runs in the Verxl desktop app" text="Open the Verxl desktop app on your computer and switch to Code. Pi then works in a folder you choose there, on your own machine, with your Verxl models and routes." />;
+  } else if (!canLocal) {
+    body = <Center title="Code runs in the Verxl desktop app" text="Code only runs on your own computer, never on our servers. Get the Verxl desktop app from Products, switch to Code there and pick a folder. Chat keeps working here." />;
   } else if (status !== "ready") {
     body = (
       <div className="mx-auto mt-16 w-full max-w-md space-y-4 px-4">
         <h2 className="text-[22px] text-white">Code with pi</h2>
         <p className="text-[13px] text-[#8b989e]">A coding agent that reads files, edits them and runs commands, using your Verxl models and routes.</p>
-        {canLocal && canRemote && (
-          <div className="flex gap-2 text-[12px]">
-            {(["local", "sandbox"] as const).map((w) => (
-              <button key={w} type="button" onClick={() => setWhere(w)} className={`border px-3 py-1.5 ${where === w ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>
-                {w === "local" ? "On this computer" : "Verxl sandbox"}
-              </button>
-            ))}
-          </div>
-        )}
-        {where === "local" ? (
-          <div className="space-y-2">
-            <button type="button" onClick={pickFolder} className="w-full bg-[#b8f6dd] px-4 py-2.5 text-[14px] font-medium text-[#070a0f] hover:bg-white">{folder ? "Choose another folder" : "Choose a folder"}</button>
-            {folder && <button type="button" onClick={() => connect()} className="w-full border border-white/15 px-4 py-2.5 text-[13px] text-white">Open {folder}</button>}
-            <p className="text-[11.5px] text-[#65737b]">Pi can read, change and run anything in that folder, as you.</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <button type="button" onClick={() => connect()} className="w-full bg-[#b8f6dd] px-4 py-2.5 text-[14px] font-medium text-[#070a0f] hover:bg-white">Open my sandbox</button>
-            <p className="text-[11.5px] text-[#65737b]">A private Linux workspace that keeps your files between visits. Use git to bring code in and out.</p>
-          </div>
-        )}
+        <div className="space-y-2">
+          <button type="button" onClick={pickFolder} className="w-full bg-[#b8f6dd] px-4 py-2.5 text-[14px] font-medium text-[#070a0f] hover:bg-white">{folder ? "Choose another folder" : "Choose a folder"}</button>
+          {folder && <button type="button" onClick={() => connect()} className="w-full border border-white/15 px-4 py-2.5 text-[13px] text-white">Open {folder}</button>}
+          <p className="text-[11.5px] text-[#65737b]">Pi runs on this computer only. It can read, change and run anything in that folder, as you.</p>
+        </div>
         {status === "connecting" && <p className="text-[12px] text-[#8b989e]">Starting pi…</p>}
         {err && <p className="text-[12px] text-[#d99a9a]">{err}</p>}
       </div>
@@ -230,7 +194,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   } else {
     body = (
       <div className="mx-auto w-full max-w-3xl space-y-4 px-3 py-4 sm:px-6">
-        {items.length === 0 && <p className="mt-10 text-center text-[13px] text-[#65737b]">Ask pi to build, fix or explain something in {where === "local" ? folder : "your sandbox"}.</p>}
+        {items.length === 0 && <p className="mt-10 text-center text-[13px] text-[#65737b]">Ask pi to build, fix or explain something in {folder}.</p>}
         {items.map((it, i) => (
           <div key={i} className={it.role === "user" ? "ml-auto max-w-[85%] border border-white/10 bg-[#0a0f14] px-3 py-2 text-[14px] text-white whitespace-pre-wrap" : it.role === "note" ? "font-mono text-[11px] text-[#8b989e]" : "space-y-2"}>
             {it.blocks.map((b, j) => b.kind === "text" ? (
@@ -268,9 +232,9 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             <select value={think} onChange={(e) => pickThink(e.target.value)} className="border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Thinking">
               {LEVELS.map((l) => <option key={l} value={l}>think: {l === "xhigh" ? "max" : l}</option>)}
             </select>
-            <span className="hidden truncate font-mono text-[10.5px] text-[#65737b] sm:inline">{where === "local" ? folder : "sandbox · /workspace"}</span>
+            <span className="hidden truncate font-mono text-[10.5px] text-[#65737b] sm:inline">{folder}</span>
             <div className="ml-auto flex gap-2">
-              {where === "local" && <button type="button" onClick={pickFolder} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">Folder</button>}
+              {<button type="button" onClick={pickFolder} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">Folder</button>}
               <button type="button" onClick={newSession} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">New</button>
             </div>
           </>
