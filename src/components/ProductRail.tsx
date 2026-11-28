@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, KeyRound, MessageSquare, Server, Terminal, Wallet } from "lucide-react";
+import { ArrowLeft, KeyRound, Route, MessageSquare, Server, Terminal, Wallet } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { preloadRoute } from "../lib/routePreload";
 
@@ -12,6 +12,7 @@ interface ProductRailProps {
 }
 
 const items = [
+  { id: "routes", label: "Routes", icon: Route },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "playground", label: "Playground", icon: Terminal },
   { id: "registry", label: "Registry", icon: Server },
