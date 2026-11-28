@@ -202,13 +202,19 @@ export async function isAdmin(userId: string): Promise<boolean> {
   return Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
 }
 
-export type AdminSettings = { disabled_presets: string[] };
+// personal_*: who routes through bulbasaur (node1, Simon's home connection) with Cloudflare only as the backup.
+// Everyone else goes straight out from Cloudflare's edge ("general").
+export type AdminSettings = { disabled_presets: string[]; personal_admin: boolean; personal_emails: string[] };
 let adminCache: { at: number; v: AdminSettings } | null = null;
 export async function adminSettings(): Promise<AdminSettings> {
   if (adminCache && Date.now() - adminCache.at < 30_000) return adminCache.v;
   const rows = await queryPg<{ value: any }>("SELECT value FROM routing_admin WHERE key = 'settings'");
   const raw = rows[0]?.value || {};
-  const v = { disabled_presets: Array.isArray(raw.disabled_presets) ? raw.disabled_presets.filter((x: any) => PRESETS[x]) : [] };
+  const v: AdminSettings = {
+    disabled_presets: Array.isArray(raw.disabled_presets) ? raw.disabled_presets.filter((x: any) => PRESETS[x]) : [],
+    personal_admin: raw.personal_admin !== false,   // the admin routes through bulbasaur unless switched off
+    personal_emails: Array.isArray(raw.personal_emails) ? raw.personal_emails.map((e: any) => String(e).toLowerCase()) : [],
+  };
   adminCache = { at: Date.now(), v };
   return v;
 }
@@ -217,10 +223,49 @@ export async function saveAdminSettings(v: AdminSettings): Promise<void> {
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(v)]);
   adminCache = { at: Date.now(), v };
 }
-/** Presets that must run from the user's own device for this user (never for the admin). */
-export async function appOnlyPresets(userId: string): Promise<{ admin: boolean; set: Set<string> }> {
-  if (await isAdmin(userId)) return { admin: true, set: new Set() };
-  return { admin: false, set: new Set(["chatgpt", ...(await adminSettings()).disabled_presets]) };
+/** How this user's provider calls leave: through bulbasaur ("personal", Cloudflare as backup) or from Cloudflare. */
+export async function routingPath(userId: string): Promise<{ admin: boolean; personal: boolean }> {
+  const [rows, a] = await Promise.all([
+    queryPg<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM users WHERE id = $1", [userId]),
+    adminSettings(),
+  ]);
+  const u = rows[0];
+  const admin = Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
+  const personal = admin ? a.personal_admin : Boolean(u?.email && a.personal_emails.includes(u.email.toLowerCase()));
+  return { admin, personal };
+}
+
+/** Presets that must run from the user's own device. None for the admin or anyone on personal routing: their calls
+ *  leave from bulbasaur, where ChatGPT works and the admin's server-side switches don't apply. */
+export async function appOnlyPresets(userId: string): Promise<{ admin: boolean; personal: boolean; set: Set<string> }> {
+  const path = await routingPath(userId);
+  if (path.admin || path.personal) return { ...path, set: new Set() };
+  return { ...path, set: new Set(["chatgpt", ...(await adminSettings()).disabled_presets]) };
+}
+
+const EGRESS_HOSTS = new Set(["chatgpt.com", "api.kilo.ai", "openrouter.ai", "api.deepseek.com", "api.openai.com", "api.groq.com",
+  "api.mistral.ai", "api.together.xyz", "generativelanguage.googleapis.com", "api.literouter.com", "api.x.ai", "api.moonshot.ai",
+  "token-plan-ams.xiaomimimo.com", "token-plan.ap-southeast-1.maas.aliyuncs.com"]);
+
+/** POST to a provider. On personal routing it goes through bulbasaur first; if bulbasaur can't be reached (its answer
+ *  lacks node1's X-Verxl-Egress mark) the same request goes out from Cloudflare. */
+export async function providerFetch(env: any, url: string, init: RequestInit & { headers: Record<string, string> }, personal: boolean): Promise<{ res: Response; via: string }> {
+  let host = "";
+  try { host = new URL(url).hostname; } catch { /* custom URL problem: let fetch report it */ }
+  const eg = egressFrom(env);
+  if (personal && eg && EGRESS_HOSTS.has(host)) {
+    try {
+      const res = await fetch(eg.url.replace(/\/egress\/chatgpt$/, "/egress/forward"), {
+        ...init, headers: { ...init.headers, "X-Egress-Key": eg.key, "X-Egress-Target": url },
+      });
+      if (res.headers.get("X-Verxl-Egress") === "node1") return { res, via: "bulbasaur" };
+      await res.body?.cancel().catch(() => {});
+    } catch (e: any) {
+      if (e?.name === "AbortError") throw e;
+    }
+    return { res: await fetch(url, init), via: "cloudflare (bulbasaur unreachable)" };
+  }
+  return { res: await fetch(url, init), via: "cloudflare" };
 }
 
 // ---------------------------------------------------------------- profiles and providers
@@ -442,8 +487,8 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           tokens = fresh;
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
-        // only the admin's own account may leave through node1 (his home connection)
-        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, appOnly.admin ? egressFrom(env) : null);
+        // only accounts on personal routing (the admin and friends he adds) leave through bulbasaur
+        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
         clearTimeout(timer);
         const total = Date.now() - t0;
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: stream ? "stream" : null });
@@ -464,6 +509,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         continue;
       }
     }
+    let via = "";
     try {
       let upstream: Response;
       if (p.preset === "verxl") {
@@ -485,15 +531,17 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         };
         if (key) headers.Authorization = `Bearer ${key}`;
         if (s.skip_if_busy) headers["X-If-Busy"] = "skip";
-        upstream = await fetch(p.base_url.replace(/\/+$/, "") + "/chat/completions", {
+        const sent = await providerFetch(env, p.base_url.replace(/\/+$/, "") + "/chat/completions", {
           method: "POST", headers, body: JSON.stringify({ ...body, model: s.model }), signal: ctrl.signal,
-        });
+        }, appOnly.personal);
+        upstream = sent.res;
+        via = sent.via;
       }
       if (!stream) clearTimeout(timer);
       const ms = Date.now() - t0;
       if (!upstream.ok) {
         clearTimeout(timer);
-        const detail = (await upstream.text().catch(() => "")).slice(0, 160);
+        const detail = ((via ? `via ${via}: ` : "") + (await upstream.text().catch(() => ""))).slice(0, 160);
         const outcome = outcomeOf(upstream.status, detail);
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: upstream.status, latencyMs: ms, detail });
         tried.push(`${label} (${outcome === "busy" ? "busy" : "HTTP " + upstream.status})`);
@@ -517,7 +565,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           tried.push(`${label} (${peek.detail.slice(0, 60)})`);
           continue;
         }
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: ttft, detail: `stream, first ${peek.first}` });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: ttft, detail: `stream, first ${peek.first}${via ? " · via " + via : ""}` });
         flush();
         return new Response(peek.stream, { status: 200, headers: outHeaders });
       }
@@ -535,7 +583,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         tried.push(`${label} (empty answer)`);
         continue;
       }
-      log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total });
+      log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: via ? `via ${via}` : null });
       flush();
       return new Response(text, { status: 200, headers: outHeaders });
     } catch (err: any) {
