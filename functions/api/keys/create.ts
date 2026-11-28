@@ -29,23 +29,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const userId = payload.sub;
 
-  // 1. Verify user deposit threshold >= $1.00
-  const user = await db.prepare(
-    "SELECT total_deposited_usd, balance_usd FROM users WHERE id = ?"
-  )
-    .bind(userId)
-    .first<{ total_deposited_usd: number; balance_usd: number }>();
-
-  if (!user || Number(user.total_deposited_usd) < 1.0) {
-    return new Response(
-      JSON.stringify({
-        error: "Minimum initial deposit of $1.00 USD (USDC on Arbitrum) required to generate an API key.",
-        current_deposited_usd: Number(user?.total_deposited_usd || 0.0),
-      }),
-      { status: 403, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
-    );
-  }
-
+  // Keys are free to create. Verxl's own (billed) models still need a positive balance at request time,
+  // which /v1/chat/completions checks; routes over the user's own keys and sign-ins don't.
   let body: any = {};
   try {
     body = await request.json();

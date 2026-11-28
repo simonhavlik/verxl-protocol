@@ -26,7 +26,7 @@ const PALETTE = ["#B8F6DD", "#7FAE9D", "#8FA39B", "#D9C99A", "#9AB8D9", "#C9A3D9
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
 const fmtMs = (v: any) => (v == null ? "—" : `${(Number(v) / 1000).toFixed(Number(v) < 10000 ? 1 : 0)}s`);
 
-export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = ({ token }) => {
+export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSummary?: (s: { providers: number; routes: string[] }) => void }> = ({ token, onSummary }) => {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [presets, setPresets] = useState<Record<string, Preset>>({});
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -55,6 +55,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = (
     } catch (e: any) { setNote({ err: true, text: e.message }); }
   }, [api, token]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { onSummary?.({ providers: providers.length, routes: routes.map((r) => r.name) }); }, [providers, routes, onSummary]);
 
   useEffect(() => {
     fetch("/v1/models").then((r) => r.json()).then((j: any) => {
