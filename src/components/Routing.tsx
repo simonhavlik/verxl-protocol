@@ -1,6 +1,7 @@
 // Console → Routes. A user builds their own routes: named chains of providers/models. The route's name is the
 // model id their apps call. Drag providers onto a route to add a step, drag steps to reorder or move them;
 // everything saves on its own. VERXL DESIGN: mint on warm black, hairlines, square corners, mono labels.
+import { contextOf, fmtCtx, routeContext } from "../../functions/api/lib/context";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiKeyItem } from "../context/AuthContext";
 
@@ -11,7 +12,7 @@ type Provider = {
   last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null; chat_status?: number; chat_ms?: number; models_error?: string };
 };
 type Step = { provider_id: string; model: string; skip_if_busy?: boolean };
-type Route = { name: string; api_key_id: string; steps: Step[]; settings: { timeout_s?: number; slow_s?: number }; position: number; _old?: string };
+type Route = { name: string; api_key_id: string; steps: Step[]; settings: { timeout_s?: number; slow_s?: number; ctx_cap?: number }; position: number; _old?: string };
 type Queue = { busy: boolean; waiting: number; active_for_s: number | null };
 type Api = (p: string, i?: RequestInit) => Promise<any>;
 
@@ -31,6 +32,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   const [presets, setPresets] = useState<Record<string, Preset>>({});
   const [routes, setRoutes] = useState<Route[]>([]);
   const [models, setModels] = useState<Record<string, string[]>>({});
+  const [ctx, setCtx] = useState<Record<string, number>>({}); // context windows reported by providers
   const [queue, setQueue] = useState<Queue | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [showStats, setShowStats] = useState(false);
@@ -136,6 +138,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     try {
       const r = await api("/api/routing/test", { method: "POST", body: JSON.stringify({ id: p.id }) });
       if (r.result?.models) setModels((m) => ({ ...m, [p.id]: r.result.models.map((x: any) => x.id) }));
+      if (r.result?.models) setCtx((c) => ({ ...c, ...Object.fromEntries(r.result.models.filter((x: any) => x.ctx).map((x: any) => [String(x.id), Number(x.ctx)])) }));
     } catch { /* suggestions are optional */ }
   };
 
@@ -229,6 +232,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     const st = statsFor.get(`${s.provider_id}|${s.model}`);
                     const listId = `m-${r.name}-${i}`;
                     const opts = p?.preset === "verxl" ? models.__verxl || [] : models[s.provider_id] || [];
+                    const optLabel = (m: string) => `${m} · ${fmtCtx(contextOf(m, ctx[m]))}`;
                     return (
                       <li key={i} draggable onDragStart={(e) => { e.stopPropagation(); drag.current = { kind: "step", route: r.name, index: i }; }}
                         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(r.name); }}
@@ -237,7 +241,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                         <span className="w-1 self-stretch" style={{ background: colorOf(pIndex.get(s.provider_id) ?? 0) }} />
                         <span className="font-mono text-[9px] text-[#65737B] w-3 text-center">{i + 1}</span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}%` : ""}</div>
+                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{s.model ? ` · ${fmtCtx(contextOf(s.model, ctx[s.model]))} ctx` : ""}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}%` : ""}</div>
                           {opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
                             <div className="relative">
                               <select className={`${C.input} w-full appearance-none py-1 pr-5`} value={s.model} aria-label="Model"
@@ -246,7 +250,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                                   change(r.name, (x) => { x.steps[i] = { ...x.steps[i], model: e.target.value }; return x; });
                                 }}>
                                 {!s.model && <option value="">choose a model…</option>}
-                                {opts.map((m) => <option key={m} value={m}>{m}</option>)}
+                                {opts.map((m) => <option key={m} value={m}>{optLabel(m)}</option>)}
                                 <option value={"\u0000other"}>other: type a model id…</option>
                               </select>
                               <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-[#B8F6DD]">▾</span>
@@ -285,6 +289,11 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     wait
                     <input className={`${C.input} w-11 py-0`} inputMode="numeric" placeholder="90" value={r.settings.timeout_s ?? ""}
                       onChange={(e) => change(r.name, (x) => ({ ...x, settings: { ...x.settings, timeout_s: Number(e.target.value.replace(/\D/g, "")) || undefined } }))} />s
+                  </label>
+                  <label className="flex items-center gap-1" title="Context window this route offers to apps (e.g. coding agents compact to fit it). Default: the first model's; set a cap to fit every step.">
+                    ctx {fmtCtx(routeContext(r.steps, r.settings, ctx))} · cap
+                    <input className={`${C.input} w-14 py-0`} inputMode="numeric" placeholder="none" value={r.settings.ctx_cap ? Math.round(r.settings.ctx_cap / 1000) : ""}
+                      onChange={(e) => change(r.name, (x) => ({ ...x, settings: { ...x.settings, ctx_cap: (Number(e.target.value.replace(/\D/g, "")) || 0) * 1000 || undefined } }))} />k
                   </label>
                   {rs && <span className="ml-auto">24h: {Number(rs.served)} served · {fmtMs(rs.median_ms)}{Number(rs.failed) ? ` · ${rs.failed} failed` : ""}</span>}
                 </div>

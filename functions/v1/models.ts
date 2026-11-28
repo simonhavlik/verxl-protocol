@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: /v1/models
 // Standard OpenAI SDK compatible model registry endpoint with 1M context, cached tokens & special hours fees
 
+import { routeContext } from "../api/lib/context";
 import { db, queryPg } from "../api/lib/db";
 import { ensureSchema, identify } from "../api/lib/routing";
 
@@ -229,14 +230,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const caller = await identify(context.request);
     if (caller) {
       await ensureSchema();
-      const routes = await queryPg<{ profile: string; steps: any[] }>(
-        "SELECT DISTINCT ON (profile) profile, steps FROM routing_profiles WHERE user_id = $1 AND api_key_id IN ('', $2) ORDER BY profile, api_key_id DESC",
+      const routes = await queryPg<{ profile: string; steps: any[]; settings: any }>(
+        "SELECT DISTINCT ON (profile) profile, steps, settings FROM routing_profiles WHERE user_id = $1 AND api_key_id IN ('', $2) ORDER BY profile, api_key_id DESC",
         [caller.userId, caller.keyId || ""]);
       for (const r of routes) {
         models = [...models, {
           id: r.profile, object: "model", created: 1795870000, owned_by: "your-route", permission: [], root: r.profile,
           tier: `Your route · ${(r.steps || []).length} step${(r.steps || []).length === 1 ? "" : "s"}`,
-          is_user_route: true, is_official_bridge: false, capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
+          is_user_route: true, context_length: routeContext(r.steps || [], r.settings || {}), is_official_bridge: false, capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
         } as any];
       }
     }

@@ -43,6 +43,7 @@ export const onRequestPut: PagesFunction = async ({ request }) => {
   const settings: Record<string, number> = {};
   if (Number(st.timeout_s) > 0) settings.timeout_s = Math.min(1800, Math.floor(Number(st.timeout_s)));
   if (Number(st.slow_s) > 0) settings.slow_s = Math.min(1800, Math.floor(Number(st.slow_s)));
+  if (Number(st.ctx_cap) > 0) settings.ctx_cap = Math.max(4096, Math.min(2000000, Math.floor(Number(st.ctx_cap))));
   const position = Number.isFinite(Number(body.position)) ? Math.floor(Number(body.position)) : 0;
 
   const oldName = typeof body.old_name === "string" ? body.old_name.trim().toLowerCase() : "";

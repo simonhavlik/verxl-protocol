@@ -18,7 +18,7 @@ import { thinkFor, withoutThink } from "./think";
 import { ChatGPTError, asSSE, complete as chatgptComplete, egressFrom, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
 
 export type Profile = string;   // a route's name, chosen by the user
-export type RouteSettings = { timeout_s?: number; slow_s?: number };
+export type RouteSettings = { timeout_s?: number; slow_s?: number; ctx_cap?: number };
 const RESERVED = new Set(["qwen3.5-4b-uncensored-64k", "qwen3.5-4b-uncensored-32k", "deepseek-v4.1-flash", "mimo-v2.6-flash", "bonsai-2.5-27b"]);
 
 /** Route names are model ids: lowercase letters, digits, dot, dash, underscore and slash; not a verxl model. */
