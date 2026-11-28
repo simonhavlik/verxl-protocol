@@ -275,6 +275,25 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
     isOfficialBridge: true,
     description: "Official Xiaomi MiMo v2.6 Flash with 1M resident context, sub-85ms TTFT, and 99% prompt cache discount.",
   },
+  {
+    // TEMPORARY (2026-11-28): Bonsai 2.5 27B test on the Bulbasaur GPU.
+    id: "bonsai-2.5-27b",
+    name: "Bulbasaur Bonsai 2.5 27B (32K) · Temporary",
+    tag: "Bare-Metal Reasoning Test",
+    category: "bare-metal",
+    promptRate: 0.10,
+    cachedPromptRate: 0.02,
+    completionRate: 0.30,
+    specialHoursPromptRate: null,
+    specialHoursCompletionRate: null,
+    specialHoursDesc: null,
+    context: "32,768 tokens (32K)",
+    contextTokens: 32768,
+    speed: "~20 TPS",
+    provider: "Prague Node 01 (Bulbasaur Bare-Metal)",
+    isOfficialBridge: false,
+    description: "Ternary Bonsai 2.5 27B (Qwen3.8-27B base, 1.76-bit) on the Prague GTX 1070 Ti. Thinking by default; slower than the 4B.",
+  },
 ];
 
 const STARTER_PROMPTS = [

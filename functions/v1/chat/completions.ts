@@ -27,6 +27,8 @@ const SUPPORTED_MODELS = [
   "qwen3.5-4b-uncensored-64k",
   "deepseek-v4.1-flash",
   "mimo-v2.6-flash",
+  // TEMPORARY (2026-11-28): Bonsai 2.5 27B on the Bulbasaur GPU via llama-server behind node1.verxl.com.
+  "bonsai-2.5-27b",
 ];
 
 function normalizeReasoning(value: unknown): string | undefined {
@@ -102,6 +104,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const lowerModel = rawModel.toLowerCase();
     if (lowerModel.includes("deepseek")) requestedModel = "deepseek-v4.1-flash";
     else if (lowerModel.includes("mimo") || lowerModel.includes("xiaomi")) requestedModel = "mimo-v2.6-flash";
+    else if (lowerModel.includes("bonsai")) requestedModel = "bonsai-2.5-27b";
     else requestedModel = "qwen3.5-4b-uncensored-64k";
   } else if (body.model !== undefined) {
     dynamicModel = await findCatalogModel(rawModel);
@@ -496,6 +499,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     providerId = "deepseek-v4-bridge-01";
     promptRatePerM = isDeepSeekPeak ? 0.30 : 0.15;
     completionRatePerM = isDeepSeekPeak ? 1.20 : 0.60;
+  } else if (requestedModel === "bonsai-2.5-27b") {
+    // TEMPORARY: Bonsai 2.5 27B on the Bulbasaur GPU (bare-metal, flat rate)
+    providerId = "bulbasaur-prague-01";
+    promptRatePerM = 0.10;
+    completionRatePerM = 0.30;
   } else {
     // Bulbasaur Qwen 3.5 4B Uncensored (Bare-Metal - Flat Rate, No Special Hours)
     providerId = "bulbasaur-prague-01";
@@ -591,6 +599,21 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         timeoutMs: 12000,
       },
     ];
+  } else if (requestedModel === "bonsai-2.5-27b") {
+    // TEMPORARY: Bonsai 2.5 27B — node1 router sends model ids containing "bonsai" to llama-server (GPU).
+    // Thinking runs long on this card, so allow a generous timeout.
+    upstreamEndpoints = [
+      {
+        url: "https://node1.verxl.com/v1/chat/completions",
+        headers: {
+          "Content-Type": "application/json",
+          // node1 requires a key (Pages secret NODE1_API_KEY; never in git).
+          Authorization: `Bearer ${(context.env as any)?.NODE1_API_KEY || ""}`,
+        },
+        modelName: "bonsai-2.5-27b",
+        timeoutMs: 600000,
+      },
+    ];
   } else {
     // Bulbasaur / Qwen resident 64k cluster — Dedicated Bare-Metal Bulbasaur Node via direct Edge Tunnel
     upstreamEndpoints = [
@@ -622,8 +645,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           : {}),
         // Thinking is caller-controlled through think, enable_thinking or
         // reasoning_effort. Normalize aliases without overriding a user value.
-        ...(requestedReasoningEffort && (!dynamicModel || dynamicModel.allowThinking)
+        ...(requestedReasoningEffort && (!dynamicModel || dynamicModel.allowThinking) && requestedModel !== "bonsai-2.5-27b"
           ? { reasoning_effort: requestedReasoningEffort }
+          : {}),
+        // TEMPORARY: Bonsai's template only knows enable_thinking plus effort medium|xhigh
+        // (low behaves like xhigh), so map verxl's levels onto it; default is medium.
+        ...(requestedModel === "bonsai-2.5-27b"
+          ? {
+              chat_template_kwargs: requestedReasoningEffort === "none"
+                ? { enable_thinking: false }
+                : {
+                    enable_thinking: true,
+                    reasoning_effort: ["high", "xhigh", "max"].includes(requestedReasoningEffort || "") ? "xhigh" : "medium",
+                  },
+            }
           : {}),
       });
 
