@@ -36,6 +36,34 @@ ipcMain.handle("verxl:provider-request", async (event, req) => {
 // Verxl Code: pi, the coding agent, runs here on this computer in a folder the person picks, one per window.
 // It uses this app's own Node (Electron in Node mode) and keeps its settings and sessions in the app's data folder.
 const agents = new Map(); // webContents id -> { pi, cwd, token }
+let latest = null; // the agent your phone or browser drives through the relay
+
+// Remote control: this computer connects out to the Verxl relay so your phone or browser can drive Code here.
+// The relay only passes messages between your own signed-in devices; pi runs here and nowhere else.
+let relay = null, relayToken = "", relayRetry = null;
+function relaySend(o) { try { if (relay && relay.readyState === 1) relay.send(JSON.stringify(o)); } catch {} }
+async function startRelay(token) {
+  if (relayToken === token && relay && relay.readyState <= 1) return;
+  relayToken = token;
+  try { relay && relay.close(); } catch {}
+  let url = null;
+  try { const r = await fetch("https://verxl.com/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }); url = (await r.json()).url; } catch {}
+  if (!url) return;
+  const idFile = path.join(app.getPath("userData"), "device-id");
+  let device = ""; try { device = fs.readFileSync(idFile, "utf8"); } catch { device = require("crypto").randomUUID(); fs.writeFileSync(idFile, device); }
+  const ws = new WebSocket(url);
+  relay = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "host", token, device, name: require("os").hostname() }));
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
+    if (!m || !m.msg) return;
+    if (!latest) { relaySend({ to: m.from, msg: { type: "host_error", error: "Open Code in the Verxl app on that computer first." } }); return; }
+    if (m.msg.type === "remote_hello") { relaySend({ to: m.from, msg: { type: "host_ready", cwd: latest.cwd } }); return; }
+    const line = agentHost.checkCommand(JSON.stringify(m.msg));
+    if (line) latest.pi.send(line);
+  };
+  ws.onclose = () => { if (relay === ws) { relay = null; clearTimeout(relayRetry); relayRetry = setTimeout(() => { const t = relayToken; relayToken = ""; startRelay(t); }, 10000); } };
+}
 const fromVerxl = (event) => new URL(event.senderFrame.url).origin === ALLOWED_ORIGIN;
 
 function piCli() {
@@ -70,7 +98,7 @@ ipcMain.handle("verxl:agent-start", async (event, opts) => {
   if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw new Error("That folder doesn't exist.");
   const wc = event.sender;
   const have = agents.get(wc.id);
-  if (have && have.cwd === cwd && have.token === token && !(opts && opts.restart)) return { cwd, where: "local", reused: true };
+  if (have && have.cwd === cwd && have.token === token && !(opts && opts.restart)) { latest = have; void startRelay(token); return { cwd, where: "local", reused: true }; }
   if (have) { agents.delete(wc.id); have.pi.close(); }
   const agentDir = path.join(app.getPath("userData"), "pi-agent");
   const models = await agentHost.verxlModelsJson(token);
@@ -84,9 +112,15 @@ ipcMain.handle("verxl:agent-start", async (event, opts) => {
   });
   const entry = { pi, cwd, token };
   agents.set(wc.id, entry);
-  pi.onRecord((line) => { if (!wc.isDestroyed()) wc.send("verxl:agent-record", line); });
+  latest = entry;
+  void startRelay(token);
+  pi.onRecord((line) => {
+    if (!wc.isDestroyed()) wc.send("verxl:agent-record", line);
+    if (latest === entry && relay) { try { relaySend({ msg: JSON.parse(line) }); } catch {} }
+  });
   pi.onExit((e) => {
     if (agents.get(wc.id) === entry) agents.delete(wc.id);
+    if (latest === entry) latest = null;
     const error = e.error || (e.code ? String(e.stderr || "").slice(-400) : undefined);
     if (!wc.isDestroyed()) wc.send("verxl:agent-record", JSON.stringify({ type: "host_exit", code: e.code ?? null, error }));
   });

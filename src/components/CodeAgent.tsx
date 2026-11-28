@@ -35,6 +35,31 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [items]);
   useEffect(() => () => link.current?.close(), []);
+  // phone / browser: drive Code on one of your own computers through the relay (code runs there, never on a server)
+  const [devices, setDevices] = useState<{ id: string; name: string }[] | null>(null);
+  const chosen = useRef<string>("");
+  useEffect(() => {
+    if (native() || !token) return;
+    let ws: WebSocket | null = null; let dead = false;
+    fetch("/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((j: any) => {
+      if (dead || !j?.url) { setDevices([]); return; }
+      ws = new WebSocket(j.url);
+      const sock = ws;
+      sock.onopen = () => sock.send(JSON.stringify({ type: "hello", role: "client", token }));
+      sock.onmessage = (ev) => {
+        let m: any; try { m = JSON.parse(String(ev.data)); } catch { return; }
+        if (m.type === "relay_devices") { setDevices(m.devices || []); return; }
+        if (m.type === "relay_error") { setErr(m.error); return; }
+        if (!m.msg || m.device !== chosen.current) return;
+        if (m.msg.type === "host_ready") { setFolder(m.msg.cwd || ""); void afterConnect(); return; }
+        onRecord(JSON.stringify(m.msg));
+      };
+      sock.onclose = () => { if (!dead) { setStatus("idle"); setDevices([]); } };
+      link.current = { send: (o: any) => sock.readyState === 1 && sock.send(JSON.stringify({ to: chosen.current, msg: o })), close: () => {} };
+    }).catch(() => setDevices([]));
+    return () => { dead = true; ws?.close(); };
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickDevice = (id: string) => { chosen.current = id; setErr(null); setStatus("connecting"); link.current?.send({ type: "remote_hello" }); };
   const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
   const loadPast = async (dir = folder) => { try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); } };
   // coming back to Code: reattach to pi (still running in the app) and show where it was
@@ -184,8 +209,20 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   );
 
   let body: React.ReactNode;
-  if (!canLocal) {
-    body = <Center title="Code runs in the Verxl desktop app" text="Code only runs on your own computer, never on our servers. Get the Verxl desktop app from Products, switch to Code there and pick a folder. Chat keeps working here." action={["Download the desktop app", () => { window.location.href = "/products#downloads"; }]} />;
+  if (!canLocal && token && status !== "ready" && devices && devices.length > 0) {
+    body = (
+      <div className="mx-auto mt-16 w-full max-w-md space-y-3 px-4">
+        <h2 className="text-[22px] text-white">Code on your computer</h2>
+        <p className="text-[13px] text-[#8b989e]">Pick one of your computers with the Verxl app open in Code. Pi runs there; this screen only drives it.</p>
+        {devices.map((d) => (
+          <button key={d.id} type="button" onClick={() => pickDevice(d.id)} className="w-full border border-white/15 px-4 py-3 text-left text-[14px] text-white hover:border-[#b8f6dd]/60">{d.name}</button>
+        ))}
+        {status === "connecting" && <p className="text-[12px] text-[#8b989e]">Connecting…</p>}
+        {err && <p className="text-[12px] text-[#d99a9a]">{err}</p>}
+      </div>
+    );
+  } else if (!canLocal && status !== "ready") {
+    body = <Center title="Code runs in the Verxl desktop app" text="Code only runs on your own computer, never on our servers. Get the Verxl desktop app, open Code there and pick a folder; your computer then shows up here and you can drive it from this device." action={["Download the desktop app", () => { window.location.href = "/products#downloads"; }]} />;
   } else if (!token) {
     body = <Center title="Sign in to use Code" text="Code is pi, a coding agent that reads, edits and runs code with your Verxl models and routes." action={["Sign in", onSignIn]} />;
   } else if (status !== "ready") {
