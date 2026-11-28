@@ -33,152 +33,174 @@ ipcMain.handle("verxl:provider-request", async (event, req) => {
   }
 });
 
-// Verxl Code: pi, the coding agent, runs here on this computer in a folder the person picks, one per window.
-// It uses this app's own Node (Electron in Node mode) and keeps its settings and sessions in the app's data folder.
-const agents = new Map(); // webContents id -> { pi, cwd, token }
-let latest = null; // the agent your phone or browser drives through the relay
-
-// Remote control: this computer connects out to the Verxl relay so your phone or browser can drive Code here.
-// The relay only passes messages between your own signed-in devices; pi runs here and nowhere else.
-let relay = null, relayToken = "", relayRetry = null;
-function relaySend(o) { try { if (relay && relay.readyState === 1) relay.send(JSON.stringify(o)); } catch {} }
-async function startRelay(token) {
-  if (relayToken === token && relay && relay.readyState <= 1) return;
-  relayToken = token;
-  try { relay && relay.close(); } catch {}
-  let url = null;
-  try { const r = await fetch("https://verxl.com/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }); url = (await r.json()).url; } catch {}
-  if (!url) return;
-  const idFile = path.join(app.getPath("userData"), "device-id");
-  let device = ""; try { device = fs.readFileSync(idFile, "utf8"); } catch { device = require("crypto").randomUUID(); fs.writeFileSync(idFile, device); }
-  const ws = new WebSocket(url);
-  relay = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "host", token, device, name: require("os").hostname() }));
-  ws.onmessage = (ev) => {
-    let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
-    if (!m || !m.msg) return;
-    if (!latest) { relaySend({ to: m.from, msg: { type: "host_error", error: "Open Code in the Verxl app on that computer first." } }); return; }
-    if (m.msg.type === "remote_hello") { relaySend({ to: m.from, msg: { type: "host_ready", cwd: latest.cwd } }); return; }
-    const line = agentHost.checkCommand(JSON.stringify(m.msg));
-    if (line) latest.pi.send(line);
-  };
-  ws.onclose = () => { if (relay === ws) { relay = null; clearTimeout(relayRetry); relayRetry = setTimeout(() => { const t = relayToken; relayToken = ""; startRelay(t); }, 10000); } };
+// Verxl Code: pi, the coding agent, runs only here on this computer. One pi per app, kept running while the window is
+// closed (tray), so this computer can be driven from Verxl on a phone, the web or another computer via the relay.
+// Settings, the signed-in token (encrypted with the OS keychain) and pi's sessions live in the app's data folder.
+const os = require("os");
+const crypto = require("crypto");
+const { Tray, Menu, safeStorage, nativeImage } = require("electron");
+const DATA = () => app.getPath("userData");
+const AGENT_DIR = () => path.join(DATA(), "pi-agent");
+const DEFAULT_CWD = () => path.join(os.homedir(), "Verxl Code");
+const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
+const settingsFile = () => path.join(DATA(), "settings.json");
+let settings = null;
+function getSettings() { if (!settings) settings = { autostart: false, background: true, cwd: "", ...readJson(settingsFile(), {}) }; return settings; }
+function saveSettings(patch) {
+  settings = { ...getSettings(), ...patch };
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  app.setLoginItemSettings({ openAtLogin: Boolean(settings.autostart), openAsHidden: true, args: ["--hidden"] });
+  return settings;
 }
-const fromVerxl = (event) => new URL(event.senderFrame.url).origin === ALLOWED_ORIGIN;
+function saveToken(token) {
+  try { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(path.join(DATA(), "token.bin"), safeStorage.encryptString(token)); } catch {}
+}
+function loadToken() {
+  try { return safeStorage.decryptString(fs.readFileSync(path.join(DATA(), "token.bin"))); } catch { return ""; }
+}
+function deviceId() {
+  const f = path.join(DATA(), "device-id");
+  let d = ""; try { d = fs.readFileSync(f, "utf8"); } catch { d = crypto.randomUUID(); fs.writeFileSync(f, d); }
+  return { raw: d, id: crypto.createHash("sha256").update(d).digest("hex").slice(0, 12) };
+}
 
 function piCli() {
   const dir = path.join(__dirname, "node_modules", "@earendil-works", "pi-coding-agent");
   const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-  const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.pi;
-  return path.join(dir, bin);
+  return path.join(dir, typeof pkg.bin === "string" ? pkg.bin : pkg.bin.pi);
 }
-
-// pi-web-access (web search and page fetch for pi) ships inside the app and is loaded explicitly
 function webAccess() {
   const dir = path.join(__dirname, "node_modules", "pi-web-access");
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-    return ((pkg.pi && pkg.pi.extensions) || []).flatMap((e) => ["-e", path.join(dir, e)]);
-  } catch { return []; }
+  try { const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")); return ((pkg.pi && pkg.pi.extensions) || []).flatMap((e) => ["-e", path.join(dir, e)]); } catch { return []; }
 }
 
-ipcMain.handle("verxl:agent-pick-folder", async (event) => {
-  if (!fromVerxl(event)) throw new Error("not allowed from this page");
-  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
-    title: "Choose a folder for Code", properties: ["openDirectory", "createDirectory"],
-  });
-  return r.canceled ? null : r.filePaths[0];
-});
-
-ipcMain.handle("verxl:agent-start", async (event, opts) => {
-  if (!fromVerxl(event)) throw new Error("not allowed from this page");
-  const cwd = String((opts && opts.cwd) || "");
-  const token = String((opts && opts.token) || "");
-  if (!token) throw new Error("Sign in first.");
-  if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw new Error("That folder doesn't exist.");
-  const wc = event.sender;
-  const have = agents.get(wc.id);
-  if (have && have.cwd === cwd && have.token === token && !(opts && opts.restart)) { latest = have; void startRelay(token); return { cwd, where: "local", reused: true }; }
-  if (have) { agents.delete(wc.id); have.pi.close(); }
-  const agentDir = path.join(app.getPath("userData"), "pi-agent");
+let agent = null; // { pi, cwd, token }
+function broadcast(line) {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:agent-record", line);
+  if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ msg: JSON.parse(line) })); } catch {} }
+}
+async function startAgent({ cwd, token, model, restart }) {
+  cwd = cwd || getSettings().cwd || DEFAULT_CWD();
+  fs.mkdirSync(cwd, { recursive: true });
+  if (agent && agent.cwd === cwd && agent.token === token && !restart) { void startRelay(token); return { cwd, reused: true }; }
+  if (agent) { const old = agent; agent = null; old.pi.close(); }
   const models = await agentHost.verxlModelsJson(token);
-  agentHost.writeModelsJson(agentDir, models);
-  const m = agentHost.startModel(models, opts && opts.model);
+  agentHost.writeModelsJson(AGENT_DIR(), models);
+  const m = agentHost.startModel(models, model);
   const pi = agentHost.startPi({
     command: process.execPath,
     args: [piCli(), ...agentHost.PI_FLAGS, ...webAccess(), ...(m ? ["--model", m] : [])],
     cwd,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", VERXL_TOKEN: token, PI_CODING_AGENT_DIR: agentDir, PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", VERXL_TOKEN: token, PI_CODING_AGENT_DIR: AGENT_DIR(), PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
   });
   const entry = { pi, cwd, token };
-  agents.set(wc.id, entry);
-  latest = entry;
-  void startRelay(token);
-  pi.onRecord((line) => {
-    if (!wc.isDestroyed()) wc.send("verxl:agent-record", line);
-    if (latest === entry && relay) { try { relaySend({ msg: JSON.parse(line) }); } catch {} }
-  });
+  agent = entry;
+  saveSettings({ cwd }); saveToken(token);
+  pi.onRecord((line) => { if (agent === entry) broadcast(line); });
   pi.onExit((e) => {
-    if (agents.get(wc.id) === entry) agents.delete(wc.id);
-    if (latest === entry) latest = null;
-    const error = e.error || (e.code ? String(e.stderr || "").slice(-400) : undefined);
-    if (!wc.isDestroyed()) wc.send("verxl:agent-record", JSON.stringify({ type: "host_exit", code: e.code ?? null, error }));
+    if (agent === entry) agent = null;
+    broadcast(JSON.stringify({ type: "host_exit", code: e.code ?? null, error: e.error || (e.code ? String(e.stderr || "").slice(-400) : undefined) }));
   });
-  return { cwd, where: "local" };
-});
+  void startRelay(token);
+  broadcast(JSON.stringify({ type: "host_ready", cwd }));
+  return { cwd };
+}
 
-// Past Code sessions for one folder: pi keeps them as JSONL files whose first line names the folder
+// The relay only passes messages between your own signed-in devices; pi runs here and nowhere else.
+let relay = null, relayToken = "", relayRetry = null;
+async function startRelay(token) {
+  if (!token || (relayToken === token && relay && relay.readyState <= 1)) return;
+  relayToken = token;
+  try { relay && relay.close(); } catch {}
+  let url = null;
+  try { const r = await fetch("https://verxl.com/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }); url = (await r.json()).url; } catch {}
+  if (!url) { clearTimeout(relayRetry); relayRetry = setTimeout(() => { relayToken = ""; startRelay(token); }, 60000); return; }
+  const ws = new WebSocket(url);
+  relay = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: os.hostname().replace(/\.local$/, "") }));
+  ws.onmessage = async (ev) => {
+    let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
+    if (!m || !m.msg) return;
+    const send = (msg) => { try { ws.send(JSON.stringify({ to: m.from, msg })); } catch {} };
+    if (m.msg.type === "remote_hello") {
+      try { const r = await startAgent({ token: relayToken }); send({ type: "host_ready", cwd: r.cwd }); }
+      catch (e) { send({ type: "host_error", error: String(e && e.message || e) }); }
+      return;
+    }
+    const line = agentHost.checkCommand(JSON.stringify(m.msg));
+    if (line && agent) agent.pi.send(line);
+  };
+  ws.onclose = () => { if (relay === ws) { relay = null; clearTimeout(relayRetry); relayRetry = setTimeout(() => { const t = relayToken; relayToken = ""; startRelay(t); }, 10000); } };
+}
+
+const guard = (event) => { if (!fromVerxl(event)) throw new Error("not allowed from this page"); };
+const fromVerxl = (event) => new URL(event.senderFrame.url).origin === ALLOWED_ORIGIN;
+ipcMain.handle("verxl:agent-info", (event) => { guard(event); return { deviceId: deviceId().id, defaultCwd: DEFAULT_CWD(), cwd: agent ? agent.cwd : (getSettings().cwd || DEFAULT_CWD()), running: Boolean(agent), settings: getSettings() }; });
+ipcMain.handle("verxl:agent-settings", (event, patch) => {
+  guard(event);
+  const p = {}; if (patch && typeof patch.autostart === "boolean") p.autostart = patch.autostart; if (patch && typeof patch.background === "boolean") p.background = patch.background;
+  return saveSettings(p);
+});
+ipcMain.handle("verxl:agent-pick-folder", async (event) => {
+  guard(event);
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: "Where Code works", defaultPath: (agent && agent.cwd) || DEFAULT_CWD(), properties: ["openDirectory", "createDirectory"] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle("verxl:agent-start", async (event, opts) => {
+  guard(event);
+  const token = String((opts && opts.token) || "");
+  if (!token) throw new Error("Sign in first.");
+  const cwd = opts && opts.cwd ? String(opts.cwd) : "";
+  if (cwd && fs.existsSync(cwd) && !fs.statSync(cwd).isDirectory()) throw new Error("That isn't a folder.");
+  const r = await startAgent({ cwd, token, model: opts && opts.model, restart: opts && opts.restart });
+  return { cwd: r.cwd, where: "local", reused: Boolean(r.reused) };
+});
+ipcMain.on("verxl:agent-send", (event, line) => { if (!fromVerxl(event)) return; const ok = agentHost.checkCommand(line); if (agent && ok) agent.pi.send(ok); });
+ipcMain.handle("verxl:agent-stop", async (event) => { guard(event); if (agent) { const a = agent; agent = null; a.pi.close(); } return true; });
 ipcMain.handle("verxl:agent-sessions", async (event, cwd) => {
-  if (!fromVerxl(event)) return [];
-  const root = path.join(app.getPath("userData"), "pi-agent", "sessions");
+  guard(event);
+  const root = path.join(AGENT_DIR(), "sessions");
   const out = [];
-  let dirs = [];
-  try { dirs = fs.readdirSync(root); } catch { return []; }
+  let dirs = []; try { dirs = fs.readdirSync(root); } catch { return []; }
   for (const d of dirs) {
-    let files = [];
-    try { files = fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith(".jsonl")); } catch { continue; }
+    let files = []; try { files = fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith(".jsonl")); } catch { continue; }
     for (const f of files) {
       const file = path.join(root, d, f);
       try {
         const fd = fs.openSync(file, "r"); const buf = Buffer.alloc(65536); const n = fs.readSync(fd, buf, 0, 65536, 0); fs.closeSync(fd);
         const lines = buf.slice(0, n).toString("utf8").split("\n");
-        const head = JSON.parse(lines[0]);
-        if (head.cwd !== cwd) continue;
+        if (JSON.parse(lines[0]).cwd !== cwd) continue;
         let title = "", name = "";
         for (const l of lines.slice(1)) {
           try {
             const e = JSON.parse(l);
             if (e.type === "session_info" && e.name) name = e.name;
-            if (!title && e.type === "message" && e.message && e.message.role === "user") {
-              const c = e.message.content; title = typeof c === "string" ? c : (c || []).map((b) => b.text || "").join(" ");
-            }
+            if (!title && e.type === "message" && e.message && e.message.role === "user") { const c = e.message.content; title = typeof c === "string" ? c : (c || []).map((b) => b.text || "").join(" "); }
           } catch {}
         }
-        if (!title && !name) continue;
-        out.push({ path: file, title: (name || title).replace(/\s+/g, " ").slice(0, 80), mtime: fs.statSync(file).mtimeMs });
+        if (title || name) out.push({ path: file, title: (name || title).replace(/\s+/g, " ").slice(0, 80), mtime: fs.statSync(file).mtimeMs });
       } catch {}
     }
   }
   return out.sort((a, b) => b.mtime - a.mtime).slice(0, 50);
 });
 
-ipcMain.on("verxl:agent-send", (event, line) => {
-  if (!fromVerxl(event)) return;
-  const a = agents.get(event.sender.id);
-  const ok = agentHost.checkCommand(line);
-  if (a && ok) a.pi.send(ok);
-});
-
-ipcMain.handle("verxl:agent-stop", async (event) => {
-  if (!fromVerxl(event)) return false;
-  const a = agents.get(event.sender.id);
-  if (a) { agents.delete(event.sender.id); a.pi.close(); }
-  return true;
-});
-
-app.on("web-contents-created", (_e, wc) => {
-  wc.once("destroyed", () => { const a = agents.get(wc.id); if (a) { agents.delete(wc.id); a.pi.close(); } });
-});
+let tray = null, quitting = false;
+function makeTray() {
+  if (tray) return;
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 18, height: 18 });
+    tray = new Tray(img);
+    tray.setToolTip("Verxl — Code keeps running");
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: "Open Verxl", click: () => showWindow() },
+      { type: "separator" },
+      { label: "Quit", click: () => { quitting = true; app.quit(); } },
+    ]));
+    tray.on("click", () => showWindow());
+  } catch {}
+}
+function showWindow() { const w = BrowserWindow.getAllWindows()[0]; if (w) { w.show(); w.focus(); } else createWindow(); }
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -198,6 +220,8 @@ function createWindow() {
   });
 
   win.setMenuBarVisibility(false);
+  // closing the window keeps Code (pi) and remote control running; the window itself is freed
+  win.on("close", () => { if (!quitting && getSettings().background) makeTray(); });
   win.loadURL(APP_URL);
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -217,13 +241,18 @@ function createWindow() {
   });
 }
 
+app.on("before-quit", () => { quitting = true; if (agent) agent.pi.close(); });
 app.whenReady().then(() => {
-  createWindow();
+  // signed in before: start Code and remote control right away, even with no window
+  const t = loadToken();
+  if (t) startAgent({ token: t }).catch(() => {});
+  if (getSettings().background) makeTray();
+  if (!process.argv.includes("--hidden") && !app.getLoginItemSettings().wasOpenedAsHidden) createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (!getSettings().background && process.platform !== "darwin") app.quit();
 });

@@ -1,6 +1,6 @@
 {
   "name": "verxl-desktop",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "Verxl workspace \u2014 chat, code, routes and API",
   "author": "Verxl",
@@ -29,7 +29,8 @@
       "preload.cjs",
       "agent-host.cjs",
       "package.json",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "build/icon.png"
     ],
     "mac": {
       "target": [

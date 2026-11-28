@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("verxlNative", {
     start: (opts) => ipcRenderer.invoke("verxl:agent-start", opts),
     send: (line) => ipcRenderer.send("verxl:agent-send", String(line)),
     stop: () => ipcRenderer.invoke("verxl:agent-stop"),
+    info: () => ipcRenderer.invoke("verxl:agent-info"),
+    settings: (patch) => ipcRenderer.invoke("verxl:agent-settings", patch || {}),
     sessions: (cwd) => ipcRenderer.invoke("verxl:agent-sessions", String(cwd || "")),
     onRecord: (fn) => {
       const h = (_e, line) => fn(line);

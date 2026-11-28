@@ -38,8 +38,12 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   // phone / browser: drive Code on one of your own computers through the relay (code runs there, never on a server)
   const [devices, setDevices] = useState<{ id: string; name: string }[] | null>(null);
   const chosen = useRef<string>("");
+  const relayWs = useRef<WebSocket | null>(null);
+  const ownId = useRef<string>("");
+  const [target, setTarget] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_device") || (native() ? "local" : ""); } catch { return native() ? "local" : ""; } });
+  const [opts, setOpts] = useState<{ autostart: boolean; background: boolean } | null>(null);
   useEffect(() => {
-    if (native() || !token) return;
+    if (!token) return;
     let ws: WebSocket | null = null; let dead = false;
     fetch("/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).then((j: any) => {
       if (dead || !j?.url) { setDevices([]); return; }
@@ -48,22 +52,45 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       sock.onopen = () => sock.send(JSON.stringify({ type: "hello", role: "client", token }));
       sock.onmessage = (ev) => {
         let m: any; try { m = JSON.parse(String(ev.data)); } catch { return; }
-        if (m.type === "relay_devices") { setDevices(m.devices || []); return; }
+        if (m.type === "relay_devices") { setDevices((m.devices || []).filter((d: any) => d.id !== ownId.current)); return; }
         if (m.type === "relay_error") { setErr(m.error); return; }
         if (!m.msg || m.device !== chosen.current) return;
         if (m.msg.type === "host_ready") { setFolder(m.msg.cwd || ""); void afterConnect(); return; }
         onRecord(JSON.stringify(m.msg));
       };
       sock.onclose = () => { if (!dead) { setStatus("idle"); setDevices([]); } };
-      link.current = { send: (o: any) => sock.readyState === 1 && sock.send(JSON.stringify({ to: chosen.current, msg: o })), close: () => {} };
+      relayWs.current = sock;
     }).catch(() => setDevices([]));
     return () => { dead = true; ws?.close(); };
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickDevice = (id: string) => { chosen.current = id; setErr(null); setStatus("connecting"); link.current?.send({ type: "remote_hello" }); };
+  const pickDevice = (id: string) => {
+    try { localStorage.setItem("vrxl_code_device", id); } catch {}
+    link.current?.close(); link.current = null;
+    setTarget(id); setItems([]); setErr(null);
+    if (id === "local") { chosen.current = ""; void connect(); return; }
+    chosen.current = id; setStatus("connecting");
+    const sock = relayWs.current;
+    link.current = { send: (o: any) => sock?.readyState === 1 && sock.send(JSON.stringify({ to: id, msg: o })), close: () => {} };
+    link.current.send({ type: "remote_hello" });
+  };
+  // the device picked last comes back once it is online
+  useEffect(() => {
+    if (status !== "idle" || !target || target === "local" || !devices) return;
+    if (devices.some((d) => d.id === target)) pickDevice(target);
+  }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
   const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
   const loadPast = async (dir = folder) => { try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); } };
   // coming back to Code: reattach to pi (still running in the app) and show where it was
-  useEffect(() => { if (native() && token && folder) void connect(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const n = native();
+    if (!n || !token) return;
+    n.info?.().then((i: any) => {
+      ownId.current = i.deviceId; setOpts(i.settings);
+      if (!folder) setFolder(i.cwd);
+      if (target === "local" || !target) void connect(false, folder || i.cwd);
+    }).catch(() => { if (folder) void connect(); });
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setOpt = async (k: "autostart" | "background", v: boolean) => { const r = await native()?.settings?.({ [k]: v }); if (r) setOpts(r); };
 
   const call = (o: any) => new Promise<any>((resolve) => {
     const id = `c${++seq.current}`;
@@ -159,7 +186,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     setErr(null); setStatus("connecting");
     try {
       const n = native();
-      if (!n || !dir) { setStatus("idle"); return; }
+      if (!n) { setStatus("idle"); return; }
       const off = n.onRecord(onRecord);
       link.current = { send: (o: any) => n.send(JSON.stringify(o)), close: () => off() };
       await n.start({ cwd: dir, token, model, restart });
@@ -283,6 +310,22 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             <span className="hidden truncate font-mono text-[10.5px] text-[#65737b] sm:inline">{folder}</span>
             <div className="ml-auto flex gap-2">
               {<button type="button" onClick={pickFolder} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">Folder</button>}
+              {(native() || (devices && devices.length > 0)) && (
+                <select value={target || "local"} onChange={(e) => pickDevice(e.target.value)} className="max-w-[40vw] border border-[#b8f6dd]/40 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Run on">
+                  {native() && <option value="local">This computer</option>}
+                  {(devices || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              )}
+              {opts && (
+                <details className="relative">
+                  <summary className="cursor-pointer list-none border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">⚙</summary>
+                  <div className="absolute right-0 z-50 mt-1 w-64 space-y-2 border border-white/15 bg-[#0a0f14] p-3 text-[12px] text-white">
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={opts.autostart} onChange={(e) => setOpt("autostart", e.target.checked)} />Start at login, minimized</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={opts.background} onChange={(e) => setOpt("background", e.target.checked)} />Keep Code running when closed</label>
+                    <p className="text-[11px] text-[#65737b]">In the background only pi and the connection stay on, so your other devices can use this computer.</p>
+                  </div>
+                </details>
+              )}
               {past.length > 0 && (
                 <select value="" onFocus={() => loadPast()} onChange={(e) => openPast(e.target.value)} className="max-w-[40vw] border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Past sessions">
                   <option value="">History ({past.length})</option>
