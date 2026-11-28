@@ -173,10 +173,10 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   );
 
   let body: React.ReactNode;
-  if (!token) {
-    body = <Center title="Sign in to use Code" text="Code is pi, a coding agent that reads, edits and runs code with your Verxl models and routes." action={["Sign in", onSignIn]} />;
-  } else if (!canLocal) {
+  if (!canLocal) {
     body = <Center title="Code runs in the Verxl desktop app" text="Code only runs on your own computer, never on our servers. Get the Verxl desktop app from Products, switch to Code there and pick a folder. Chat keeps working here." action={["Download the desktop app", () => { window.location.href = "/products#downloads"; }]} />;
+  } else if (!token) {
+    body = <Center title="Sign in to use Code" text="Code is pi, a coding agent that reads, edits and runs code with your Verxl models and routes." action={["Sign in", onSignIn]} />;
   } else if (status !== "ready") {
     body = (
       <div className="mx-auto mt-16 w-full max-w-md space-y-4 px-4">
