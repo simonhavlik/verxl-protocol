@@ -8,11 +8,11 @@ interface MobileAppNavProps {
 }
 
 const items = [
-  { id: "routes", label: "Routes", icon: Route },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "playground", label: "Playground", icon: Terminal },
   { id: "registry", label: "Registry", icon: Server },
   { id: "console", label: "API", icon: KeyRound },
+  { id: "routes", label: "Routes", icon: Route },
 ];
 
 export const MobileAppNav: React.FC<MobileAppNavProps> = ({ activeTab, onNavigate }) => {

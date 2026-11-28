@@ -308,15 +308,12 @@ export default function App() {
           )}
 
           {/* Main Content Area */}
-          {activeTab === "overview" ? (
-            <div className="flex-1 flex flex-col relative z-10">
-              <Landing onNavigate={handleTabChange} />
-            </div>
-          ) : activeTab === "protocol" ? (
+          {activeTab === "overview" || activeTab === "protocol" ? (
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
                 <Hero onNavigate={handleTabChange} />
               </Suspense>
+              <Landing onNavigate={handleTabChange} />
             </div>
           ) : isProductRoute ? (
             <main className="relative z-10 flex min-h-0 w-full flex-1">
