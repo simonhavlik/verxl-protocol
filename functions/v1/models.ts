@@ -196,6 +196,33 @@ export const onRequestGet: PagesFunction<Env> = async () => {
     // Keep the static fallback; /v1/models must remain usable if the DB is down.
   }
 
+  // TEMPORARY (2026-11-28): Bonsai 2.5 27B on the Bulbasaur GPU, routed in code (not the registry).
+  if (!models.some((m: any) => m.id === "bonsai-2.5-27b")) {
+    models = [...models, {
+      id: "bonsai-2.5-27b",
+      object: "model",
+      created: 1795800000,
+      owned_by: "verxl-team-bulbasaur",
+      permission: [],
+      root: "bonsai-2.5-27b",
+      context_window: 32768,
+      context_length: 32768,
+      max_model_len: 32768,
+      context_display: "32,768 tokens (32K)",
+      tier: "Temporary · Bulbasaur Bare-Metal GPU (Ternary Bonsai 2.5 27B, Qwen3.8-27B base)",
+      is_official_bridge: false,
+      capabilities: MODEL_CAPABILITIES,
+      parameters: MODEL_PARAMETERS,
+      pricing: {
+        prompt_usd_per_1m: 0.10,
+        cached_prompt_usd_per_1m: 0.02,
+        completion_usd_per_1m: 0.30,
+        special_hours_pricing: null,
+        protocol_fee_bps: 50,
+      },
+    }];
+  }
+
   return new Response(
     JSON.stringify(
       {
