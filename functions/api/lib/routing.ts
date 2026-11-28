@@ -10,7 +10,7 @@
 
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
-import { ChatGPTError, asSSE, complete as chatgptComplete, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
+import { ChatGPTError, asSSE, complete as chatgptComplete, egressFrom, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
 
 export type Profile = string;   // a route's name, chosen by the user
 export type RouteSettings = { timeout_s?: number; slow_s?: number };
@@ -316,7 +316,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           tokens = fresh;
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
-        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal);
+        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, egressFrom(env));
         clearTimeout(timer);
         const total = Date.now() - t0;
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: stream ? "stream" : null });

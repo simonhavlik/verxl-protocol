@@ -122,14 +122,21 @@ export function toResponses(req: any, model: string): any {
   return body;
 }
 
+/** Where requests leave from. chatgpt.com blocks Cloudflare Workers, so with EGRESS_KEY set they go through
+ *  node1's fixed-destination egress (TLS tunnel, own secret, nothing logged) instead of straight from the edge. */
+export type Egress = { url: string; key: string } | null;
+export const egressFrom = (env: any): Egress =>
+  env?.EGRESS_KEY ? { url: env.EGRESS_URL || "https://node1.verxl.com/egress/chatgpt", key: env.EGRESS_KEY } : null;
+
 /** Run one request; resolves to a finished chat.completion object. */
-export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal): Promise<any> {
+export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal, egress: Egress = null): Promise<any> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json", Accept: "text/event-stream",
     "OpenAI-Beta": "responses=experimental", originator: "codex_cli_rs", session_id: crypto.randomUUID(),
   };
   if (tokens.account_id) headers["chatgpt-account-id"] = tokens.account_id;
-  const r = await fetch(API, { method: "POST", headers, body: JSON.stringify(toResponses(req, model)), signal });
+  if (egress) headers["X-Egress-Key"] = egress.key;
+  const r = await fetch(egress ? egress.url : API, { method: "POST", headers, body: JSON.stringify(toResponses(req, model)), signal });
   if (!r.ok) throw new ChatGPTError(r.status, await r.text().catch(() => ""));
   const reader = r.body!.getReader();
   const dec = new TextDecoder();
