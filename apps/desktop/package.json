@@ -2,7 +2,7 @@
   "name": "verxl-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Verxl workspace — chat, playground, registry and API",
+  "description": "Verxl workspace \u2014 chat, code, routes and API",
   "author": "Verxl",
   "main": "main.cjs",
   "scripts": {
@@ -13,7 +13,7 @@
     "dist:linux": "electron-builder --linux AppImage"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
+    "electron": "45.3.1",
     "electron-builder": "^25.1.8"
   },
   "build": {
@@ -27,7 +27,9 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "agent-host.cjs",
+      "package.json",
+      "node_modules/**/*"
     ],
     "mac": {
       "target": [
@@ -52,9 +54,13 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "asar": false
   },
   "allowScripts": {
-    "electron@33.4.11": true
+    "electron@45.3.1": true
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.5.2"
   }
 }
