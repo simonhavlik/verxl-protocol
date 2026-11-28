@@ -380,10 +380,20 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     return stored === null ? true : stored === "1";
   });
   const [temperature, setTemperature] = useState(0.7);
-  // Bonsai has one GPU slot. "fallback" = don't wait in its queue; answer with your verxl-fast profile instead.
-  const [bonsaiBusyMode, setBonsaiBusyMode] = useState<"wait" | "fallback">(() => {
-    try { return localStorage.getItem("vrxl_chat_bonsai_busy") === "fallback" ? "fallback" : "wait"; } catch { return "wait"; }
+  // Bonsai has one GPU slot. A route name here = don't wait in its queue; answer with that route of yours instead.
+  const [bonsaiBusyRoute, setBonsaiBusyRoute] = useState<string>(() => {
+    try { return localStorage.getItem("vrxl_chat_bonsai_busy_route") || ""; } catch { return ""; }
   });
+  const [myRoutes, setMyRoutes] = useState<string[]>([]);
+  useEffect(() => {
+    let tok: string | null = null;
+    try { tok = localStorage.getItem("vrxl_auth_token"); } catch { tok = null; }
+    if (!tok) return;
+    fetch("/api/routing/routes", { headers: { Authorization: `Bearer ${tok}` } })
+      .then((r) => (r.ok ? r.json() : { routes: [] }))
+      .then((j: any) => setMyRoutes([...new Set<string>((j.routes || []).map((x: any) => String(x.name)))]))
+      .catch(() => {});
+  }, []);
   const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -1757,7 +1767,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     let requestFailed = false;
 
     try {
-      const skipBusyBonsai = currentModel === "bonsai-2.5-27b" && bonsaiBusyMode === "fallback";
+      const skipBusyBonsai = currentModel === "bonsai-2.5-27b" && Boolean(bonsaiBusyRoute);
       const send = (model: string) => fetch("/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -1778,10 +1788,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       });
       let response = await send(currentModel);
       if (skipBusyBonsai && response.status === 503) {
-        // Bonsai is busy and the user chose not to wait: answer with their verxl-fast profile instead
+        // Bonsai is busy and the user chose not to wait: answer with the route they picked instead
         const busy = (await response.clone().json().catch(() => ({}))) as any;
         if (busy?.error?.type === "busy" || busy?.error?.code === "busy") {
-          response = await send("verxl-fast");
+          response = await send(bonsaiBusyRoute);
         }
       }
 
@@ -3379,22 +3389,18 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             Bonsai runs on one GPU, so requests wait in line.{" "}
                             {bonsaiQueue ? (bonsaiQueue.busy ? `Busy now, ${bonsaiQueue.waiting} waiting.` : "Free right now.") : "Queue status unavailable."}
                           </p>
-                          <div className="mt-2 flex gap-0 border border-white/10 w-fit">
-                            {([["wait", "Wait in line"], ["fallback", "Use verxl-fast"]] as const).map(([v, label]) => (
-                              <button
-                                key={v}
-                                type="button"
-                                onClick={() => {
-                                  setBonsaiBusyMode(v);
-                                  try { localStorage.setItem("vrxl_chat_bonsai_busy", v); } catch { /* storage unavailable */ }
-                                }}
-                                className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] ${bonsaiBusyMode === v ? "bg-[#5f8a7a] text-[#070a0f]" : "text-[#8b989e] hover:text-white"}`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                          <p className="mt-1 text-[10.5px] text-[#65737b]">verxl-fast is your routing profile from Console → Routing.</p>
+                          <select
+                            className="mt-2 bg-transparent border border-white/10 px-2 py-1 font-mono text-[11px] text-white"
+                            value={bonsaiBusyRoute}
+                            onChange={(e) => {
+                              setBonsaiBusyRoute(e.target.value);
+                              try { localStorage.setItem("vrxl_chat_bonsai_busy_route", e.target.value); } catch { /* storage unavailable */ }
+                            }}
+                          >
+                            <option value="">Wait in line</option>
+                            {myRoutes.map((r) => <option key={r} value={r}>Answer with my route: {r}</option>)}
+                          </select>
+                          {!myRoutes.length && <p className="mt-1 text-[10.5px] text-[#65737b]">Create routes in Console → Routes to answer elsewhere instead.</p>}
                         </div>
 
                         <div className="border-t border-white/[0.07] pt-5">

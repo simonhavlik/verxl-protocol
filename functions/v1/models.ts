@@ -1,7 +1,8 @@
 // Cloudflare Pages Function: /v1/models
 // Standard OpenAI SDK compatible model registry endpoint with 1M context, cached tokens & special hours fees
 
-import { db } from "../api/lib/db";
+import { db, queryPg } from "../api/lib/db";
+import { ensureSchema, identify } from "../api/lib/routing";
 
 interface Env {}
 
@@ -42,7 +43,7 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
   });
 };
 
-export const onRequestGet: PagesFunction<Env> = async () => {
+export const onRequestGet: PagesFunction<Env> = async (context) => {
   const fallbackModels = [
     {
       id: "qwen3.5-4b-uncensored-64k",
@@ -223,22 +224,24 @@ export const onRequestGet: PagesFunction<Env> = async () => {
     }];
   }
 
-  // Routing profiles: each account orders its own providers and models behind these three names
-  // (Console → Routing). BYOK steps are free; steps on verxl's own models are billed as usual.
-  for (const [id, what] of [
-    ["verxl-fast", "answers a person waits on"],
-    ["verxl-slow", "background and batch work"],
-    ["verxl-agentic", "agents that call tools"],
-  ]) {
-    if (!models.some((m: any) => m.id === id)) {
-      models = [...models, {
-        id, object: "model", created: 1795870000, owned_by: "your-routing-profile", permission: [], root: id,
-        tier: `Routing profile · ${what} · set up in Console → Routing`,
-        is_routing_profile: true, is_official_bridge: false,
-        capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
-        pricing: { note: "BYOK steps free; verxl model steps billed at their own price", protocol_fee_bps: 0 },
-      } as any];
+  // The caller's own routes (Console → Routes) are models too, but only for them: listed when a key or session is sent.
+  try {
+    const caller = await identify(context.request);
+    if (caller) {
+      await ensureSchema();
+      const routes = await queryPg<{ profile: string; steps: any[] }>(
+        "SELECT DISTINCT ON (profile) profile, steps FROM routing_profiles WHERE user_id = $1 AND api_key_id IN ('', $2) ORDER BY profile, api_key_id DESC",
+        [caller.userId, caller.keyId || ""]);
+      for (const r of routes) {
+        models = [...models, {
+          id: r.profile, object: "model", created: 1795870000, owned_by: "your-route", permission: [], root: r.profile,
+          tier: `Your route · ${(r.steps || []).length} step${(r.steps || []).length === 1 ? "" : "s"}`,
+          is_user_route: true, is_official_bridge: false, capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
+        } as any];
+      }
     }
+  } catch {
+    // routes are an extra; the public list must work without them
   }
 
   return new Response(

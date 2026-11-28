@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: /v1/chat/completions
 // Non-Custodial OpenAI API Drop-in Proxy with 50 bps Protocol Fee & Real-time Balance Clearing
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
-import { PROFILE_MODELS, routeProfile } from "../../api/lib/routing";
+import { tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
 import { db } from "../../api/lib/db";
 import { findCatalogModel, providerChatUrl, type CatalogModel } from "../../api/lib/modelCatalog";
@@ -98,9 +98,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const rawModel = inputModel === "qwen3.5-4b-uncensored-32k"
     ? "qwen3.5-4b-uncensored-64k"
     : inputModel;
-  // verxl-fast / verxl-slow / verxl-agentic: the caller's own routing profile (Console → Routing)
-  if (PROFILE_MODELS[rawModel]) {
-    return routeProfile(context, body, PROFILE_MODELS[rawModel]);
+  // A model id that names one of the caller's own routes (Console → Routes) runs that route.
+  if (!SUPPORTED_MODELS.includes(rawModel)) {
+    const routed = await tryUserRoute(context, body, rawModel);
+    if (routed) return routed;
   }
   const isBuiltin = SUPPORTED_MODELS.includes(rawModel);
   let dynamicModel: CatalogModel | null = null;

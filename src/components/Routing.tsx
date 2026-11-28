@@ -1,520 +1,395 @@
-// Console → Routing: providers (verxl models, BYOK keys, custom endpoints), the three routing profiles
-// (verxl-fast / verxl-slow / verxl-agentic), and statistics per model, provider and app.
-// VERXL DESIGN: mint on warm black, hairlines, 0–3px corners, mono labels.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+// Console → Routes. A user builds their own routes: named chains of providers/models. The route's name is the
+// model id their apps call. Drag providers onto a route to add a step, drag steps to reorder or move them;
+// everything saves on its own. VERXL DESIGN: mint on warm black, hairlines, square corners, mono labels.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiKeyItem } from "../context/AuthContext";
 
 type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string };
 type Provider = {
   id: string; name: string; preset: string; base_url: string; has_key: boolean; key_last4: string | null;
   per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean;
-  last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null;
-    tested_model?: string | null; chat_status?: number; chat_ms?: number; chat_error?: string; models_error?: string };
+  last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null; chat_status?: number; chat_ms?: number; models_error?: string };
 };
 type Step = { provider_id: string; model: string; skip_if_busy?: boolean };
-type ProfileName = "fast" | "slow" | "agentic";
-type Profiles = { account: Record<ProfileName, Step[]>; keys: Record<string, Partial<Record<ProfileName, Step[]>>> };
+type Route = { name: string; api_key_id: string; steps: Step[]; settings: { timeout_s?: number; slow_s?: number }; position: number; _old?: string };
 type Queue = { busy: boolean; waiting: number; active_for_s: number | null };
-
-const PROFILES: { id: ProfileName; title: string; hint: string; defaultSkip: boolean }[] = [
-  { id: "fast", title: "verxl-fast", hint: "Answers a person waits on: chat, recall, refresh buttons.", defaultSkip: true },
-  { id: "agentic", title: "verxl-agentic", hint: "Agents that call tools in a loop.", defaultSkip: true },
-  { id: "slow", title: "verxl-slow", hint: "Background and batch work nobody waits on.", defaultSkip: false },
-];
+type Api = (p: string, i?: RequestInit) => Promise<any>;
 
 const C = {
-  panel: "bg-[#0A0F14] border border-white/10 rounded-[2px]",
-  label: "font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#65737B]",
-  input: "bg-[#070A0F] border border-white/10 rounded-[2px] px-2 py-1.5 text-[12px] text-[#F3F6F5] font-mono focus:outline-none focus:border-[#B8F6DD]/60 min-w-0",
-  btn: "px-2.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.08em] border border-white/15 rounded-[2px] text-[#F3F6F5] hover:border-[#B8F6DD]/60 disabled:opacity-40",
-  btnPrimary: "px-2.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.08em] rounded-[2px] bg-[#5F8A7A] text-[#070A0F] hover:bg-[#7FAE9D] disabled:opacity-40",
-  th: "text-left font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#65737B] font-normal py-1.5 pr-3 border-b border-white/10 whitespace-nowrap",
-  td: "py-1.5 pr-3 border-b border-white/[0.05] text-[12px] text-[#C9D3D1] align-top",
-  num: "py-1.5 pr-3 border-b border-white/[0.05] text-[12px] text-[#F3F6F5] font-mono text-right tabular-nums whitespace-nowrap align-top",
+  box: "border border-white/10 rounded-[2px]",
+  label: "font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737B]",
+  input: "bg-transparent border border-white/10 rounded-[2px] px-1.5 py-1 text-[11.5px] text-[#F3F6F5] font-mono focus:outline-none focus:border-[#B8F6DD]/60 min-w-0",
+  btn: "px-2 py-1 text-[10px] font-mono uppercase tracking-[0.1em] border border-white/15 rounded-[2px] text-[#C9D3D1] hover:border-[#B8F6DD]/60 hover:text-[#F3F6F5] disabled:opacity-40",
+  icon: "w-6 h-6 inline-flex items-center justify-center text-[12px] text-[#8B989E] hover:text-[#F3F6F5] border border-transparent hover:border-white/15 rounded-[2px]",
 };
+const PALETTE = ["#B8F6DD", "#7FAE9D", "#8FA39B", "#D9C99A", "#9AB8D9", "#C9A3D9", "#D99A9A"];
+const colorOf = (i: number) => PALETTE[i % PALETTE.length];
+const fmtMs = (v: any) => (v == null ? "—" : `${(Number(v) / 1000).toFixed(Number(v) < 10000 ? 1 : 0)}s`);
 
-const ms = (v: any) => (v == null ? "—" : `${(Number(v) / 1000).toFixed(Number(v) < 10000 ? 2 : 1)} s`);
-const pct = (ok: number, n: number) => (n ? `${((100 * ok) / n).toFixed(ok === n || ok === 0 ? 0 : 1)}%` : "—");
-const ago = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const s = (Date.now() - Date.parse(iso)) / 1000;
-  if (s < 90) return `${Math.round(s)} s ago`;
-  if (s < 5400) return `${Math.round(s / 60)} min ago`;
-  if (s < 172800) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
-};
-
-export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = ({ token, keys }) => {
-  const [tab, setTab] = useState<"profiles" | "providers" | "stats">("profiles");
+export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[] }> = ({ token }) => {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [presets, setPresets] = useState<Record<string, Preset>>({});
-  const [profiles, setProfiles] = useState<Profiles>({ account: { fast: [], slow: [], agentic: [] }, keys: {} });
-  const [verxlModels, setVerxlModels] = useState<string[]>([]);
-  const [providerModels, setProviderModels] = useState<Record<string, { id: string; free: boolean }[]>>({});
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [models, setModels] = useState<Record<string, string[]>>({});
   const [queue, setQueue] = useState<Queue | null>(null);
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [showStats, setShowStats] = useState(false);
+  const [stats, setStats] = useState<any>(null);
+  const [note, setNote] = useState<{ err?: boolean; text: string } | null>(null);
+  const [saved, setSaved] = useState<Record<string, "saving" | "saved" | "error">>({});
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  const api = useCallback(async (path: string, init: RequestInit = {}) => {
+  const api: Api = useCallback(async (path, init = {}) => {
     const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init.headers || {}) } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((data as any).error?.message || (data as any).error || `HTTP ${res.status}`);
-    return data as any;
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || data.error || `HTTP ${res.status}`);
+    return data;
   }, [token]);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [p, pr] = await Promise.all([api("/api/routing/providers"), api("/api/routing/profiles")]);
-      setProviders(p.providers || []);
-      setPresets(p.presets || {});
-      setProfiles({ account: { fast: [], slow: [], agentic: [], ...(pr.account || {}) }, keys: pr.keys || {} });
-    } catch (e: any) {
-      setMsg({ kind: "err", text: `Couldn't load routing: ${e.message}` });
-    }
+      const [p, r] = await Promise.all([api("/api/routing/providers"), api("/api/routing/routes")]);
+      setProviders(p.providers || []); setPresets(p.presets || {});
+      setRoutes((r.routes || []).filter((x: Route) => !x.api_key_id));
+    } catch (e: any) { setNote({ err: true, text: e.message }); }
   }, [api, token]);
-
   useEffect(() => { load(); }, [load]);
+
   useEffect(() => {
     fetch("/v1/models").then((r) => r.json()).then((j: any) => {
-      setVerxlModels((j.data || []).filter((m: any) => !m.is_routing_profile).map((m: any) => String(m.id)));
+      setModels((m) => ({ ...m, __verxl: (j.data || []).filter((x: any) => !x.is_user_route).map((x: any) => String(x.id)) }));
     }).catch(() => {});
-  }, []);
-  useEffect(() => {
     let stop = false;
-    const tick = () => fetch("https://node1.verxl.com/queue", { cache: "no-store" })
-      .then((r) => r.json()).then((j: any) => { if (!stop) setQueue(j.bonsai || null); }).catch(() => { if (!stop) setQueue(null); });
-    tick();
-    const t = setInterval(tick, 10000);
+    const tick = () => fetch("https://node1.verxl.com/queue", { cache: "no-store" }).then((r) => r.json())
+      .then((j: any) => { if (!stop) setQueue(j.bonsai || null); }).catch(() => { if (!stop) setQueue(null); });
+    tick(); const t = setInterval(tick, 10000);
     return () => { stop = true; clearInterval(t); };
   }, []);
 
-  if (!token) {
-    return (
-      <div className={`${C.panel} p-4 text-[12px] text-[#8B989E]`}>Sign in above to set up routing profiles.</div>
-    );
-  }
-
-  return (
-    <div className={`${C.panel} p-4 sm:p-5 space-y-4`} id="routing">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 pb-3">
-        <div className="space-y-1 min-w-0">
-          <div className={`${C.label} flex items-center gap-2`}><span className="w-1.5 h-1.5 bg-[#B8F6DD] inline-block" />Routing</div>
-          <h3 className="text-[15px] text-[#F3F6F5] font-medium tracking-[-0.01em]">verxl-fast · verxl-agentic · verxl-slow</h3>
-          <p className="text-[12px] text-[#8B989E] max-w-[62ch]">
-            Point every app at one of these three model names and choose here which providers and models answer, in order.
-            If one fails, is rate limited or busy, the next one takes over. Your own keys cost nothing on verxl.
-          </p>
-        </div>
-        <BonsaiPill queue={queue} />
-      </div>
-
-      <div className="flex gap-0 border border-white/10 rounded-[2px] w-fit">
-        {(["profiles", "providers", "stats"] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)}
-            className={`px-3 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] ${tab === t ? "bg-[#5F8A7A] text-[#070A0F]" : "text-[#8FA39B] hover:text-[#F3F6F5]"}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {msg && (
-        <div className={`text-[12px] px-3 py-2 border rounded-[2px] ${msg.kind === "ok" ? "border-[#7FAE9D]/40 text-[#B8F6DD]" : "border-[#D99A9A]/40 text-[#D99A9A]"}`}>
-          {msg.text}
-        </div>
-      )}
-
-      {tab === "profiles" && (
-        <ProfilesTab api={api} providers={providers} profiles={profiles} setProfiles={setProfiles} keys={keys}
-          verxlModels={verxlModels} providerModels={providerModels} setMsg={setMsg} />
-      )}
-      {tab === "providers" && (
-        <ProvidersTab api={api} providers={providers} presets={presets} reload={load} setMsg={setMsg}
-          setProviderModels={setProviderModels} />
-      )}
-      {tab === "stats" && <StatsTab api={api} queue={queue} />}
-
-      <UsageSnippet />
-    </div>
-  );
-};
-
-const BonsaiPill: React.FC<{ queue: Queue | null }> = ({ queue }) => {
-  const state = !queue ? "unknown" : queue.busy ? "busy" : "idle";
-  return (
-    <div className="border border-white/10 rounded-[2px] px-3 py-2 min-w-[210px]" title="Bonsai 2.5 27B runs on one GPU slot; requests queue behind each other.">
-      <div className={C.label}>Bonsai GPU queue</div>
-      <div className="flex items-baseline gap-2 mt-0.5">
-        <span className={`w-1.5 h-1.5 inline-block ${state === "busy" ? "bg-[#D99A9A]" : state === "idle" ? "bg-[#B8F6DD]" : "bg-[#65737B]"}`} />
-        <span className="text-[12.5px] text-[#F3F6F5]">
-          {state === "unknown" ? "unreachable" : state === "idle" ? "free" : `busy ${Math.round(queue!.active_for_s || 0)} s`}
-        </span>
-        {queue && <span className="font-mono text-[11px] text-[#8B989E]">{queue.waiting} waiting</span>}
-      </div>
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------- profiles
-const ProfilesTab: React.FC<{
-  api: (p: string, i?: RequestInit) => Promise<any>; providers: Provider[]; profiles: Profiles;
-  setProfiles: React.Dispatch<React.SetStateAction<Profiles>>; keys: ApiKeyItem[]; verxlModels: string[];
-  providerModels: Record<string, { id: string; free: boolean }[]>; setMsg: (m: { kind: "ok" | "err"; text: string } | null) => void;
-}> = ({ api, providers, profiles, setProfiles, keys, verxlModels, providerModels, setMsg }) => {
-  const [scope, setScope] = useState<string>("");   // "" = account, else api key id
-  const [draft, setDraft] = useState<Record<ProfileName, Step[]>>({ fast: [], slow: [], agentic: [] });
-  const [saving, setSaving] = useState<ProfileName | null>(null);
-
   useEffect(() => {
-    const src = scope ? profiles.keys[scope] || {} : profiles.account;
-    setDraft({ fast: [...(src.fast || [])], slow: [...(src.slow || [])], agentic: [...(src.agentic || [])] });
-  }, [scope, profiles]);
+    if (!showStats) return;
+    const get = () => api("/api/routing/stats?hours=24").then(setStats).catch(() => {});
+    get(); const t = setInterval(get, 60000);
+    return () => clearInterval(t);
+  }, [showStats, api]);
 
-  if (!providers.length) {
-    return <p className="text-[12px] text-[#8B989E]">Add a provider first (Providers tab): verxl's own models, a key you already have, or any OpenAI-compatible endpoint.</p>;
-  }
+  // ---- saving: every change to a route is saved shortly after the last edit
+  const persist = useCallback((r: Route) => {
+    const key = r._old || r.name;
+    clearTimeout(timers.current[key]);
+    setSaved((s) => ({ ...s, [r.name]: "saving" }));
+    timers.current[key] = setTimeout(async () => {
+      try {
+        await api("/api/routing/routes", { method: "PUT", body: JSON.stringify({ name: r.name, old_name: r._old, steps: r.steps, settings: r.settings, position: r.position }) });
+        setRoutes((rs) => rs.map((x) => (x.name === r.name ? { ...x, _old: undefined } : x)));
+        setSaved((s) => ({ ...s, [r.name]: "saved" }));
+      } catch (e: any) {
+        setSaved((s) => ({ ...s, [r.name]: "error" })); setNote({ err: true, text: `${r.name}: ${e.message}` });
+      }
+    }, 600);
+  }, [api]);
 
-  const modelsFor = (pid: string) => {
-    const p = providers.find((x) => x.id === pid);
-    if (!p) return [];
-    if (p.preset === "verxl") return verxlModels.map((id) => ({ id, free: false }));
-    return providerModels[pid] || [];
+  const change = (name: string, fn: (r: Route) => Route) => setRoutes((rs) => rs.map((r) => {
+    if (r.name !== name) return r;
+    const next = fn({ ...r, steps: [...r.steps] });
+    persist(next);
+    return next;
+  }));
+
+  const addRoute = () => {
+    let i = routes.length + 1, name = `route-${i}`;
+    while (routes.some((r) => r.name === name)) name = `route-${++i}`;
+    const r: Route = { name, api_key_id: "", steps: [], settings: {}, position: routes.length };
+    setRoutes((rs) => [...rs, r]); persist(r);
+  };
+  const removeRoute = async (name: string) => {
+    try { await api(`/api/routing/routes?name=${encodeURIComponent(name)}`, { method: "DELETE" }); } catch { /* never saved */ }
+    setRoutes((rs) => rs.filter((r) => r.name !== name));
   };
 
-  const update = (prof: ProfileName, fn: (steps: Step[]) => Step[]) => setDraft((d) => ({ ...d, [prof]: fn([...d[prof]]) }));
+  // ---- drag and drop
+  const drag = useRef<{ kind: "provider"; id: string } | { kind: "step"; route: string; index: number } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const dropAt = (route: string, index: number) => {
+    const d = drag.current; drag.current = null; setOver(null);
+    if (!d) return;
+    if (d.kind === "provider") {
+      const p = providers.find((x) => x.id === d.id);
+      change(route, (r) => { r.steps.splice(index, 0, { provider_id: d.id, model: p?.preset === "verxl" ? "bonsai-2.5-27b" : "", skip_if_busy: false }); return r; });
+      if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p);
+      return;
+    }
+    if (d.route === route) {
+      change(route, (r) => { const [s] = r.steps.splice(d.index, 1); r.steps.splice(index > d.index ? index - 1 : index, 0, s); return r; });
+    } else {
+      const src = routes.find((r) => r.name === d.route);
+      const s = src?.steps[d.index];
+      if (!s) return;
+      change(d.route, (r) => { r.steps.splice(d.index, 1); return r; });
+      change(route, (r) => { r.steps.splice(index, 0, s); return r; });
+    }
+  };
 
-  const save = async (prof: ProfileName) => {
-    setSaving(prof);
+  const loadModels = async (p: Provider) => {
     try {
-      const r = await api("/api/routing/profiles", { method: "PUT", body: JSON.stringify({ profile: prof, api_key_id: scope, steps: draft[prof] }) });
-      setProfiles((p) => scope
-        ? { ...p, keys: { ...p.keys, [scope]: { ...(p.keys[scope] || {}), [prof]: r.steps } } }
-        : { ...p, account: { ...p.account, [prof]: r.steps } });
-      setMsg({ kind: "ok", text: `Saved verxl-${prof}${scope ? " for this key" : ""}.` });
-    } catch (e: any) {
-      setMsg({ kind: "err", text: `Couldn't save: ${e.message}` });
-    } finally { setSaving(null); }
+      const r = await api("/api/routing/test", { method: "POST", body: JSON.stringify({ id: p.id }) });
+      if (r.result?.models) setModels((m) => ({ ...m, [p.id]: r.result.models.map((x: any) => x.id) }));
+    } catch { /* suggestions are optional */ }
   };
+
+  const statsFor = useMemo(() => {
+    const m = new Map<string, any>();
+    for (const row of stats?.models || []) m.set(`${row.provider_id}|${row.model}`, row);
+    return m;
+  }, [stats]);
+  const routeStats = useMemo(() => {
+    const m = new Map<string, any>();
+    for (const row of stats?.profiles || []) m.set(row.profile, row);
+    return m;
+  }, [stats]);
+
+  if (!token) return null;
+  const pIndex = new Map(providers.map((p, i) => [p.id, i]));
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={C.label}>Applies to</span>
-        <select className={C.input} value={scope} onChange={(e) => setScope(e.target.value)} id="routing-scope">
-          <option value="">All my API keys (account)</option>
-          {keys.map((k) => <option key={k.id} value={k.id}>Only key "{k.name}" ({k.key_prefix})</option>)}
-        </select>
-        {scope && <span className="text-[11px] text-[#8B989E]">An empty profile here falls back to the account's.</span>}
+    <div className={`${C.box} bg-[#0A0F14] p-3 sm:p-4 space-y-3`} id="routes">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 bg-[#B8F6DD]" /><span className="text-[13px] text-[#F3F6F5] font-medium">Routes</span></div>
+        <span className="text-[11px] text-[#8B989E] flex-1 min-w-[200px]">Your own model chains. The route's name is the model your apps call; verxl tries its steps in order.</span>
+        <span className="font-mono text-[10px] text-[#8B989E] flex items-center gap-1.5" title="Bonsai runs on one GPU; requests queue behind each other">
+          <span className={`w-1.5 h-1.5 ${!queue ? "bg-[#65737B]" : queue.busy ? "bg-[#D99A9A]" : "bg-[#B8F6DD]"}`} />
+          Bonsai {!queue ? "—" : queue.busy ? `busy · ${queue.waiting} waiting` : "free"}
+        </span>
+        <button type="button" className={C.btn} onClick={() => setShowStats((v) => !v)}>{showStats ? "Hide stats" : "Stats"}</button>
+        <button type="button" className={C.btn} onClick={addRoute}>+ Route</button>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        {PROFILES.map((pf) => (
-          <div key={pf.id} className="border border-white/10 rounded-[2px] p-3 space-y-2 min-w-0">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[12.5px] text-[#B8F6DD]">{pf.title}</span>
-              <span className="font-mono text-[10px] text-[#65737B]">{draft[pf.id].length} step{draft[pf.id].length === 1 ? "" : "s"}</span>
+      {note && <div className={`text-[11px] ${note.err ? "text-[#D99A9A]" : "text-[#B8F6DD]"}`} onClick={() => setNote(null)}>{note.text}</div>}
+
+      <div className="grid gap-3 md:grid-cols-[200px_1fr]">
+        {/* providers palette */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between"><span className={C.label}>Providers · drag onto a route</span>
+            <button type="button" className={C.icon} title="Add provider" onClick={() => setEditing(editing === "new" ? null : "new")}>+</button></div>
+          {providers.map((p, i) => (
+            <div key={p.id} draggable onDragStart={() => { drag.current = { kind: "provider", id: p.id }; }}
+              className={`${C.box} px-2 py-1.5 cursor-grab active:cursor-grabbing flex items-center gap-2 hover:border-white/25 ${p.disabled ? "opacity-50" : ""}`}>
+              <span className="w-1 self-stretch" style={{ background: colorOf(i) }} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
+                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.has_key ? `key ••${p.key_last4}` : "no key"}</div>
+              </div>
+              <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
-            <p className="text-[11.5px] text-[#8B989E]">{pf.hint}</p>
-            <ol className="space-y-2">
-              {draft[pf.id].map((s, i) => {
-                const listId = `models-${pf.id}-${i}`;
-                return (
-                  <li key={i} className="border border-white/[0.07] rounded-[2px] p-2 space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] text-[#65737B] w-4">{i + 1}</span>
-                      <select className={`${C.input} flex-1`} value={s.provider_id}
-                        onChange={(e) => update(pf.id, (st) => { st[i] = { ...st[i], provider_id: e.target.value }; return st; })}>
-                        {providers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.disabled ? " (off)" : ""}</option>)}
-                      </select>
-                      <button type="button" className={C.btn} aria-label="Move up" disabled={i === 0}
-                        onClick={() => update(pf.id, (st) => { [st[i - 1], st[i]] = [st[i], st[i - 1]]; return st; })}>↑</button>
-                      <button type="button" className={C.btn} aria-label="Move down" disabled={i === draft[pf.id].length - 1}
-                        onClick={() => update(pf.id, (st) => { [st[i + 1], st[i]] = [st[i], st[i + 1]]; return st; })}>↓</button>
-                      <button type="button" className={C.btn} aria-label="Remove step"
-                        onClick={() => update(pf.id, (st) => st.filter((_, j) => j !== i))}>×</button>
-                    </div>
-                    <input className={`${C.input} w-full`} list={listId} placeholder="model id, e.g. reflection/beam-free" value={s.model}
-                      onChange={(e) => update(pf.id, (st) => { st[i] = { ...st[i], model: e.target.value }; return st; })} />
-                    <datalist id={listId}>
-                      {modelsFor(s.provider_id).map((m) => <option key={m.id} value={m.id}>{m.free ? "free" : ""}</option>)}
-                    </datalist>
-                    <label className="flex items-center gap-1.5 text-[11px] text-[#8B989E] cursor-pointer">
-                      <input type="checkbox" checked={Boolean(s.skip_if_busy)}
-                        onChange={(e) => update(pf.id, (st) => { st[i] = { ...st[i], skip_if_busy: e.target.checked }; return st; })} />
-                      If busy, use the next step instead of waiting
-                    </label>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="flex gap-2">
-              <button type="button" className={C.btn}
-                onClick={() => update(pf.id, (st) => [...st, { provider_id: providers[0].id, model: "", skip_if_busy: pf.defaultSkip }])}>
-                + Step
-              </button>
-              <button type="button" className={C.btnPrimary} disabled={saving === pf.id} onClick={() => save(pf.id)}>
-                {saving === pf.id ? "Saving…" : "Save"}
-              </button>
-            </div>
-          </div>
-        ))}
+          ))}
+          {!providers.length && <p className="text-[11px] text-[#65737B]">Add a provider to start: verxl's models, a key you have, or any OpenAI-compatible URL.</p>}
+          {editing && (
+            <ProviderEditor key={editing} api={api} presets={presets} provider={providers.find((p) => p.id === editing) || null}
+              hasVerxl={providers.some((p) => p.preset === "verxl")}
+              onDone={async (msg) => { setEditing(null); if (msg) setNote({ text: msg }); await load(); }}
+              onError={(m) => setNote({ err: true, text: m })} />
+          )}
+        </div>
+
+        {/* routes */}
+        <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))] content-start">
+          {routes.map((r) => {
+            const rs = routeStats.get(r.name);
+            return (
+              <div key={r.name} className={`${C.box} p-2 space-y-1.5 ${over === r.name ? "border-[#B8F6DD]/50" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); setOver(r.name); }} onDragLeave={() => setOver(null)}
+                onDrop={(e) => { e.preventDefault(); dropAt(r.name, r.steps.length); }}>
+                <div className="flex items-center gap-1">
+                  <RouteName route={r} taken={routes.map((x) => x.name)} onRename={(name) => setRoutes((rs2) => rs2.map((x) => {
+                    if (x.name !== r.name) return x;
+                    const next = { ...x, name, _old: x._old || x.name }; persist(next); return next;
+                  }))} />
+                  <span className="font-mono text-[9px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
+                  <button type="button" className={C.icon} title="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}>⧉</button>
+                  <button type="button" className={C.icon} title="Delete route" onClick={() => removeRoute(r.name)}>×</button>
+                </div>
+                <ol className="space-y-1">
+                  {r.steps.map((s, i) => {
+                    const p = providers.find((x) => x.id === s.provider_id);
+                    const st = statsFor.get(`${s.provider_id}|${s.model}`);
+                    const listId = `m-${r.name}-${i}`;
+                    const opts = p?.preset === "verxl" ? models.__verxl || [] : models[s.provider_id] || [];
+                    return (
+                      <li key={i} draggable onDragStart={(e) => { e.stopPropagation(); drag.current = { kind: "step", route: r.name, index: i }; }}
+                        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(r.name); }}
+                        onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropAt(r.name, i); }}
+                        className="flex items-center gap-1 bg-white/[0.02] border border-white/[0.06] rounded-[2px] pl-0 pr-1 py-0.5 cursor-grab active:cursor-grabbing">
+                        <span className="w-1 self-stretch" style={{ background: colorOf(pIndex.get(s.provider_id) ?? 0) }} />
+                        <span className="font-mono text-[9px] text-[#65737B] w-3 text-center">{i + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}%` : ""}</div>
+                          <input className={`${C.input} w-full border-transparent px-0 py-0 hover:border-white/10`} list={listId} placeholder="model id" value={s.model}
+                            onFocus={() => { if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p); }}
+                            onChange={(e) => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], model: e.target.value }; return x; })} />
+                          <datalist id={listId}>{opts.map((m) => <option key={m} value={m} />)}</datalist>
+                        </div>
+                        <button type="button" title={s.skip_if_busy ? "If busy: skip to next (click to wait instead)" : "If busy: wait (click to skip to next)"}
+                          className={`${C.icon} ${s.skip_if_busy ? "text-[#B8F6DD]" : ""}`}
+                          onClick={() => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], skip_if_busy: !x.steps[i].skip_if_busy }; return x; })}>{s.skip_if_busy ? "⇥" : "⧗"}</button>
+                        <button type="button" className={C.icon} title="Remove step" onClick={() => change(r.name, (x) => { x.steps.splice(i, 1); return x; })}>×</button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className={`text-center font-mono text-[9.5px] py-1.5 border border-dashed rounded-[2px] ${over === r.name ? "border-[#B8F6DD]/50 text-[#B8F6DD]" : "border-white/10 text-[#65737B]"}`}>drop a provider here</div>
+                <div className="flex items-center gap-2 font-mono text-[9.5px] text-[#65737B]">
+                  <label className="flex items-center gap-1" title="How long to wait for a step's first byte before trying the next">
+                    wait
+                    <input className={`${C.input} w-11 py-0`} inputMode="numeric" placeholder="90" value={r.settings.timeout_s ?? ""}
+                      onChange={(e) => change(r.name, (x) => ({ ...x, settings: { ...x.settings, timeout_s: Number(e.target.value.replace(/\D/g, "")) || undefined } }))} />s
+                  </label>
+                  {rs && <span className="ml-auto">24h: {Number(rs.served)} served · {fmtMs(rs.median_ms)}{Number(rs.failed) ? ` · ${rs.failed} failed` : ""}</span>}
+                </div>
+              </div>
+            );
+          })}
+          {!routes.length && (
+            <button type="button" onClick={addRoute} className={`${C.box} border-dashed p-4 text-[11px] text-[#8B989E] hover:text-[#F3F6F5]`}>
+              + Create your first route
+            </button>
+          )}
+        </div>
       </div>
-      <p className="text-[11px] text-[#65737B]">
-        Order matters: verxl tries step 1 first. A step that failed most of its recent tries or answers very slowly is moved
-        to the end until it recovers. Model suggestions come from each provider's last check (Providers → Check).
-      </p>
+
+      {showStats && <Stats stats={stats} />}
+      <div className="font-mono text-[10px] text-[#65737B] border-t border-white/10 pt-2 overflow-x-auto whitespace-nowrap">
+        curl https://verxl.com/v1/chat/completions -H "Authorization: Bearer $VERXL_API_KEY" -H "X-Title: my-app" -d '{`{"model": "${routes[0]?.name || "your-route"}", "messages": [...]}`}'
+        <span className="ml-3">⇥ skip when busy · ⧗ wait · response header X-Verxl-Served-By names the model that answered</span>
+      </div>
     </div>
   );
 };
 
-// ---------------------------------------------------------------- providers
-const ProvidersTab: React.FC<{
-  api: (p: string, i?: RequestInit) => Promise<any>; providers: Provider[]; presets: Record<string, Preset>; reload: () => Promise<void>;
-  setMsg: (m: { kind: "ok" | "err"; text: string } | null) => void;
-  setProviderModels: React.Dispatch<React.SetStateAction<Record<string, { id: string; free: boolean }[]>>>;
-}> = ({ api, providers, presets, reload, setMsg, setProviderModels }) => {
-  const [preset, setPreset] = useState("kilo");
-  const [name, setName] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [caps, setCaps] = useState({ per_min: "", per_hour: "", per_day: "" });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [testModel, setTestModel] = useState<Record<string, string>>({});
-  const hasVerxl = providers.some((p) => p.preset === "verxl");
+const RouteName: React.FC<{ route: Route; taken: string[]; onRename: (n: string) => void }> = ({ route, taken, onRename }) => {
+  const [v, setV] = useState(route.name);
+  useEffect(() => setV(route.name), [route.name]);
+  const commit = () => {
+    const n = v.trim().toLowerCase();
+    if (!n || n === route.name) { setV(route.name); return; }
+    if (!/^[a-z0-9][a-z0-9._/-]{0,47}$/.test(n) || taken.includes(n)) { setV(route.name); return; }
+    onRename(n);
+  };
+  return (
+    <input className={`${C.input} flex-1 border-transparent hover:border-white/10 text-[12.5px] text-[#B8F6DD]`} value={v} aria-label="Route name (model id)"
+      onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+  );
+};
+
+const ProviderEditor: React.FC<{
+  api: Api; presets: Record<string, Preset>; provider: Provider | null; hasVerxl: boolean;
+  onDone: (msg?: string) => void; onError: (m: string) => void;
+}> = ({ api, presets, provider, hasVerxl, onDone, onError }) => {
+  const [preset, setPreset] = useState(provider?.preset || "kilo");
+  const [name, setName] = useState(provider?.name || "");
+  const [base, setBase] = useState(provider?.base_url || presets.kilo?.base_url || "");
+  const [key, setKey] = useState("");
+  const [caps, setCaps] = useState({ per_min: provider?.per_min ?? "", per_hour: provider?.per_hour ?? "", per_day: provider?.per_day ?? "" } as Record<string, any>);
+  const [busy, setBusy] = useState(false);
   const pre = presets[preset];
+  useEffect(() => { if (!provider) { setBase(pre?.base_url || ""); } }, [preset, pre, provider]);
 
-  useEffect(() => { setBaseUrl(pre?.base_url || ""); setName(""); }, [preset, pre]);
-
-  const add = async () => {
-    setBusy("add");
+  const save = async () => {
+    setBusy(true);
     try {
-      await api("/api/routing/providers", { method: "POST", body: JSON.stringify({ preset, name: name || undefined, base_url: baseUrl, api_key: apiKey, ...caps }) });
-      setApiKey(""); setCaps({ per_min: "", per_hour: "", per_day: "" });
-      setMsg({ kind: "ok", text: "Provider added. Its key is stored encrypted and is never shown again." });
-      await reload();
-    } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(null); }
+      const capVals = { per_min: Number(caps.per_min) || null, per_hour: Number(caps.per_hour) || null, per_day: Number(caps.per_day) || null };
+      if (provider) {
+        await api("/api/routing/providers", { method: "PATCH", body: JSON.stringify({ id: provider.id, name, ...(provider.preset !== "verxl" ? { base_url: base } : {}), ...(key ? { api_key: key } : {}), ...capVals }) });
+        onDone(`Saved ${name}.`);
+      } else {
+        await api("/api/routing/providers", { method: "POST", body: JSON.stringify({ preset, name: name || undefined, base_url: base, api_key: key, ...capVals }) });
+        onDone("Provider added; its key is encrypted and never shown again.");
+      }
+    } catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
-
-  const check = async (p: Provider) => {
-    setBusy(p.id);
-    try {
-      const r = await api("/api/routing/test", { method: "POST", body: JSON.stringify({ id: p.id, model: testModel[p.id] || undefined }) });
-      if (r.result?.models) setProviderModels((m) => ({ ...m, [p.id]: r.result.models }));
-      await reload();
-    } catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(null); }
+  const remove = async () => {
+    if (!provider) return;
+    setBusy(true);
+    try { await api(`/api/routing/providers?id=${encodeURIComponent(provider.id)}`, { method: "DELETE" }); onDone(`Removed ${provider.name} from your providers and routes.`); }
+    catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
-
-  const patch = async (p: Provider, body: Record<string, unknown>) => {
-    try { await api("/api/routing/providers", { method: "PATCH", body: JSON.stringify({ id: p.id, ...body }) }); await reload(); }
-    catch (e: any) { setMsg({ kind: "err", text: e.message }); }
-  };
-
-  const remove = async (p: Provider) => {
-    setBusy(p.id);
-    try { await api(`/api/routing/providers?id=${encodeURIComponent(p.id)}`, { method: "DELETE" }); await reload(); setMsg({ kind: "ok", text: `Removed ${p.name} and its profile steps.` }); }
-    catch (e: any) { setMsg({ kind: "err", text: e.message }); } finally { setBusy(null); }
-  };
+  const isVerxl = (provider?.preset || preset) === "verxl";
 
   return (
-    <div className="space-y-4">
+    <div className={`${C.box} p-2 space-y-1.5 bg-[#070A0F]`}>
+      {!provider && (
+        <select className={`${C.input} w-full`} value={preset} onChange={(e) => setPreset(e.target.value)}>
+          {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+        </select>
+      )}
+      <input className={`${C.input} w-full`} placeholder={`Name (${pre?.name || "provider"})`} value={name} onChange={(e) => setName(e.target.value)} />
+      {!isVerxl && <input className={`${C.input} w-full`} placeholder="https://…/v1" value={base} onChange={(e) => setBase(e.target.value)} disabled={!provider && preset !== "custom" && Boolean(pre?.base_url)} />}
+      {!isVerxl && <input className={`${C.input} w-full`} type="password" autoComplete="off" placeholder={provider?.has_key ? `key ••${provider.key_last4} (type to replace)` : pre?.key_optional ? "API key (optional)" : "API key"} value={key} onChange={(e) => setKey(e.target.value)} />}
+      {!isVerxl && (
+        <div className="flex items-center gap-1" title="Your own caps, so a free account isn't overused">
+          <span className={C.label}>caps</span>
+          {(["per_min", "per_hour", "per_day"] as const).map((c) => (
+            <input key={c} className={`${C.input} w-full`} inputMode="numeric" placeholder={c === "per_min" ? "/min" : c === "per_hour" ? "/h" : "/day"} value={caps[c]}
+              onChange={(e) => setCaps((x) => ({ ...x, [c]: e.target.value.replace(/\D/g, "") }))} />
+          ))}
+        </div>
+      )}
+      {pre?.note && !provider && <p className="text-[10px] text-[#65737B]">{pre.note}</p>}
+      <div className="flex gap-1.5">
+        <button type="button" className={`${C.btn} bg-[#5F8A7A] text-[#070A0F] border-[#5F8A7A]`} disabled={busy} onClick={save}>{provider ? "Save" : "Add"}</button>
+        {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
+        <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
+      </div>
+    </div>
+  );
+};
+
+const Stats: React.FC<{ stats: any }> = ({ stats }) => {
+  if (!stats) return <p className="text-[11px] text-[#65737B]">Loading stats…</p>;
+  const th = "text-left font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737B] font-normal py-1 pr-3 border-b border-white/10 whitespace-nowrap";
+  const td = "py-1 pr-3 border-b border-white/[0.05] text-[11px] text-[#C9D3D1] whitespace-nowrap";
+  const num = `${td} font-mono text-right`;
+  const pct = (ok: any, n: any) => (Number(n) ? `${Math.round((100 * Number(ok)) / Number(n))}%` : "—");
+  return (
+    <div className="grid gap-3 lg:grid-cols-[2fr_1fr] border-t border-white/10 pt-2">
       <div className="overflow-x-auto">
+        <div className={C.label}>Models · last 24 h</div>
         <table className="w-full border-collapse">
-          <thead><tr>
-            <th className={C.th}>Provider</th><th className={C.th}>Endpoint</th><th className={C.th}>Key</th>
-            <th className={C.th}>Caps min / h / day</th><th className={C.th}>Last check</th><th className={C.th}></th>
-          </tr></thead>
+          <thead><tr>{["Model", "Provider", "Calls", "OK", "429", "Err", "Busy", "Held", "Median", "Avg", "p90"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
           <tbody>
-            {providers.map((p) => {
-              const t = p.last_test;
-              const status = !t ? "not checked" : t.models_error || (t.models_status && t.models_status !== 200) ? `models HTTP ${t.models_status || "error"}`
-                : `${t.model_count ?? "?"} models${t.free_count ? `, ${t.free_count} free` : ""}${t.chat_status ? ` · test ${t.chat_status === 200 ? "OK" : "HTTP " + t.chat_status} ${t.chat_ms ? ms(t.chat_ms) : ""}` : ""}`;
-              return (
-                <tr key={p.id} className={p.disabled ? "opacity-50" : ""}>
-                  <td className={C.td}><span className="text-[#F3F6F5]">{p.name}</span><div className="font-mono text-[10px] text-[#65737B]">{p.preset}</div></td>
-                  <td className={`${C.td} font-mono text-[11px] break-all`}>{p.preset === "verxl" ? "verxl.com (billed)" : p.base_url}</td>
-                  <td className={`${C.td} font-mono text-[11px]`}>{p.has_key ? `••••${p.key_last4}` : p.preset === "verxl" ? "your account" : "none"}</td>
-                  <td className={`${C.td} font-mono text-[11px]`}>
-                    <CapEditor p={p} onSave={(c) => patch(p, c)} />
-                  </td>
-                  <td className={`${C.td} text-[11px]`}>{status}{t?.at && <div className="text-[#65737B]">{ago(t.at)}</div>}</td>
-                  <td className={`${C.td} whitespace-nowrap`}>
-                    <div className="flex gap-1.5 items-center">
-                      {p.preset !== "verxl" && (
-                        <input className={`${C.input} w-36`} placeholder="model to test (optional)" value={testModel[p.id] || ""}
-                          onChange={(e) => setTestModel((m) => ({ ...m, [p.id]: e.target.value }))} />
-                      )}
-                      {p.preset !== "verxl" && <button type="button" className={C.btn} disabled={busy === p.id} onClick={() => check(p)}>{busy === p.id ? "…" : "Check"}</button>}
-                      <button type="button" className={C.btn} onClick={() => patch(p, { disabled: !p.disabled })}>{p.disabled ? "Enable" : "Disable"}</button>
-                      <button type="button" className={C.btn} disabled={busy === p.id} onClick={() => remove(p)}>Remove</button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {!providers.length && <tr><td className={C.td} colSpan={6}>No providers yet.</td></tr>}
+            {(stats.models || []).map((m: any) => (
+              <tr key={`${m.provider_id}|${m.model}`}>
+                <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td><td className={td}>{m.provider}</td>
+                <td className={num}>{m.attempts}</td><td className={num}>{pct(m.ok, m.attempts)}</td><td className={num}>{m.rate_limited}</td>
+                <td className={num}>{Number(m.errors) + Number(m.timeouts) + Number(m.refused) + Number(m.bad_answers)}</td><td className={num}>{m.busy}</td><td className={num}>{m.skipped}</td>
+                <td className={num}>{fmtMs(m.ttft_median_ms)}</td><td className={num}>{fmtMs(m.ttft_avg_ms)}</td><td className={num}>{fmtMs(m.ttft_p90_ms)}</td>
+              </tr>
+            ))}
+            {!(stats.models || []).length && <tr><td className={td} colSpan={11}>No routed calls yet.</td></tr>}
           </tbody>
         </table>
       </div>
-
-      <div className="border border-white/10 rounded-[2px] p-3 space-y-2">
-        <div className={C.label}>Add a provider</div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <select className={C.input} value={preset} onChange={(e) => setPreset(e.target.value)} id="routing-preset">
-            {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
-          </select>
-          <input className={C.input} placeholder={`Name (default: ${pre?.name || ""})`} value={name} onChange={(e) => setName(e.target.value)} />
-          {preset !== "verxl" && (
-            <input className={C.input} placeholder="https://…/v1" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} disabled={preset !== "custom" && Boolean(pre?.base_url)} />
-          )}
-          {preset !== "verxl" && (
-            <input className={C.input} type="password" autoComplete="off" placeholder={pre?.key_optional ? "API key (optional)" : "API key"} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
-          )}
-        </div>
-        {preset !== "verxl" && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-[#8B989E]">Your own caps, so a free account isn't overused:</span>
-            {(["per_min", "per_hour", "per_day"] as const).map((c) => (
-              <input key={c} className={`${C.input} w-24`} inputMode="numeric" placeholder={c.replace("per_", "per ")} value={caps[c]}
-                onChange={(e) => setCaps((x) => ({ ...x, [c]: e.target.value.replace(/\D/g, "") }))} />
+      <div className="overflow-x-auto">
+        <div className={C.label}>Apps · last 24 h</div>
+        <table className="w-full border-collapse">
+          <thead><tr>{["App", "Served", "Failed", "Median"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {(stats.apps || []).map((a: any) => (
+              <tr key={a.app}><td className={`${td} font-mono text-[#F3F6F5]`}>{a.app}</td><td className={num}>{a.served}</td><td className={num}>{a.failed}</td><td className={num}>{fmtMs(a.median_ms)}</td></tr>
+            ))}
+            {!(stats.apps || []).length && <tr><td className={td} colSpan={4}>No apps yet.</td></tr>}
+          </tbody>
+        </table>
+        {(stats.recent_failures || []).length > 0 && (
+          <div className="mt-2 space-y-0.5">
+            <div className={C.label}>Recent failures</div>
+            {(stats.recent_failures || []).slice(0, 6).map((f: any, i: number) => (
+              <div key={i} className="text-[10.5px] text-[#8B989E] truncate" title={f.detail || ""}>
+                <span className="text-[#D99A9A]">{f.outcome}</span> · {f.provider}:{f.model} · {f.app}
+              </div>
             ))}
           </div>
         )}
-        <div className="flex items-center gap-3">
-          <button type="button" className={C.btnPrimary} disabled={busy === "add"} onClick={add}>{busy === "add" ? "Adding…" : "Add provider"}</button>
-          {pre?.note && <span className="text-[11px] text-[#65737B]">{pre.note}</span>}
-        </div>
       </div>
     </div>
   );
 };
-
-const CapEditor: React.FC<{ p: Provider; onSave: (c: Record<string, number | null>) => void }> = ({ p, onSave }) => {
-  const [v, setV] = useState({ per_min: p.per_min ?? "", per_hour: p.per_hour ?? "", per_day: p.per_day ?? "" } as Record<string, string | number>);
-  const changed = String(v.per_min) !== String(p.per_min ?? "") || String(v.per_hour) !== String(p.per_hour ?? "") || String(v.per_day) !== String(p.per_day ?? "");
-  if (p.preset === "verxl") return <span className="text-[#65737B]">—</span>;
-  return (
-    <div className="flex gap-1 items-center">
-      {(["per_min", "per_hour", "per_day"] as const).map((c) => (
-        <input key={c} className={`${C.input} w-14 px-1`} inputMode="numeric" placeholder="∞" value={v[c]} aria-label={c}
-          onChange={(e) => setV((x) => ({ ...x, [c]: e.target.value.replace(/\D/g, "") }))} />
-      ))}
-      {changed && <button type="button" className={C.btn} onClick={() => onSave({ per_min: Number(v.per_min) || null, per_hour: Number(v.per_hour) || null, per_day: Number(v.per_day) || null })}>Save</button>}
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------- stats
-const StatsTab: React.FC<{ api: (p: string, i?: RequestInit) => Promise<any>; queue: Queue | null }> = ({ api, queue }) => {
-  const [hours, setHours] = useState(24);
-  const [data, setData] = useState<any>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => {
-    api(`/api/routing/stats?hours=${hours}`).then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e.message));
-  }, [api, hours]);
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
-
-  const timeline = useMemo(() => {
-    const byHour = new Map<string, { ok: number; failed: number }>();
-    for (const r of data?.timeline || []) {
-      const k = String(r.hour);
-      const cur = byHour.get(k) || { ok: 0, failed: 0 };
-      cur.ok += Number(r.ok); cur.failed += Number(r.failed);
-      byHour.set(k, cur);
-    }
-    return [...byHour.entries()].map(([h, v]) => ({ h, ...v }));
-  }, [data]);
-  const peak = Math.max(1, ...timeline.map((t) => t.ok + t.failed));
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={C.label}>Window</span>
-        {[1, 24, 168, 720].map((h) => (
-          <button key={h} type="button" onClick={() => setHours(h)}
-            className={`${C.btn} ${hours === h ? "bg-[#5F8A7A] text-[#070A0F] border-[#5F8A7A]" : ""}`}>{h === 1 ? "1 h" : h === 24 ? "24 h" : h === 168 ? "7 d" : "30 d"}</button>
-        ))}
-        <button type="button" className={C.btn} onClick={load}>Refresh</button>
-        {queue && <span className="text-[11px] text-[#8B989E]">Bonsai: {queue.busy ? `busy, ${queue.waiting} waiting` : "free"}</span>}
-      </div>
-      {err && <div className="text-[12px] text-[#D99A9A]">Couldn't load stats: {err}</div>}
-      {data && (
-        <>
-          {timeline.length > 0 && (
-            <div>
-              <div className={C.label}>Requests per hour</div>
-              <div className="flex items-end gap-[2px] h-20 mt-1 border-b border-white/10" role="img" aria-label="Requests per hour">
-                {timeline.map((t) => (
-                  <div key={t.h} className="flex-1 flex flex-col justify-end min-w-[3px]" title={`${new Date(t.h).toLocaleString()} · ${t.ok} ok, ${t.failed} failed`}>
-                    {t.failed > 0 && <div className="bg-[#D99A9A]" style={{ height: `${(70 * t.failed) / peak}px` }} />}
-                    <div className="bg-[#7FAE9D]" style={{ height: `${(70 * t.ok) / peak}px` }} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <Table title="Models" empty="No routed requests in this window."
-            head={["Model", "Provider", "Last hour", "Attempts", "Success", "429", "Refused", "Errors", "Timeouts", "Busy", "Held back", "Avg TTFT", "Median", "p90", "Last OK", "Last failure"]}
-            rows={(data.models || []).map((m: any) => [
-              <span className="font-mono text-[#F3F6F5]">{m.model}</span>, m.provider, n(m.hits_1h), n(m.attempts), pct(Number(m.ok), Number(m.attempts)),
-              n(m.rate_limited), n(m.refused), n(m.errors), n(m.timeouts), n(m.busy), n(m.skipped), ms(m.ttft_avg_ms), ms(m.ttft_median_ms), ms(m.ttft_p90_ms),
-              ago(m.last_ok), ago(m.last_fail),
-            ])} numeric={[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]} />
-
-          <Table title="Providers and caps" empty="No provider traffic in this window."
-            head={["Provider", "Attempts", "Success", "429", "Refused", "Held back", "Your caps min / h / day", "Used min / h / day"]}
-            rows={(data.providers || []).map((p: any) => [
-              p.provider, n(p.attempts), pct(Number(p.ok), Number(p.attempts)), n(p.rate_limited), n(p.refused), n(p.skipped),
-              `${p.per_min ?? "∞"} / ${p.per_hour ?? "∞"} / ${p.per_day ?? "∞"}`, `${n(p.used_min)} / ${n(p.used_hour)} / ${n(p.used_day)}`,
-            ])} numeric={[1, 2, 3, 4, 5]} />
-
-          <Table title="Apps" empty="No requests in this window."
-            head={["App", "Served", "Failed", "Median latency", "Profiles", "Last request"]}
-            rows={(data.apps || []).map((a: any) => [
-              <span className="font-mono text-[#F3F6F5]">{a.app}</span>, n(a.served), n(a.failed), ms(a.median_ms),
-              (a.profiles || []).filter(Boolean).map((x: string) => `verxl-${x}`).join(", "), ago(a.last),
-            ])} numeric={[1, 2, 3]} />
-
-          <Table title="Recent failures" empty="No failures in this window."
-            head={["When", "Model", "Outcome", "Detail", "App"]}
-            rows={(data.recent_failures || []).map((f: any) => [
-              ago(f.created_at), <span className="font-mono">{f.provider}:{f.model ?? "—"}</span>, f.outcome + (f.status_code ? ` (${f.status_code})` : ""),
-              <span className="text-[#8B989E] break-all">{f.detail || ""}</span>, f.app,
-            ])} />
-          <p className="text-[11px] text-[#65737B]">
-            TTFT is time to the first byte for streamed calls and to the whole answer otherwise. "Held back" counts steps skipped by
-            your caps or a rate-limit cooldown; "Busy" counts steps that moved on because the model was occupied.
-            Apps are named by the X-Title header (or HTTP-Referer), otherwise by the API key's name.
-          </p>
-        </>
-      )}
-    </div>
-  );
-};
-
-const n = (v: any) => (v == null ? "—" : Number(v).toLocaleString());
-
-const Table: React.FC<{ title: string; head: string[]; rows: React.ReactNode[][]; empty: string; numeric?: number[] }> = ({ title, head, rows, empty, numeric = [] }) => (
-  <div className="space-y-1">
-    <div className={C.label}>{title}</div>
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse">
-        <thead><tr>{head.map((h, i) => <th key={h} className={`${C.th} ${numeric.includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-        <tbody>
-          {rows.length ? rows.map((r, i) => (
-            <tr key={i}>{r.map((c, j) => <td key={j} className={numeric.includes(j) ? C.num : C.td}>{c}</td>)}</tr>
-          )) : <tr><td className={C.td} colSpan={head.length}>{empty}</td></tr>}
-        </tbody>
-      </table>
-    </div>
-  </div>
-);
-
-const UsageSnippet: React.FC = () => (
-  <div className="border-t border-white/10 pt-3 space-y-1.5">
-    <div className={C.label}>Use it</div>
-    <pre className="bg-[#070A0F] border border-white/10 rounded-[2px] p-3 text-[11.5px] text-[#C9D3D1] font-mono overflow-x-auto">{`curl https://verxl.com/v1/chat/completions \\
-  -H "Authorization: Bearer $VERXL_API_KEY" \\
-  -H "X-Title: my-app" \\
-  -d '{"model": "verxl-fast", "messages": [{"role": "user", "content": "Hi"}]}'`}</pre>
-    <p className="text-[11px] text-[#65737B]">Swap verxl-fast for verxl-agentic or verxl-slow. The answer's X-Verxl-Served-By header says which model replied.</p>
-  </div>
-);
