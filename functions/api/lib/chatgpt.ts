@@ -118,7 +118,9 @@ export function toResponses(req: any, model: string): any {
   const ctk = req.chat_template_kwargs || {};
   const off = ctk.enable_thinking === false || ctk.thinking === false || req.think === false || req.think === "off";
   const eff = req.reasoning?.effort || ctk.reasoning_effort || req.reasoning_effort || "low";
-  body.reasoning = { effort: off ? "minimal" : ({ xhigh: "high", max: "high", none: "minimal" } as any)[eff] || eff };
+  // ChatGPT's current models take none, low, medium, high and xhigh; they reject "minimal"
+  const effort = off ? "none" : ({ minimal: "none", off: "none", max: "xhigh" } as any)[eff] || eff;
+  body.reasoning = { effort: ["none", "low", "medium", "high", "xhigh"].includes(effort) ? effort : "low" };
   return body;
 }
 
