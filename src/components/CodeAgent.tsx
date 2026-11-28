@@ -84,6 +84,8 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (status !== "idle" || !target || target === "local" || !devices) return;
     if (devices.some((d) => d.id === target)) pickDevice(target);
   }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [current, setCurrent] = useState("");
+  const [showList, setShowList] = useState(false);
   const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
   const loadPast = async (dir = folder) => { try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); } };
   // coming back to Code: reattach to pi (still running in the app) and show where it was
@@ -142,7 +144,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (r.type === "response" && r.id && pending.current.has(r.id)) { pending.current.get(r.id)!(r); pending.current.delete(r.id); return; }
     if (r.type === "host_exit" || r.type === "host_error") { setStatus("error"); setBusy(false); setErr(r.error || "The agent stopped."); return; }
     if (r.type === "agent_start") setBusy(true);
-    if (r.type === "agent_settled") setBusy(false);
+    if (r.type === "agent_settled") { setBusy(false); void loadPast(); }
     setItems((prev) => {
       const list = prev.map((it) => ({ ...it, blocks: it.blocks.map((b) => ({ ...b })) }));
       if (r.type === "message_start" && r.message?.role === "assistant") list.push({ role: "assistant", blocks: [] });
@@ -184,6 +186,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (st?.data?.model?.id) setModel(st.data.model.id);
     if (st?.data?.thinkingLevel) setThink(st.data.thinkingLevel);
     if (st?.data?.isStreaming) setBusy(true);
+    setCurrent(st?.data?.sessionFile || "");
     const ms = await call({ type: "get_messages" });
     setItems(fromMessages(ms?.data?.messages || []));
   };
@@ -229,6 +232,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const openPast = async (p: string) => {
     if (!p || status !== "ready") return;
     await call({ type: "switch_session", sessionPath: p });
+    setCurrent(p); setShowList(false);
     const ms = await call({ type: "get_messages" });
     setItems(fromMessages(ms?.data?.messages || []));
   };
@@ -306,8 +310,29 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   }
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-[#070a0f]">
+    <div className="relative flex h-full min-h-0 w-full bg-[#070a0f]">
+      {status === "ready" && (
+        <aside className={`${showList ? "flex" : "hidden"} absolute inset-y-0 left-0 z-40 w-72 flex-col border-r border-white/[0.07] bg-[#080c10] lg:static lg:flex lg:w-64`}>
+          <div className="p-3">
+            <button type="button" onClick={() => { void newSession(); setShowList(false); }} className="flex w-full items-center justify-between bg-[#b8f6dd] px-3 py-2 text-[13px] font-medium text-[#070a0f] hover:bg-white">
+              <span>+ New session</span>
+            </button>
+          </div>
+          <div className="px-3 pb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Recent</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            {past.length === 0 && <p className="px-2 py-2 text-[12px] text-[#65737b]">No past sessions in this folder yet.</p>}
+            {past.map((p) => (
+              <button key={p.path} type="button" onClick={() => openPast(p.path)} title={p.title}
+                className={`block w-full truncate px-2 py-2 text-left text-[13px] ${p.path === current ? "bg-white/[0.06] text-white" : "text-[#8b989e] hover:bg-white/[0.03] hover:text-white"}`}>
+                {p.title}
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2">
+        {status === "ready" && <button type="button" onClick={() => setShowList((v) => !v)} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] lg:hidden" aria-label="Past sessions">☰</button>}
         {Switch}
         {status === "ready" && (
           <>
@@ -336,12 +361,6 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
                   </div>
                 </details>
               )}
-              {past.length > 0 && (
-                <select value="" onFocus={() => loadPast()} onChange={(e) => openPast(e.target.value)} className="max-w-[40vw] border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Past sessions">
-                  <option value="">History ({past.length})</option>
-                  {past.map((p) => <option key={p.path} value={p.path}>{new Date(p.mtime).toLocaleDateString()} · {p.title}</option>)}
-                </select>
-              )}
               <button type="button" onClick={newSession} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">New</button>
             </div>
           </>
@@ -359,10 +378,10 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
-
 const Center: React.FC<{ title: string; text: string; action?: [string, () => void] }> = ({ title, text, action }) => (
   <div className="mx-auto mt-20 max-w-md space-y-3 px-4 text-center">
     <h2 className="text-[22px] text-white">{title}</h2>
