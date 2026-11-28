@@ -45,6 +45,15 @@ function piCli() {
   return path.join(dir, bin);
 }
 
+// pi-web-access (web search and page fetch for pi) ships inside the app and is loaded explicitly
+function webAccess() {
+  const dir = path.join(__dirname, "node_modules", "pi-web-access");
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    return ((pkg.pi && pkg.pi.extensions) || []).flatMap((e) => ["-e", path.join(dir, e)]);
+  } catch { return []; }
+}
+
 ipcMain.handle("verxl:agent-pick-folder", async (event) => {
   if (!fromVerxl(event)) throw new Error("not allowed from this page");
   const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
@@ -69,7 +78,7 @@ ipcMain.handle("verxl:agent-start", async (event, opts) => {
   const m = agentHost.startModel(models, opts && opts.model);
   const pi = agentHost.startPi({
     command: process.execPath,
-    args: [piCli(), ...agentHost.PI_FLAGS, ...(m ? ["--model", m] : [])],
+    args: [piCli(), ...agentHost.PI_FLAGS, ...webAccess(), ...(m ? ["--model", m] : [])],
     cwd,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", VERXL_TOKEN: token, PI_CODING_AGENT_DIR: agentDir, PI_SKIP_VERSION_CHECK: "1", PI_TELEMETRY: "0" },
   });
