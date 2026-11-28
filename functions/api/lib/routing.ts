@@ -12,6 +12,7 @@
 // admin switches off server-side. For those, a signed-in Verxl chat session gets the step back (409 client_step)
 // with that user's own credentials and runs it from the browser or the Verxl desktop/Android app.
 
+import { SUMMARY_PROMPT, fitContext } from "./compact";
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
 import { thinkFor, withoutThink } from "./think";
@@ -293,7 +294,7 @@ async function recentEvents(userId: string): Promise<Recent[]> {
   return queryPg<Recent>(
     `SELECT provider_id, model, outcome, latency_ms, EXTRACT(EPOCH FROM now() - created_at)::int AS age_s
        FROM routing_events
-      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry')
+      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted')
       ORDER BY created_at DESC LIMIT 3000`,
     [userId],
   );
@@ -533,7 +534,18 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         if (key) headers.Authorization = `Bearer ${key}`;
         if (s.skip_if_busy) headers["X-If-Busy"] = "skip";
         const url = p.base_url.replace(/\/+$/, "") + "/chat/completions";
-        const stepBody = thinkFor(body, p.preset, s.model).body;
+        // a smaller model than the conversation needs: compact on the way, only when it doesn't fit
+        const fit = await fitContext(body, s.model, async (text, maxTokens) => {
+          const r = await providerFetch(env, url, { method: "POST", headers, signal: AbortSignal.timeout(180000), body: JSON.stringify({
+            model: s.model, stream: false, max_tokens: maxTokens,
+            messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, appOnly.personal);
+          const j: any = await r.res.json().catch(() => ({}));
+          const out = j?.choices?.[0]?.message?.content;
+          if (!r.res.ok || typeof out !== "string" || !out.trim()) throw new Error(`compaction failed (${r.res.status})`);
+          return out;
+        }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
+        if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "compacted", detail: "conversation compacted to fit this model" });
+        const stepBody = thinkFor(fit.body, p.preset, s.model).body;
         let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, appOnly.personal);
         if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {
           // a provider that rejects the thinking setting still answers without it
@@ -615,7 +627,7 @@ export async function routingStats(userId: string, hours: number) {
   const [models, providers, apps, profiles, timeline, recentFails] = await Promise.all([
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, e.model,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry')) AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
@@ -624,25 +636,25 @@ export async function routingStats(userId: string, hours: number) {
               count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
               count(*) FILTER (WHERE outcome = 'busy') AS busy,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 hour') AS hits_1h,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 hour') AS hits_1h,
               round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
               percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
               percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
               max(e.created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
-              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry')) AS last_fail
+              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted')) AS last_fail
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3 ORDER BY attempts DESC`, params),
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, p.preset, p.per_min, p.per_hour, p.per_day,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry')) AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 minute') AS used_min,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 hour') AS used_hour,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 day') AS used_day
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 minute') AS used_min,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 hour') AS used_hour,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 day') AS used_day
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`, params),
@@ -661,14 +673,14 @@ export async function routingStats(userId: string, hours: number) {
     queryPg(
       `SELECT date_trunc('hour', e.created_at) AS hour, COALESCE(p.name, e.provider_id, 'none') AS provider,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry')) AS failed
+              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted')) AS failed
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval
         GROUP BY 1, 2 ORDER BY 1`, params),
     queryPg(
       `SELECT e.created_at, COALESCE(p.name, e.provider_id) AS provider, e.model, e.outcome, e.status_code, e.detail, e.app, e.profile
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry')
+        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted')
         ORDER BY e.created_at DESC LIMIT 30`, params),
   ]);
   return { hours: h, generated_at: new Date().toISOString(), models, providers, apps, profiles, timeline, recent_failures: recentFails };
