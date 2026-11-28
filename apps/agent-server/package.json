@@ -1,9 +1,0 @@
-{
-  "name": "verxl-agent-server",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Verxl Code sandbox: pi in a container per person, over a WebSocket",
-  "main": "server.cjs",
-  "scripts": { "start": "node server.cjs" },
-  "dependencies": { "ws": "8.18.3" }
-}
