@@ -31,6 +31,7 @@ export default defineConfig({
         governanceDir: path.resolve(__dirname, "governance/index.html"),
         consoleDir: path.resolve(__dirname, "console/index.html"),
         routesDir: path.resolve(__dirname, "routes/index.html"),
+        byokDir: path.resolve(__dirname, "byok/index.html"),
         protocolDir: path.resolve(__dirname, "protocol/index.html"),
         productsDir: path.resolve(__dirname, "products/index.html"),
         docsDir: path.resolve(__dirname, "docs/index.html"),

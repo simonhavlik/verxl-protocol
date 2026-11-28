@@ -52,11 +52,11 @@ export const Header: React.FC<HeaderProps> = ({
     { id: "playground", label: "Playground" },
     { id: "chat", label: "Chat" },
     { id: "console", label: "API" },
+    { id: "byok", label: "BYOK" },
     { id: "governance", label: "Governance" },
     { id: "about", label: "About" },
   ];
   const moreItems = [
-    { id: "routes", label: "Routes (bring your own keys)" },
     { id: "registry", label: "Registry" },
     { id: "oracle", label: "Oracle" },
     { id: "whitepaper", label: "Whitepaper" },

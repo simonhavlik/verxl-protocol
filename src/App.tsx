@@ -1,4 +1,5 @@
 import { Landing } from "./components/Landing";
+import { ByokPage } from "./components/ByokPage";
 import { RoutesApp } from "./components/RoutesApp";
 import React, { useState, useEffect, lazy, Suspense, Component, type ErrorInfo } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
@@ -185,6 +186,7 @@ function getTabFromPath(): string {
   if (typeof window === "undefined") return "overview";
   const path = window.location.pathname.toLowerCase();
   if (path.startsWith("/routes")) return "routes";
+  if (path.startsWith("/byok")) return "byok";
   if (path.startsWith("/protocol")) return "protocol";
   if (path.includes("chat")) return "chat";
   if (path.includes("whitepaper")) return "whitepaper";
@@ -308,7 +310,11 @@ export default function App() {
           )}
 
           {/* Main Content Area */}
-          {activeTab === "overview" || activeTab === "protocol" ? (
+          {activeTab === "byok" ? (
+            <div className="flex-1 flex flex-col relative z-10">
+              <ByokPage onNavigate={handleTabChange} />
+            </div>
+          ) : activeTab === "overview" || activeTab === "protocol" ? (
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
                 <Hero onNavigate={handleTabChange} />

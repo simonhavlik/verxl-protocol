@@ -12,8 +12,8 @@ export const Landing: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNav
           put them in order, and call the route by name. If one is down or busy, the next one answers. Free with your own keys.
         </p>
       </div>
-      <button type="button" onClick={() => onNavigate("routes")} className="justify-self-start border border-white/15 px-5 py-2.5 text-[14px] text-white hover:border-white/40">
-        Set up routes
+      <button type="button" onClick={() => onNavigate("byok")} className="justify-self-start border border-white/15 px-5 py-2.5 text-[14px] text-white hover:border-white/40">
+        Bring your own keys
       </button>
     </div>
   </section>
