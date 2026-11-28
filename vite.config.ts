@@ -30,6 +30,8 @@ export default defineConfig({
         oracleDir: path.resolve(__dirname, "oracle/index.html"),
         governanceDir: path.resolve(__dirname, "governance/index.html"),
         consoleDir: path.resolve(__dirname, "console/index.html"),
+        routesDir: path.resolve(__dirname, "routes/index.html"),
+        protocolDir: path.resolve(__dirname, "protocol/index.html"),
         productsDir: path.resolve(__dirname, "products/index.html"),
         docsDir: path.resolve(__dirname, "docs/index.html"),
         unsubscribeDir: path.resolve(__dirname, "unsubscribe/index.html"),

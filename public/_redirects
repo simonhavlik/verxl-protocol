@@ -1,8 +1,8 @@
 /assets/* /404.html 404
-/routes /index.html 200
-/routes/ /index.html 200
-/protocol /index.html 200
-/protocol/ /index.html 200
+/routes /routes/index.html 200
+/routes/ /routes/index.html 200
+/protocol /protocol/index.html 200
+/protocol/ /protocol/index.html 200
 /whitepaper /whitepaper/index.html 200
 /whitepaper/ /whitepaper/index.html 200
 /about /vision/index.html 200
