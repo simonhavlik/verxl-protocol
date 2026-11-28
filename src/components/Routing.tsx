@@ -448,20 +448,53 @@ const SignIn: React.FC<{ api: Api; providerId?: string; label?: string; note?: s
 
 /** Hidden unless the signed-in user is the admin: which provider types verxl's own servers may call. */
 const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChange }) => {
-  const [a, setA] = useState<{ disabled_presets: string[]; presets: Record<string, string> } | null>(null);
+  type Adm = { disabled_presets: string[]; personal_admin: boolean; personal_emails: string[]; presets: Record<string, string> };
+  const [a, setA] = useState<Adm | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api("/api/routing/admin").then((j) => { if (j.is_admin) setA(j); }).catch(() => {}); }, [api]);
-  if (!a) return null;
-  const toggle = async (k: string) => {
-    const next = a.disabled_presets.includes(k) ? a.disabled_presets.filter((x) => x !== k) : [...a.disabled_presets, k];
-    setA({ ...a, disabled_presets: next }); setErr(null);
-    try { await api("/api/routing/admin", { method: "PUT", body: JSON.stringify({ disabled_presets: next }) }); onChange(); }
+  const [friend, setFriend] = useState("");
+  const save = async (patch: Partial<Adm>) => {
+    if (!a) return;
+    setA({ ...a, ...patch }); setErr(null);
+    try { const j = await api("/api/routing/admin", { method: "PUT", body: JSON.stringify(patch) }); setA((x) => (x ? { ...x, ...j } : x)); onChange(); }
     catch (e: any) { setErr(e.message); }
   };
+  useEffect(() => { api("/api/routing/admin").then((j) => { if (j.is_admin) setA(j); }).catch(() => {}); }, [api]);
+  if (!a) return null;
+  const toggle = (k: string) =>
+    save({ disabled_presets: a.disabled_presets.includes(k) ? a.disabled_presets.filter((x) => x !== k) : [...a.disabled_presets, k] });
+  const addFriend = () => {
+    const e = friend.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { setErr("Enter an email address."); return; }
+    setFriend(""); save({ personal_emails: [...new Set([...a.personal_emails, e])] });
+  };
+  const pathBtn = (on: boolean) => `px-2 py-1 text-[11px] border rounded-[2px] ${on ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/10 text-[#8B989E] hover:text-[#F3F6F5]"}`;
   return (
     <details className="border-t border-white/10 pt-2">
-      <summary className={`${C.label} cursor-pointer select-none`}>Admin · providers on verxl's servers</summary>
-      <p className="mt-1.5 text-[10.5px] text-[#8B989E]">Unticked types stop running on verxl's servers for other users; they still work from their own device in Verxl chat and the app. Your account is never affected. ChatGPT always runs on-device for others; only your account uses node1.</p>
+      <summary className={`${C.label} cursor-pointer select-none`}>Admin · routing</summary>
+      <div className="mt-2 space-y-1.5">
+        <div className="text-[11.5px] text-[#F3F6F5]">Where your calls leave from</div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={pathBtn(a.personal_admin)} onClick={() => save({ personal_admin: true })}>Bulbasaur · Cloudflare as backup</button>
+          <button type="button" className={pathBtn(!a.personal_admin)} onClick={() => save({ personal_admin: false })}>Cloudflare (general)</button>
+        </div>
+        <div className="text-[11.5px] text-[#F3F6F5] pt-1">Friends on Bulbasaur</div>
+        <p className="text-[10.5px] text-[#8B989E]">Their provider calls (ChatGPT included) leave from your home connection, with Cloudflare as backup. Everyone else uses Cloudflare.</p>
+        <div className="flex flex-wrap gap-1.5">
+          {a.personal_emails.map((e) => (
+            <span key={e} className={`${C.box} px-2 py-1 text-[11px] text-[#C9D3D1] flex items-center gap-1.5`}>
+              {e}<button type="button" className="text-[#8B989E] hover:text-[#D99A9A]" aria-label={`Remove ${e}`}
+                onClick={() => save({ personal_emails: a.personal_emails.filter((x) => x !== e) })}>×</button>
+            </span>
+          ))}
+          {!a.personal_emails.length && <span className="text-[11px] text-[#65737B]">None yet.</span>}
+        </div>
+        <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); addFriend(); }}>
+          <input className={`${C.input} flex-1 py-1`} type="email" placeholder="friend@example.com" value={friend} onChange={(e) => setFriend(e.target.value)} />
+          <button type="submit" className={C.btn}>Add</button>
+        </form>
+      </div>
+      <div className="mt-3 text-[11.5px] text-[#F3F6F5]">Providers on verxl's servers</div>
+      <p className="mt-1 text-[10.5px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and friends on Bulbasaur are not affected.</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt").map(([k, name]) => {
           const on = !a.disabled_presets.includes(k);
