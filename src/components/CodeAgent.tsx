@@ -35,6 +35,10 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [items]);
   useEffect(() => () => link.current?.close(), []);
+  const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
+  const loadPast = async (dir = folder) => { try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); } };
+  // coming back to Code: reattach to pi (still running in the app) and show where it was
+  useEffect(() => { if (native() && token && folder) void connect(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = (o: any) => new Promise<any>((resolve) => {
     const id = `c${++seq.current}`;
@@ -115,6 +119,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   const afterConnect = async () => {
     setStatus("ready");
+    void loadPast();
     const st = await call({ type: "get_state" });
     if (st?.data?.model?.id) setModel(st.data.model.id);
     if (st?.data?.thinkingLevel) setThink(st.data.thinkingLevel);
@@ -160,7 +165,13 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (status === "ready") await call({ type: "set_model", provider: "verxl", modelId: id });
   };
   const pickThink = async (l: string) => { setThink(l); if (status === "ready") await call({ type: "set_thinking_level", level: l }); };
-  const newSession = async () => { if (status !== "ready") return; await call({ type: "new_session" }); setItems([]); };
+  const newSession = async () => { if (status !== "ready") return; await call({ type: "new_session" }); setItems([]); void loadPast(); };
+  const openPast = async (p: string) => {
+    if (!p || status !== "ready") return;
+    await call({ type: "switch_session", sessionPath: p });
+    const ms = await call({ type: "get_messages" });
+    setItems(fromMessages(ms?.data?.messages || []));
+  };
 
   const canLocal = Boolean(native());
   const modelOpts = useMemo(() => (models.some((m) => m.id === model) || !model ? models : [{ id: model, name: model }, ...models]), [models, model]);
@@ -235,6 +246,12 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             <span className="hidden truncate font-mono text-[10.5px] text-[#65737b] sm:inline">{folder}</span>
             <div className="ml-auto flex gap-2">
               {<button type="button" onClick={pickFolder} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">Folder</button>}
+              {past.length > 0 && (
+                <select value="" onFocus={() => loadPast()} onChange={(e) => openPast(e.target.value)} className="max-w-[40vw] border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Past sessions">
+                  <option value="">History ({past.length})</option>
+                  {past.map((p) => <option key={p.path} value={p.path}>{new Date(p.mtime).toLocaleDateString()} · {p.title}</option>)}
+                </select>
+              )}
               <button type="button" onClick={newSession} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">New</button>
             </div>
           </>

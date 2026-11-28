@@ -93,6 +93,41 @@ ipcMain.handle("verxl:agent-start", async (event, opts) => {
   return { cwd, where: "local" };
 });
 
+// Past Code sessions for one folder: pi keeps them as JSONL files whose first line names the folder
+ipcMain.handle("verxl:agent-sessions", async (event, cwd) => {
+  if (!fromVerxl(event)) return [];
+  const root = path.join(app.getPath("userData"), "pi-agent", "sessions");
+  const out = [];
+  let dirs = [];
+  try { dirs = fs.readdirSync(root); } catch { return []; }
+  for (const d of dirs) {
+    let files = [];
+    try { files = fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith(".jsonl")); } catch { continue; }
+    for (const f of files) {
+      const file = path.join(root, d, f);
+      try {
+        const fd = fs.openSync(file, "r"); const buf = Buffer.alloc(65536); const n = fs.readSync(fd, buf, 0, 65536, 0); fs.closeSync(fd);
+        const lines = buf.slice(0, n).toString("utf8").split("\n");
+        const head = JSON.parse(lines[0]);
+        if (head.cwd !== cwd) continue;
+        let title = "", name = "";
+        for (const l of lines.slice(1)) {
+          try {
+            const e = JSON.parse(l);
+            if (e.type === "session_info" && e.name) name = e.name;
+            if (!title && e.type === "message" && e.message && e.message.role === "user") {
+              const c = e.message.content; title = typeof c === "string" ? c : (c || []).map((b) => b.text || "").join(" ");
+            }
+          } catch {}
+        }
+        if (!title && !name) continue;
+        out.push({ path: file, title: (name || title).replace(/\s+/g, " ").slice(0, 80), mtime: fs.statSync(file).mtimeMs });
+      } catch {}
+    }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime).slice(0, 50);
+});
+
 ipcMain.on("verxl:agent-send", (event, line) => {
   if (!fromVerxl(event)) return;
   const a = agents.get(event.sender.id);
