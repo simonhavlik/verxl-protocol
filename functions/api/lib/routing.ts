@@ -298,6 +298,50 @@ function outcomeOf(status: number, detail = ""): string {
   return "client_error";
 }
 
+// ---------------------------------------------------------------- streams
+/** Read an OpenAI-style SSE stream until the first real output (text, reasoning or a tool call). Returns a stream
+ *  that replays what was read and continues, or why there was no output (an error event, or an empty end). */
+async function peekStream(body: ReadableStream<Uint8Array>): Promise<{ ok: true; stream: ReadableStream<Uint8Array>; first: string } | { ok: false; detail: string }> {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  const seen: Uint8Array[] = [];
+  let buf = "";
+  const stop = (detail: string) => { reader.cancel().catch(() => {}); return { ok: false as const, detail: detail.slice(0, 160) }; };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return { ok: false, detail: `stream ended with no output${buf.trim() ? ": " + buf.trim().slice(0, 120) : ""}` };
+    seen.push(value);
+    buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return stop("stream ended with no output");
+      let j: any;
+      try { j = JSON.parse(data); } catch { continue; }
+      if (j?.error) return stop("error in stream: " + JSON.stringify(j.error));
+      const ch = j?.choices?.[0] || {};
+      const d = ch.delta || {};
+      const first = d.content ? "text" : d.reasoning || d.reasoning_content ? "reasoning" : d.tool_calls?.length ? "tool call" : "";
+      if (first) {
+        let replayed = false;
+        const stream = new ReadableStream<Uint8Array>({
+          async pull(c) {
+            if (!replayed) { replayed = true; for (const v of seen) c.enqueue(v); return; }
+            const r = await reader.read();
+            if (r.done) c.close(); else c.enqueue(r.value);
+          },
+          cancel(reason) { return reader.cancel(reason); },
+        });
+        return { ok: true, stream, first };
+      }
+      if (ch.finish_reason) return stop(`stream finished (${ch.finish_reason}) with no output`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- app-only steps
 /** What the user's own device needs to run one step: the endpoint and that user's own credentials. */
 async function clientStep(env: any, p: ProviderRow, model: string) {
@@ -354,7 +398,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   const flush = () => context.waitUntil(Promise.all(pending));
   const tried: string[] = [];
 
-  for (const { s } of ordered) {
+  for (const [idx, { s }] of ordered.entries()) {
     const p = byId.get(s.provider_id);
     if (!p || p.disabled) continue;
     const label = `${p.name}:${s.model}`;
@@ -388,7 +432,8 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     }
     const t0 = Date.now();
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    // the last step has nothing to fall back to, so it may take as long as it needs
+    const timer = idx < ordered.length - 1 ? setTimeout(() => ctrl.abort(), timeoutMs) : undefined;
     if (p.preset === "chatgpt") {
       try {
         let tokens = JSON.parse((await decryptSecret(env, p.api_key_enc)) || "{}") as ChatGPTTokens;
@@ -444,9 +489,10 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           method: "POST", headers, body: JSON.stringify({ ...body, model: s.model }), signal: ctrl.signal,
         });
       }
-      clearTimeout(timer);
+      if (!stream) clearTimeout(timer);
       const ms = Date.now() - t0;
       if (!upstream.ok) {
+        clearTimeout(timer);
         const detail = (await upstream.text().catch(() => "")).slice(0, 160);
         const outcome = outcomeOf(upstream.status, detail);
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: upstream.status, latencyMs: ms, detail });
@@ -462,9 +508,18 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         "Cache-Control": "no-cache",
       });
       if (stream) {
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: ms, detail: "stream" });
+        // Commit only once real output arrives: a 200 that then errors or ends empty moves on to the next step.
+        const peek = await peekStream(upstream.body!);
+        clearTimeout(timer);
+        const ttft = Date.now() - t0;
+        if (peek.ok === false) {
+          log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "bad_answer", status: 200, latencyMs: ttft, detail: peek.detail });
+          tried.push(`${label} (${peek.detail.slice(0, 60)})`);
+          continue;
+        }
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: ttft, detail: `stream, first ${peek.first}` });
         flush();
-        return new Response(upstream.body, { status: 200, headers: outHeaders });
+        return new Response(peek.stream, { status: 200, headers: outHeaders });
       }
       // Non-streaming: make sure there is an answer before committing to this provider.
       const text = await upstream.text();
@@ -609,4 +664,4 @@ export async function requireCaller(request: Request): Promise<Caller | Response
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 export const lastFour = (key: string) => (key.length > 4 ? key.slice(-4) : "****");
-export const _forTests = { healthOf, capReason, outcomeOf, hashSha256 };
+export const _forTests = { healthOf, capReason, outcomeOf, hashSha256, peekStream };
