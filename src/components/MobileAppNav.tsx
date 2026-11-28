@@ -1,5 +1,5 @@
 import React from "react";
-import { KeyRound, MessageSquare, Server, Terminal } from "lucide-react";
+import { KeyRound, Route, MessageSquare, Server, Terminal } from "lucide-react";
 import { preloadRoute } from "../lib/routePreload";
 
 interface MobileAppNavProps {
@@ -8,6 +8,7 @@ interface MobileAppNavProps {
 }
 
 const items = [
+  { id: "routes", label: "Routes", icon: Route },
   { id: "chat", label: "Chat", icon: MessageSquare },
   { id: "playground", label: "Playground", icon: Terminal },
   { id: "registry", label: "Registry", icon: Server },

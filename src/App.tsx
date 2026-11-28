@@ -221,7 +221,7 @@ export default function App() {
     }
     try { return sessionStorage.getItem("vrxl_app_mode") === "1"; } catch { return false; }
   });
-  const isProductRoute = ["chat", "playground", "registry", "console"].includes(activeTab);
+  const isProductRoute = ["routes", "chat", "playground", "registry", "console"].includes(activeTab);
   const isLegalRoute = ["legal", "privacy", "terms", "mica", "charter", "unsubscribe", "notice"].includes(activeTab);
 
   // Sync tab changes with browser URL
@@ -238,7 +238,7 @@ export default function App() {
     }
   };
 
-  // App installs expose only the four product routes; no marketing home.
+  // App installs expose only the product routes; no marketing home.
   useEffect(() => {
     if (appMode && !isProductRoute && !isLegalRoute) {
       handleTabChange("chat");
@@ -312,10 +312,6 @@ export default function App() {
             <div className="flex-1 flex flex-col relative z-10">
               <Landing onNavigate={handleTabChange} />
             </div>
-          ) : activeTab === "routes" ? (
-            <div className="flex-1 flex flex-col relative z-10">
-              <RoutesApp />
-            </div>
           ) : activeTab === "protocol" ? (
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
@@ -342,6 +338,7 @@ export default function App() {
                   <div className={`min-h-0 flex-1 overflow-y-auto ${appMode ? "pb-14 lg:pb-0" : ""}`}>
                     <TabErrorBoundary activeTab={activeTab}>
                       <Suspense fallback={<TabLoadingFallback />}>
+                        {activeTab === "routes" && <RoutesApp />}
                         {activeTab === "playground" && <Playground onNavigate={handleTabChange} />}
                         {activeTab === "registry" && (
                           <Registry
