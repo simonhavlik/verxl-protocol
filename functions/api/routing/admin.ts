@@ -1,5 +1,5 @@
 // Hidden admin switches for routing. GET tells anyone whether they are the admin (and, if so, the settings);
-// PUT lets the admin take presets off verxl's servers and choose who routes through bulbasaur (personal) instead of Cloudflare. A disabled preset still works for its users from Verxl chat
+// PUT lets the admin take presets off verxl's servers and choose who uses the personal relay instead of Cloudflare. A disabled preset still works for its users from Verxl chat
 // and the Verxl app, where the request leaves from their own device.
 import { CORS_HEADERS } from "../lib/auth";
 import { PRESETS, adminSettings, ensureSchema, isAdmin, requireCaller, saveAdminSettings } from "../lib/routing";
