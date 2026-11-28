@@ -17,7 +17,8 @@ async function verxlModelsJson(token, base = VERXL) {
     reasoning: true,
     input: ["text"],
     contextWindow: Number(m.context_length || m.context_window || 128000),
-    maxTokens: 16384,
+    // small-context models need the room for history, so they answer in at most 8k
+    maxTokens: Number(m.context_length || m.context_window || 128000) <= 65536 ? 8192 : 16384,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   }));
   return {
@@ -94,6 +95,12 @@ function checkCommand(line) {
 function writeModelsJson(agentDir, modelsJson) {
   fs.mkdirSync(agentDir, { recursive: true });
   fs.writeFileSync(path.join(agentDir, "models.json"), JSON.stringify(modelsJson, null, 2));
+  // compact when 8k tokens are left (pi's default is 16k, too much for small-context models)
+  const sp = path.join(agentDir, "settings.json");
+  let settings = {};
+  try { settings = JSON.parse(fs.readFileSync(sp, "utf8")); } catch {}
+  settings.compaction = { ...(settings.compaction || {}), reserveTokens: 8192 };
+  fs.writeFileSync(sp, JSON.stringify(settings, null, 2));
 }
 
 /** Common pi flags: RPC mode, continue the folder's last session, no extensions/MCP (their dialogs need a TUI). */
