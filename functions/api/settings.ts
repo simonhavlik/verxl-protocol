@@ -24,7 +24,7 @@ async function authenticate(request: Request): Promise<{ id: string } | null> {
 }
 
 const validThink = (v: unknown): v is ChatSettings["think"] =>
-  typeof v === "string" && ["off", "low", "medium", "high"].includes(v);
+  typeof v === "string" && ["off", "low", "medium", "high", "xhigh"].includes(v);
 const validProvider = (v: unknown): v is ChatSettings["searchProvider"] =>
   typeof v === "string" && ["firecrawl", "exa", "brave", "custom"].includes(v);
 

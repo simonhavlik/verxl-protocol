@@ -4,7 +4,7 @@ import { getJwtSecret } from "./auth";
 import { db } from "./db";
 
 export interface ChatSettings {
-  think: "off" | "low" | "medium" | "high";
+  think: "off" | "low" | "medium" | "high" | "xhigh";
   searchProvider: "firecrawl" | "exa" | "brave" | "custom";
   searchKey: string;
   searchBaseUrl: string;
@@ -92,7 +92,7 @@ export async function readChatSettings(userId: string): Promise<ChatSettings | n
     .first<any>();
   if (!row) return null;
   return {
-    think: (["off", "low", "medium", "high"].includes(row.think) ? row.think : "medium") as ChatSettings["think"],
+    think: (["off", "low", "medium", "high", "xhigh"].includes(row.think) ? row.think : "medium") as ChatSettings["think"],
     searchProvider: (["firecrawl", "exa", "brave", "custom"].includes(row.search_provider)
       ? row.search_provider
       : "firecrawl") as ChatSettings["searchProvider"],

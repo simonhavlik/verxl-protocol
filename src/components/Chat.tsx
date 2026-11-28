@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { clientKind, reportStep, runClientStep, type ClientStep } from "../lib/deviceSteps";
+import { levelsFor, nearest } from "../../functions/api/lib/think";
 import { useAuth } from "../context/AuthContext";
 import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
@@ -146,7 +147,7 @@ interface ChatMessage {
   metrics?: MessageMetrics;
 }
 
-type ThinkLevel = "off" | "low" | "medium" | "high";
+type ThinkLevel = "off" | "low" | "medium" | "high" | "xhigh";
 
 interface ChatSession {
   id: string;
@@ -298,6 +299,11 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
 ];
 
 /** One of the user's own Verxl routes, offered in the model picker. Their own providers; verxl bills nothing for it. */
+/** The thinking levels a model really has. A route offers the whole scale; each of its steps uses its nearest level. */
+const thinkLevelsOf = (modelId: string, isRoute: boolean): ThinkLevel[] =>
+  isRoute ? ["off", "low", "medium", "high", "xhigh"] : ((levelsFor("verxl", modelId) || ["off", "low", "medium", "high"]).filter((l) => l !== "minimal") as ThinkLevel[]);
+const THINK_LABEL: Record<ThinkLevel, string> = { off: "off", low: "low", medium: "medium", high: "high", xhigh: "max" };
+
 const routeModel = (name: string): ModelConfig => ({
   id: name, name: `My route: ${name}`, tag: "Your route", category: "all", promptRate: 0, cachedPromptRate: 0, completionRate: 0,
   context: "set by the route's models", contextTokens: 128000, speed: "depends on the route", provider: "Your routes",
@@ -402,6 +408,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       .catch(() => {});
   }, [authToken]);
   const modelList = useMemo(() => [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)], [myRoutes]);
+  const thinkFor = (modelId: string) => {
+    const levels = thinkLevelsOf(modelId, myRoutes.includes(modelId));
+    return { levels, level: nearest(globalThink, levels) as ThinkLevel };
+  };
   const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -435,7 +445,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const [globalThink, setGlobalThink] = useState<ThinkLevel>(() => {
     if (typeof window === "undefined") return "medium";
     const stored = localStorage.getItem("vrxl_think_level");
-    return stored === "off" || stored === "low" || stored === "medium" || stored === "high"
+    return stored === "off" || stored === "low" || stored === "medium" || stored === "high" || stored === "xhigh"
       ? (stored as ThinkLevel)
       : "medium";
   });
@@ -606,7 +616,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           setSettingsLoaded(true);
           return;
         }
-        if (["off", "low", "medium", "high"].includes(remote.think)) {
+        if (["off", "low", "medium", "high", "xhigh"].includes(remote.think)) {
           const level = remote.think as ThinkLevel;
           setGlobalThink(level);
           localStorage.setItem("vrxl_think_level", level);
@@ -1772,7 +1782,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           ]
         : []),
     ];
-    const thinkLevel = globalThink;
+    const thinkLevel = thinkFor(currentModel).level;   // the nearest level this model really has
     let requestFailed = false;
 
     try {
@@ -2574,14 +2584,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           <div className="flex items-center gap-1.5">
             <span className="hidden font-mono text-[7.5px] uppercase tracking-[0.14em] text-[#65737b] xl:inline">Think</span>
             <select
-              value={globalThink}
+              value={thinkFor(activeSession.model).level}
               onChange={(e) => updateThinkLevel(e.target.value as ThinkLevel)}
               className="h-7 border border-white/[0.07] bg-transparent px-1.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[#9aa7ad] outline-none transition hover:border-white/20 focus:border-[#b8f6dd]/40"
               aria-label="Thinking level"
             >
-              {(["off", "low", "medium", "high"] as ThinkLevel[]).map((level) => (
+              {thinkFor(activeSession.model).levels.map((level) => (
                 <option key={level} value={level} className="bg-[#0a0f14] text-white">
-                  {level}
+                  {THINK_LABEL[level]}
                 </option>
               ))}
             </select>
@@ -3401,21 +3411,22 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               <div className="text-[13px] font-medium text-white">Thinking level</div>
                               <p className="mt-0.5 text-[11px] leading-relaxed text-[#8b989e]">How much reasoning the model spends before answering. Higher costs more output tokens.</p>
                             </div>
-                            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#b8f6dd]">{globalThink}</span>
+                            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#b8f6dd]">{THINK_LABEL[thinkFor(activeSession.model).level]}</span>
                           </div>
-                          <div className="mt-3 grid grid-cols-4 gap-1">
-                            {(["off", "low", "medium", "high"] as ThinkLevel[]).map((level) => (
+                          <p className="mt-1 text-[10.5px] text-[#65737b]">Levels {currentModelConfig.name} supports.{myRoutes.includes(activeSession.model) ? " Each model in the route uses its nearest level." : ""}</p>
+                          <div className="mt-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${thinkFor(activeSession.model).levels.length}, minmax(0, 1fr))` }}>
+                            {thinkFor(activeSession.model).levels.map((level) => (
                               <button
                                 key={level}
                                 type="button"
                                 onClick={() => updateThinkLevel(level)}
                                 className={`border py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] transition ${
-                                  globalThink === level
+                                  thinkFor(activeSession.model).level === level
                                     ? "border-[#b8f6dd]/35 bg-[#b8f6dd]/[0.08] text-[#dff8ef]"
                                     : "border-white/[0.07] text-[#8b989e] hover:border-white/15 hover:text-white"
                                 }`}
                               >
-                                {level}
+                                {THINK_LABEL[level]}
                               </button>
                             ))}
                           </div>

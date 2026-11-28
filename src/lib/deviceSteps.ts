@@ -3,9 +3,10 @@
 // the step; we run it here and report how it went. ChatGPT only accepts browser calls from its own site, so it needs
 // the Verxl desktop or Android app, whose native networking isn't bound by the browser's cross-site rules.
 import { asSSE, chatgptHeaders, fromResponsesSSE, toResponses } from "../../functions/api/lib/chatgpt";
+import { thinkFor } from "../../functions/api/lib/think";
 
 export type ClientStep = {
-  id: string; label: string; route: string; kind: "chatgpt" | "openai"; model: string; url: string;
+  id: string; label: string; route: string; kind: "chatgpt" | "openai"; preset?: string; model: string; url: string;
   access_token?: string; account_id?: string | null; api_key?: string | null;
 };
 type Raw = { status: number; text: string };
@@ -31,7 +32,8 @@ export const clientKind = () => (deviceBridge() ? "native" : "browser");
 
 export type StepResult = { ok: true; sse: string; ms: number; via: string } | { ok: false; outcome: string; status: number | null; detail: string; ms: number; via: string };
 
-export async function runClientStep(step: ClientStep, req: any): Promise<StepResult> {
+export async function runClientStep(step: ClientStep, reqIn: any): Promise<StepResult> {
+  const req = thinkFor(reqIn, step.preset || (step.kind === "chatgpt" ? "chatgpt" : "custom"), step.model).body;
   const bridge = deviceBridge();
   const via = bridge ? bridge.via : "browser";
   const t0 = performance.now();
