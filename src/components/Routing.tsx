@@ -474,11 +474,11 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
       <div className="mt-2 space-y-1.5">
         <div className="text-[11.5px] text-[#F3F6F5]">Where your calls leave from</div>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className={pathBtn(a.personal_admin)} onClick={() => save({ personal_admin: true })}>Bulbasaur · Cloudflare as backup</button>
+          <button type="button" className={pathBtn(a.personal_admin)} onClick={() => save({ personal_admin: true })}>Personal relay · Cloudflare as backup</button>
           <button type="button" className={pathBtn(!a.personal_admin)} onClick={() => save({ personal_admin: false })}>Cloudflare (general)</button>
         </div>
-        <div className="text-[11.5px] text-[#F3F6F5] pt-1">Friends on Bulbasaur</div>
-        <p className="text-[10.5px] text-[#8B989E]">Their provider calls (ChatGPT included) leave from your home connection, with Cloudflare as backup. Everyone else uses Cloudflare.</p>
+        <div className="text-[11.5px] text-[#F3F6F5] pt-1">People on the personal relay</div>
+        <p className="text-[10.5px] text-[#8B989E]">Their provider calls (ChatGPT included) go through the relay, with Cloudflare as backup. Everyone else uses Cloudflare.</p>
         <div className="flex flex-wrap gap-1.5">
           {a.personal_emails.map((e) => (
             <span key={e} className={`${C.box} px-2 py-1 text-[11px] text-[#C9D3D1] flex items-center gap-1.5`}>
@@ -494,7 +494,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
         </form>
       </div>
       <div className="mt-3 text-[11.5px] text-[#F3F6F5]">Providers on verxl's servers</div>
-      <p className="mt-1 text-[10.5px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and friends on Bulbasaur are not affected.</p>
+      <p className="mt-1 text-[10.5px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and people on the relay are not affected.</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt").map(([k, name]) => {
           const on = !a.disabled_presets.includes(k);

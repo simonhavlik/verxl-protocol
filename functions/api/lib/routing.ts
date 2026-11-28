@@ -8,7 +8,7 @@
 //
 // Provider keys are encrypted with AES-GCM (Pages secret BYOK_ENC_KEY) and never given to API-key callers.
 // Some providers run from the user's own device instead of verxl's edge ("app-only"): ChatGPT for everyone but the
-// admin (chatgpt.com blocks cloud servers; only the admin's account may leave through node1), and any preset the
+// admin and accounts on personal routing (chatgpt.com blocks cloud servers), and any preset the
 // admin switches off server-side. For those, a signed-in Verxl chat session gets the step back (409 client_step)
 // with that user's own credentials and runs it from the browser or the Verxl desktop/Android app.
 
@@ -202,7 +202,7 @@ export async function isAdmin(userId: string): Promise<boolean> {
   return Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
 }
 
-// personal_*: who routes through bulbasaur (node1, Simon's home connection) with Cloudflare only as the backup.
+// personal_*: who routes through the personal relay (EGRESS_URL) with Cloudflare only as the backup.
 // Everyone else goes straight out from Cloudflare's edge ("general").
 export type AdminSettings = { disabled_presets: string[]; personal_admin: boolean; personal_emails: string[] };
 let adminCache: { at: number; v: AdminSettings } | null = null;
@@ -212,7 +212,7 @@ export async function adminSettings(): Promise<AdminSettings> {
   const raw = rows[0]?.value || {};
   const v: AdminSettings = {
     disabled_presets: Array.isArray(raw.disabled_presets) ? raw.disabled_presets.filter((x: any) => PRESETS[x]) : [],
-    personal_admin: raw.personal_admin !== false,   // the admin routes through bulbasaur unless switched off
+    personal_admin: raw.personal_admin !== false,   // the admin uses the relay unless switched off
     personal_emails: Array.isArray(raw.personal_emails) ? raw.personal_emails.map((e: any) => String(e).toLowerCase()) : [],
   };
   adminCache = { at: Date.now(), v };
@@ -223,7 +223,7 @@ export async function saveAdminSettings(v: AdminSettings): Promise<void> {
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(v)]);
   adminCache = { at: Date.now(), v };
 }
-/** How this user's provider calls leave: through bulbasaur ("personal", Cloudflare as backup) or from Cloudflare. */
+/** How this user's provider calls leave: through the relay ("personal", Cloudflare as backup) or from Cloudflare. */
 export async function routingPath(userId: string): Promise<{ admin: boolean; personal: boolean }> {
   const [rows, a] = await Promise.all([
     queryPg<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM users WHERE id = $1", [userId]),
@@ -236,7 +236,7 @@ export async function routingPath(userId: string): Promise<{ admin: boolean; per
 }
 
 /** Presets that must run from the user's own device. None for the admin or anyone on personal routing: their calls
- *  leave from bulbasaur, where ChatGPT works and the admin's server-side switches don't apply. */
+ *  leave from the relay, where ChatGPT works and the admin's server-side switches don't apply. */
 export async function appOnlyPresets(userId: string): Promise<{ admin: boolean; personal: boolean; set: Set<string> }> {
   const path = await routingPath(userId);
   if (path.admin || path.personal) return { ...path, set: new Set() };
@@ -247,23 +247,23 @@ const EGRESS_HOSTS = new Set(["chatgpt.com", "api.kilo.ai", "openrouter.ai", "ap
   "api.mistral.ai", "api.together.xyz", "generativelanguage.googleapis.com", "api.literouter.com", "api.x.ai", "api.moonshot.ai",
   "token-plan-ams.xiaomimimo.com", "token-plan.ap-southeast-1.maas.aliyuncs.com"]);
 
-/** POST to a provider. On personal routing it goes through bulbasaur first; if bulbasaur can't be reached (its answer
- *  lacks node1's X-Verxl-Egress mark) the same request goes out from Cloudflare. */
+/** POST to a provider. On personal routing it goes through the relay first; if the relay can't be reached (its answer
+ *  lacks the relay's X-Verxl-Egress mark) the same request goes out from Cloudflare. */
 export async function providerFetch(env: any, url: string, init: RequestInit & { headers: Record<string, string> }, personal: boolean): Promise<{ res: Response; via: string }> {
   let host = "";
   try { host = new URL(url).hostname; } catch { /* custom URL problem: let fetch report it */ }
   const eg = egressFrom(env);
   if (personal && eg && EGRESS_HOSTS.has(host)) {
     try {
-      const res = await fetch(eg.url.replace(/\/egress\/chatgpt$/, "/egress/forward"), {
+      const res = await fetch(eg.url.replace(/\/chatgpt$/, "/forward"), {
         ...init, headers: { ...init.headers, "X-Egress-Key": eg.key, "X-Egress-Target": url },
       });
-      if (res.headers.get("X-Verxl-Egress") === "node1") return { res, via: "bulbasaur" };
+      if (res.headers.get("X-Verxl-Egress")) return { res, via: "relay" };
       await res.body?.cancel().catch(() => {});
     } catch (e: any) {
       if (e?.name === "AbortError") throw e;
     }
-    return { res: await fetch(url, init), via: "cloudflare (bulbasaur unreachable)" };
+    return { res: await fetch(url, init), via: "cloudflare (relay unreachable)" };
   }
   return { res: await fetch(url, init), via: "cloudflare" };
 }
@@ -487,7 +487,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           tokens = fresh;
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
-        // only accounts on personal routing (the admin and friends he adds) leave through bulbasaur
+        // only accounts on personal routing (the admin and people the admin adds) use the relay
         const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
         clearTimeout(timer);
         const total = Date.now() - t0;

@@ -122,11 +122,11 @@ export function toResponses(req: any, model: string): any {
   return body;
 }
 
-/** Where requests leave from. chatgpt.com blocks Cloudflare Workers, so with EGRESS_KEY set they go through
- *  node1's fixed-destination egress (TLS tunnel, own secret, nothing logged) instead of straight from the edge. */
+/** Where requests leave from. chatgpt.com blocks Cloudflare Workers, so for accounts on personal routing they go
+ *  through a relay (EGRESS_URL base and EGRESS_KEY, both Pages secrets) that only forwards to known providers. */
 export type Egress = { url: string; key: string } | null;
 export const egressFrom = (env: any): Egress =>
-  env?.EGRESS_KEY ? { url: env.EGRESS_URL || "https://node1.verxl.com/egress/chatgpt", key: env.EGRESS_KEY } : null;
+  env?.EGRESS_KEY && env?.EGRESS_URL ? { url: String(env.EGRESS_URL).replace(/\/+$/, "") + "/chatgpt", key: env.EGRESS_KEY } : null;
 
 /** Run one request; resolves to a finished chat.completion object. */
 export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal, egress: Egress = null): Promise<any> {
