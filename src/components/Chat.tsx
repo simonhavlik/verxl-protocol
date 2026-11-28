@@ -380,6 +380,20 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     return stored === null ? true : stored === "1";
   });
   const [temperature, setTemperature] = useState(0.7);
+  // Bonsai has one GPU slot. "fallback" = don't wait in its queue; answer with your verxl-fast profile instead.
+  const [bonsaiBusyMode, setBonsaiBusyMode] = useState<"wait" | "fallback">(() => {
+    try { return localStorage.getItem("vrxl_chat_bonsai_busy") === "fallback" ? "fallback" : "wait"; } catch { return "wait"; }
+  });
+  const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);
+  useEffect(() => {
+    let stop = false;
+    const tick = () => fetch("https://node1.verxl.com/queue", { cache: "no-store" })
+      .then((r) => r.json()).then((j: any) => { if (!stop) setBonsaiQueue(j.bonsai || null); })
+      .catch(() => { if (!stop) setBonsaiQueue(null); });
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => { stop = true; clearInterval(t); };
+  }, []);
   const [searchProvider, setSearchProvider] = useState(() => {
     if (typeof window === "undefined") return "firecrawl";
     return localStorage.getItem("vrxl_search_provider") || "firecrawl";
@@ -1743,14 +1757,17 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     let requestFailed = false;
 
     try {
-      const response = await fetch("/v1/chat/completions", {
+      const skipBusyBonsai = currentModel === "bonsai-2.5-27b" && bonsaiBusyMode === "fallback";
+      const send = (model: string) => fetch("/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: authorizationHeader,
+          "X-Title": "verxl chat",
+          ...(skipBusyBonsai && model === currentModel ? { "X-If-Busy": "skip" } : {}),
         },
         body: JSON.stringify({
-          model: currentModel,
+          model,
           messages: apiMessages,
           stream: true,
           temperature: targetSession.temperature ?? 0.7,
@@ -1759,6 +1776,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         }),
         signal: controller.signal,
       });
+      let response = await send(currentModel);
+      if (skipBusyBonsai && response.status === 503) {
+        // Bonsai is busy and the user chose not to wait: answer with their verxl-fast profile instead
+        const busy = (await response.clone().json().catch(() => ({}))) as any;
+        if (busy?.error?.type === "busy" || busy?.error?.code === "busy") {
+          response = await send("verxl-fast");
+        }
+      }
 
       if (!response.ok) {
         const errorData = (await response.json().catch(() => ({}))) as any;
@@ -3346,6 +3371,30 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               </button>
                             ))}
                           </div>
+                        </div>
+
+                        <div className="border-t border-white/[0.07] pt-5">
+                          <div className="text-[13px] font-medium text-white">When Bonsai is busy</div>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-[#8b989e]">
+                            Bonsai runs on one GPU, so requests wait in line.{" "}
+                            {bonsaiQueue ? (bonsaiQueue.busy ? `Busy now, ${bonsaiQueue.waiting} waiting.` : "Free right now.") : "Queue status unavailable."}
+                          </p>
+                          <div className="mt-2 flex gap-0 border border-white/10 w-fit">
+                            {([["wait", "Wait in line"], ["fallback", "Use verxl-fast"]] as const).map(([v, label]) => (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() => {
+                                  setBonsaiBusyMode(v);
+                                  try { localStorage.setItem("vrxl_chat_bonsai_busy", v); } catch { /* storage unavailable */ }
+                                }}
+                                className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] ${bonsaiBusyMode === v ? "bg-[#5f8a7a] text-[#070a0f]" : "text-[#8b989e] hover:text-white"}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="mt-1 text-[10.5px] text-[#65737b]">verxl-fast is your routing profile from Console → Routing.</p>
                         </div>
 
                         <div className="border-t border-white/[0.07] pt-5">
