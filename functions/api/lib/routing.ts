@@ -624,12 +624,12 @@ export async function routingStats(userId: string, hours: number) {
               count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
               count(*) FILTER (WHERE outcome = 'busy') AS busy,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND created_at > now() - interval '1 hour') AS hits_1h,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 hour') AS hits_1h,
               round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
               percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
               percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
-              max(created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
-              max(created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry')) AS last_fail
+              max(e.created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
+              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry')) AS last_fail
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3 ORDER BY attempts DESC`, params),
@@ -640,9 +640,9 @@ export async function routingStats(userId: string, hours: number) {
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND created_at > now() - interval '1 minute') AS used_min,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND created_at > now() - interval '1 hour') AS used_hour,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND created_at > now() - interval '1 day') AS used_day
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 minute') AS used_min,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 hour') AS used_hour,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry') AND e.created_at > now() - interval '1 day') AS used_day
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`, params),

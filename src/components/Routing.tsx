@@ -70,7 +70,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
 
   useEffect(() => {
     if (!showStats) return;
-    const get = () => api("/api/routing/stats?hours=24").then(setStats).catch(() => {});
+    const get = () => api("/api/routing/stats?hours=24").then(setStats).catch((e: any) => setStats({ error: String(e?.message || e) }));
     get(); const t = setInterval(get, 60000);
     return () => clearInterval(t);
   }, [showStats, api]);
@@ -512,6 +512,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
 
 const Stats: React.FC<{ stats: any }> = ({ stats }) => {
   if (!stats) return <p className="text-[11px] text-[#65737B]">Loading stats…</p>;
+  if (stats.error) return <p className="text-[11px] text-[#D99A9A]">Couldn't load stats: {stats.error}</p>;
   const th = "text-left font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737B] font-normal py-1 pr-3 border-b border-white/10 whitespace-nowrap";
   const td = "py-1 pr-3 border-b border-white/[0.05] text-[11px] text-[#C9D3D1] whitespace-nowrap";
   const num = `${td} font-mono text-right`;
