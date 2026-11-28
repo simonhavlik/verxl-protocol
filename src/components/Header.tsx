@@ -1,9 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ExternalLink, Wallet, ChevronDown } from "lucide-react";
+import { ExternalLink, ChevronDown } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { connectMetaMask } from "../lib/wallet";
 import { preloadRoute } from "../lib/routePreload";
-import { ButtonColorful } from "./ui/button-colorful";
 
 interface HeaderProps {
   activeTab: string;
@@ -16,48 +14,32 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   walletAddress,
-  onConnectWallet,
 }) => {
-  const { user, loginWithWallet } = useAuth();
-  const [connectingWallet, setConnectingWallet] = useState(false);
+  const { user } = useAuth();
   const [showMore, setShowMore] = useState(false);
   const mobileNavRef = useRef<HTMLDivElement | null>(null);
-
-  const handleConnectWalletClick = async () => {
-    setConnectingWallet(true);
-    try {
-      const accounts = await connectMetaMask();
-      if (accounts?.[0]) {
-        await loginWithWallet(accounts[0]);
-        onConnectWallet();
-      }
-    } catch (err) {
-      console.warn("Wallet connect error:", err);
-    } finally {
-      setConnectingWallet(false);
-    }
-  };
 
   useEffect(() => {
     if (mobileNavRef.current) {
       const activeEl = mobileNavRef.current.querySelector('[data-active="true"]') as HTMLElement;
-      if (activeEl) activeEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      // scroll only the nav strip sideways; scrollIntoView would also scroll the page and hide the header
+      if (activeEl) mobileNavRef.current.scrollTo({ left: activeEl.offsetLeft - mobileNavRef.current.clientWidth / 2 + activeEl.clientWidth / 2, behavior: "smooth" });
     }
   }, [activeTab]);
 
   const coreItems = [
-    { id: "overview", label: "Overview" },
-    { id: "products", label: "Products" },
-    { id: "playground", label: "Playground" },
+    { id: "routes", label: "Routes" },
     { id: "chat", label: "Chat" },
-    { id: "console", label: "API" },
-    { id: "governance", label: "Governance" },
-    { id: "about", label: "About" },
+    { id: "playground", label: "Playground" },
+    { id: "console", label: "Billing & keys" },
   ];
   const moreItems = [
+    { id: "protocol", label: "Protocol overview" },
     { id: "registry", label: "Registry" },
+    { id: "governance", label: "Governance" },
     { id: "oracle", label: "Oracle" },
     { id: "whitepaper", label: "Whitepaper" },
+    { id: "about", label: "About" },
   ];
   const allItems = [...coreItems, ...moreItems];
   const isActiveMore = moreItems.some((i) => i.id === activeTab);
@@ -124,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : "border-transparent text-[#8b989e] hover:text-white"
               }`}
             >
-              Protocol
+              More
               <ChevronDown className="h-3 w-3" />
             </button>
             {showMore && (
@@ -180,17 +162,14 @@ export const Header: React.FC<HeaderProps> = ({
                 })()}
               </span>
             </div>
-          ) : (
-            <ButtonColorful
-              label={connectingWallet ? "Connecting" : "Connect"}
-              appearance="transparent"
-              size="sm"
-              showArrow={false}
-              icon={Wallet}
-              onClick={handleConnectWalletClick}
-              disabled={connectingWallet}
-              className="h-8 px-2.5 text-[11px]"
-            />
+          ) : user ? null : (
+            <button
+              type="button"
+              onClick={() => setActiveTab("routes")}
+              className="h-8 bg-[#b8f6dd] px-3 text-[12px] font-medium text-[#070a0f] hover:bg-white"
+            >
+              Sign in
+            </button>
           )}
           <a
             href="/docs"

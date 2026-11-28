@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Portal } from "./Portal";
-import { Routing } from "./Routing";
 import { connectMetaMask } from "../lib/wallet";
 
 export interface ProviderModelConfig {
@@ -2549,8 +2548,10 @@ main();`,
         </div>
       )}
 
-      {/* SECTION 3B: ROUTING PROFILES (verxl-fast / verxl-slow / verxl-agentic) */}
-      <Routing token={token} keys={keys} />
+      {/* Routing lives on its own page now */}
+      <a href="/routes" className="block border border-white/10 px-4 py-3 text-[13px] text-[#C9D3D1] hover:border-[#b8f6dd]/50">
+        Routes, providers and sign-ins have moved to <span className="text-[#b8f6dd]">verxl.com/routes</span> →
+      </a>
 
       {/* SECTION 4: INTEGRATION CODE SNIPPETS */}
       <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-3 shadow-md">

@@ -1,3 +1,5 @@
+import { Landing } from "./components/Landing";
+import { RoutesApp } from "./components/RoutesApp";
 import React, { useState, useEffect, lazy, Suspense, Component, type ErrorInfo } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { AuthProvider } from "./context/AuthContext";
@@ -182,6 +184,8 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
 function getTabFromPath(): string {
   if (typeof window === "undefined") return "overview";
   const path = window.location.pathname.toLowerCase();
+  if (path.startsWith("/routes")) return "routes";
+  if (path.startsWith("/protocol")) return "protocol";
   if (path.includes("chat")) return "chat";
   if (path.includes("whitepaper")) return "whitepaper";
   if (path.includes("vision") || path.includes("about")) return "about";
@@ -293,7 +297,7 @@ export default function App() {
 
           {/* Marketing header; product routes use their own app chrome on desktop. */}
           {!appMode && (
-            <div className={isProductRoute ? "lg:hidden" : ""}>
+            <div className={`sticky top-0 z-50 ${isProductRoute ? "lg:hidden" : ""}`}>
               <Header
                 activeTab={activeTab}
                 setActiveTab={handleTabChange}
@@ -305,6 +309,14 @@ export default function App() {
 
           {/* Main Content Area */}
           {activeTab === "overview" ? (
+            <div className="flex-1 flex flex-col relative z-10">
+              <Landing onNavigate={handleTabChange} />
+            </div>
+          ) : activeTab === "routes" ? (
+            <div className="flex-1 flex flex-col relative z-10">
+              <RoutesApp />
+            </div>
+          ) : activeTab === "protocol" ? (
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
                 <Hero onNavigate={handleTabChange} />
