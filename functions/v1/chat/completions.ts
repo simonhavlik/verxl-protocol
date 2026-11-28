@@ -11,7 +11,7 @@ interface Env {}
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-opencode-session, X-Title, X-App, HTTP-Referer, X-If-Busy",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-opencode-session, X-Title, X-App, HTTP-Referer, X-If-Busy, X-Verxl-Client, X-Verxl-Skip",
 };
 
 // In-memory sliding window rate limiter for free demo queries: 40 requests per 10 minutes per IP
