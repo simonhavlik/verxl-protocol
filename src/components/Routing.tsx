@@ -139,6 +139,17 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     } catch { /* suggestions are optional */ }
   };
 
+  // fill each step's model dropdown: load the model list of every provider used in a route (only /models, no chat)
+  const asked = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const r of routes) for (const st of r.steps) {
+      const p = providers.find((x) => x.id === st.provider_id);
+      if (p && p.preset !== "verxl" && !models[p.id] && !asked.current.has(p.id)) { asked.current.add(p.id); loadModels(p); }
+    }
+  }, [routes, providers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const addStep = (route: string, providerId: string) => { drag.current = { kind: "provider", id: providerId }; dropAt(route, Number.MAX_SAFE_INTEGER); };
+
   const statsFor = useMemo(() => {
     const m = new Map<string, any>();
     for (const row of stats?.models || []) m.set(`${row.provider_id}|${row.model}`, row);
@@ -227,11 +238,32 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                         <span className="font-mono text-[9px] text-[#65737B] w-3 text-center">{i + 1}</span>
                         <div className="min-w-0 flex-1">
                           <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}%` : ""}</div>
-                          <input className={`${C.input} w-full border-transparent px-0 py-0 hover:border-white/10`} list={listId} placeholder="model id" value={s.model}
-                            onFocus={() => { if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p); }}
-                            onChange={(e) => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], model: e.target.value }; return x; })} />
-                          <datalist id={listId}>{opts.map((m) => <option key={m} value={m} />)}</datalist>
+                          {opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
+                            <div className="relative">
+                              <select className={`${C.input} w-full appearance-none py-1 pr-5`} value={s.model} aria-label="Model"
+                                onChange={(e) => {
+                                  if (e.target.value === "\u0000other") { setTyping((t) => ({ ...t, [listId]: true })); return; }
+                                  change(r.name, (x) => { x.steps[i] = { ...x.steps[i], model: e.target.value }; return x; });
+                                }}>
+                                {!s.model && <option value="">choose a model…</option>}
+                                {opts.map((m) => <option key={m} value={m}>{m}</option>)}
+                                <option value={"\u0000other"}>other: type a model id…</option>
+                              </select>
+                              <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-[#B8F6DD]">▾</span>
+                            </div>
+                          ) : (
+                            <>
+                              <input className={`${C.input} w-full py-1`} list={listId} placeholder="model id" value={s.model}
+                                onFocus={() => { if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p); }}
+                                onChange={(e) => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], model: e.target.value }; return x; })} />
+                              <datalist id={listId}>{opts.map((m) => <option key={m} value={m} />)}</datalist>
+                            </>
+                          )}
                         </div>
+                        {i > 0 && (
+                          <button type="button" className={C.icon} title="Move up" aria-label="Move up"
+                            onClick={() => change(r.name, (x) => { const [m] = x.steps.splice(i, 1); x.steps.splice(i - 1, 0, m); return x; })}>↑</button>
+                        )}
                         <button type="button" title={s.skip_if_busy ? "If busy: skip to next (click to wait instead)" : "If busy: wait (click to skip to next)"}
                           className={`${C.icon} ${s.skip_if_busy ? "text-[#B8F6DD]" : ""}`}
                           onClick={() => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], skip_if_busy: !x.steps[i].skip_if_busy }; return x; })}>{s.skip_if_busy ? "⇥" : "⧗"}</button>
@@ -240,7 +272,14 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     );
                   })}
                 </ol>
-                <div className={`text-center font-mono text-[9.5px] py-1.5 border border-dashed rounded-[2px] ${over === r.name ? "border-[#B8F6DD]/50 text-[#B8F6DD]" : "border-white/10 text-[#65737B]"}`}>drop a provider here</div>
+                <label className={`relative block font-mono text-[10px] border border-dashed rounded-[2px] ${over === r.name ? "border-[#B8F6DD]/50 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>
+                  <span className="pointer-events-none block text-center py-1.5">+ Add model{providers.length ? " (or drag a provider here)" : ""}</span>
+                  <select className="absolute inset-0 w-full opacity-0 cursor-pointer" value="" aria-label={`Add a model to ${r.name}`}
+                    onChange={(e) => { if (e.target.value) addStep(r.name, e.target.value); }}>
+                    <option value="">Add a step from…</option>
+                    {providers.filter((p) => !p.disabled).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </label>
                 <div className="flex items-center gap-2 font-mono text-[9.5px] text-[#65737B]">
                   <label className="flex items-center gap-1" title="How long to wait for a step's first byte before trying the next">
                     wait

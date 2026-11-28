@@ -395,14 +395,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   });
   const [myRoutes, setMyRoutes] = useState<string[]>([]);
   useEffect(() => {
-    let tok: string | null = null;
-    try { tok = localStorage.getItem("vrxl_auth_token"); } catch { tok = null; }
-    if (!tok) return;
-    fetch("/api/routing/routes", { headers: { Authorization: `Bearer ${tok}` } })
+    if (!authToken) { setMyRoutes([]); return; }
+    fetch("/api/routing/routes", { headers: { Authorization: `Bearer ${authToken}` } })
       .then((r) => (r.ok ? r.json() : { routes: [] }))
       .then((j: any) => setMyRoutes([...new Set<string>((j.routes || []).map((x: any) => String(x.name)))]))
       .catch(() => {});
-  }, []);
+  }, [authToken]);
   const modelList = useMemo(() => [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)], [myRoutes]);
   const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);
   useEffect(() => {
@@ -2654,18 +2652,29 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <select
-            value={activeSession.model}
-            onChange={(e) => selectModel(e.target.value)}
-            className="min-w-0 flex-1 appearance-none bg-transparent px-1 text-center font-mono text-[12px] font-semibold text-white outline-none"
-            aria-label="Select model"
-          >
-            {modelList.map((m) => (
-              <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">
-                {m.name}
-              </option>
-            ))}
-          </select>
+          <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14] active:border-[#b8f6dd]/60">
+            <span className="pointer-events-none shrink-0 pl-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</span>
+            <select
+              value={activeSession.model}
+              onChange={(e) => selectModel(e.target.value)}
+              className="h-9 min-w-0 flex-1 appearance-none truncate bg-transparent pl-2 pr-7 font-mono text-[12px] font-semibold text-white outline-none"
+              aria-label="Select model"
+            >
+              <optgroup label="Verxl models" className="bg-[#0a0f14] text-white">
+                {AVAILABLE_MODELS.map((m) => (
+                  <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">{m.name}</option>
+                ))}
+              </optgroup>
+              {myRoutes.length > 0 && (
+                <optgroup label="My routes" className="bg-[#0a0f14] text-white">
+                  {myRoutes.map((r) => (
+                    <option key={r} value={r} className="bg-[#0a0f14] text-white">{r}</option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[#b8f6dd]" aria-hidden="true" />
+          </label>
           <button
             onClick={() => setShowSettingsModal(true)}
             className="p-2.5 text-[#8b989e] active:scale-95"
