@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { clientKind, reportStep, runClientStep, type ClientStep } from "../lib/deviceSteps";
 import { useAuth } from "../context/AuthContext";
 import { marked } from "marked";
 import markedKatex from "marked-katex-extension";
@@ -296,6 +297,14 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   },
 ];
 
+/** One of the user's own Verxl routes, offered in the model picker. Their own providers; verxl bills nothing for it. */
+const routeModel = (name: string): ModelConfig => ({
+  id: name, name: `My route: ${name}`, tag: "Your route", category: "all", promptRate: 0, cachedPromptRate: 0, completionRate: 0,
+  context: "set by the route's models", contextTokens: 128000, speed: "depends on the route", provider: "Your routes",
+  isOfficialBridge: false, description: "Answers with the providers in your route, in order. Edit it under Routes.",
+});
+
+
 const STARTER_PROMPTS = [
   {
     title: "Fee math",
@@ -394,6 +403,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       .then((j: any) => setMyRoutes([...new Set<string>((j.routes || []).map((x: any) => String(x.name)))]))
       .catch(() => {});
   }, []);
+  const modelList = useMemo(() => [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)], [myRoutes]);
   const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);
   useEffect(() => {
     let stop = false;
@@ -490,7 +500,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   activeSessionIdRef.current = activeSessionId;
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
   const currentModelConfig =
-    AVAILABLE_MODELS.find((m) => m.id === activeSession.model) || AVAILABLE_MODELS[0];
+    modelList.find((m) => m.id === activeSession.model) || AVAILABLE_MODELS[0];
   const fmtTokens = (n: number) =>
     n >= 1000 ? `${(n / 1000).toFixed(1)}K` : `${Math.max(0, Math.round(n))}`;
   const lastAssistantContext = [...activeSession.messages]
@@ -689,7 +699,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     });
   };
 
-  const filteredModels = AVAILABLE_MODELS.filter((m) => {
+  const filteredModels = modelList.filter((m) => {
     const matchesCategory =
       modelCategory === "all" ||
       (modelCategory === "1m" && m.contextTokens >= 1000000) ||
@@ -1538,7 +1548,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       setShowAuthModal(true);
       return;
     }
-    if (balanceUsd <= 0.0) {
+    // routes use the user's own providers, so they need no balance
+    if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model)) {
       setShowDepositModal(true);
       return;
     }
@@ -1563,7 +1574,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
     const currentModel = targetSession.model || "qwen3.5-4b-uncensored-64k";
     const selectedModelConfig =
-      AVAILABLE_MODELS.find((m) => m.id === currentModel) || AVAILABLE_MODELS[0];
+      modelList.find((m) => m.id === currentModel) || AVAILABLE_MODELS[0];
     const maxOutputTokens = selectedModelConfig.isOfficialBridge ? 32768 : 4096;
     const isSmallContext = selectedModelConfig.contextTokens < 40_000;
     // Compact only near the model's input limit; the full history stays visible.
@@ -1768,24 +1779,42 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
     try {
       const skipBusyBonsai = currentModel === "bonsai-2.5-27b" && Boolean(bonsaiBusyRoute);
-      const send = (model: string) => fetch("/v1/chat/completions", {
+      const bodyFor = (model: string) => ({
+        model,
+        messages: apiMessages,
+        stream: true,
+        temperature: targetSession.temperature ?? 0.7,
+        max_tokens: maxOutputTokens,
+        reasoning_effort: thinkLevel === "off" ? "none" : thinkLevel,
+      });
+      const sendOnce = (model: string, handled: string[]) => fetch("/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: authorizationHeader,
           "X-Title": "verxl chat",
+          "X-Verxl-Client": clientKind(),
+          ...(handled.length ? { "X-Verxl-Skip": handled.join(",") } : {}),
           ...(skipBusyBonsai && model === currentModel ? { "X-If-Busy": "skip" } : {}),
         },
-        body: JSON.stringify({
-          model,
-          messages: apiMessages,
-          stream: true,
-          temperature: targetSession.temperature ?? 0.7,
-          max_tokens: maxOutputTokens,
-          reasoning_effort: thinkLevel === "off" ? "none" : thinkLevel,
-        }),
+        body: JSON.stringify(bodyFor(model)),
         signal: controller.signal,
       });
+      // A route step that must run from this device (e.g. your own ChatGPT sign-in) comes back as 409 client_step:
+      // run it here, and if it fails ask the route for its next step.
+      const send = async (model: string): Promise<Response> => {
+        const handled: string[] = [];
+        for (;;) {
+          const r = await sendOnce(model, handled);
+          if (r.status !== 409) return r;
+          const step = ((await r.clone().json().catch(() => null)) as any)?.client_step as ClientStep | undefined;
+          if (!step || handled.includes(step.id) || handled.length >= 12) return r;
+          const out = await runClientStep(step, bodyFor(model));
+          reportStep(authToken || "", step, out);
+          if (out.ok) return new Response(out.sse, { status: 200, headers: { "Content-Type": "text/event-stream", "X-Verxl-Served-By": `${step.label} (${out.via})` } });
+          handled.push(step.id);
+        }
+      };
       let response = await send(currentModel);
       if (skipBusyBonsai && response.status === 503) {
         // Bonsai is busy and the user chose not to wait: answer with the route they picked instead
@@ -2359,7 +2388,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               >
                 <Cpu className="h-3.5 w-3.5 text-[#b8f6dd]" />
                 <span className="max-w-[150px] truncate font-medium sm:max-w-[240px]">
-                  {(AVAILABLE_MODELS.find((m) => m.id === activeSession?.model) || AVAILABLE_MODELS[0]).name}
+                  {(modelList.find((m) => m.id === activeSession?.model) || AVAILABLE_MODELS[0]).name}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -2411,7 +2440,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {recentModelIds.map((rid) => {
-                          const m = AVAILABLE_MODELS.find((mod) => mod.id === rid);
+                          const m = modelList.find((mod) => mod.id === rid);
                           if (!m) return null;
                           return (
                             <button
@@ -2631,7 +2660,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             className="min-w-0 flex-1 appearance-none bg-transparent px-1 text-center font-mono text-[12px] font-semibold text-white outline-none"
             aria-label="Select model"
           >
-            {AVAILABLE_MODELS.map((m) => (
+            {modelList.map((m) => (
               <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">
                 {m.name}
               </option>

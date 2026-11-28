@@ -1,8 +1,8 @@
 // Routing providers: list, add, change and remove the user's providers (BYOK and custom endpoints).
-// Keys are encrypted at rest and never sent back; the Console only sees the last four characters.
+// Keys are encrypted at rest and never listed; the Console only sees the last four characters.
 import { CORS_HEADERS } from "../lib/auth";
 import { execPg, queryPg } from "../lib/db";
-import { PRESETS, encryptSecret, ensureSchema, lastFour, listProviders, newId, requireCaller } from "../lib/routing";
+import { PRESETS, appOnlyPresets, encryptSecret, ensureSchema, lastFour, listProviders, newId, requireCaller } from "../lib/routing";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
@@ -32,8 +32,9 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
   const caller = await requireCaller(request);
   if (caller instanceof Response) return caller;
   await ensureSchema();
-  const rows = await listProviders(caller.userId);
-  return json({ providers: rows.map(publicView), presets: PRESETS });
+  const [rows, appOnly] = await Promise.all([listProviders(caller.userId), appOnlyPresets(caller.userId)]);
+  // app_only: this provider runs from the user's own device (Verxl chat / app), not from verxl's servers
+  return json({ providers: rows.map((p) => ({ ...publicView(p), app_only: appOnly.set.has(p.preset) })), presets: PRESETS, app_only_presets: [...appOnly.set] });
 };
 
 export const onRequestPost: PagesFunction = async ({ request, env }) => {

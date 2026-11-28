@@ -7,7 +7,7 @@ import type { ApiKeyItem } from "../context/AuthContext";
 type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean };
 type Provider = {
   id: string; name: string; preset: string; base_url: string; has_key: boolean; key_last4: string | null;
-  per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean;
+  per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean; app_only?: boolean;
   last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null; chat_status?: number; chat_ms?: number; models_error?: string };
 };
 type Step = { provider_id: string; model: string; skip_if_busy?: boolean };
@@ -178,12 +178,15 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
               <span className="w-1 self-stretch" style={{ background: colorOf(i) }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
-                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}</div>
+                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
               </div>
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
           ))}
           {!providers.length && <p className="text-[11px] text-[#65737B]">Add a provider to start: verxl's models, a key you have, or any OpenAI-compatible URL.</p>}
+          {providers.some((p) => p.app_only) && (
+            <p className="text-[10.5px] text-[#8B989E]"><span className="text-[#D9C99A]">On your device</span>: runs only in Verxl chat or the Verxl app{providers.some((p) => p.app_only && p.preset === "chatgpt") ? " (ChatGPT: desktop or Android app)" : ""}. Apps using an API key skip it and use the route's next step.</p>
+          )}
           {editing && (
             <ProviderEditor key={editing} api={api} presets={presets} provider={providers.find((p) => p.id === editing) || null}
               hasVerxl={providers.some((p) => p.preset === "verxl")}
@@ -262,6 +265,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
         curl https://verxl.com/v1/chat/completions -H "Authorization: Bearer $VERXL_API_KEY" -H "X-Title: my-app" -d '{`{"model": "${routes[0]?.name || "your-route"}", "messages": [...]}`}'
         <span className="ml-3">⇥ skip when busy · ⧗ wait · response header X-Verxl-Served-By names the model that answered</span>
       </div>
+      <AdminPanel api={api} onChange={load} />
     </div>
   );
 };
@@ -400,6 +404,37 @@ const SignIn: React.FC<{ api: Api; providerId?: string; label?: string; note?: s
         </div>
       )}
     </div>
+  );
+};
+
+/** Hidden unless the signed-in user is the admin: which provider types verxl's own servers may call. */
+const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChange }) => {
+  const [a, setA] = useState<{ disabled_presets: string[]; presets: Record<string, string> } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api("/api/routing/admin").then((j) => { if (j.is_admin) setA(j); }).catch(() => {}); }, [api]);
+  if (!a) return null;
+  const toggle = async (k: string) => {
+    const next = a.disabled_presets.includes(k) ? a.disabled_presets.filter((x) => x !== k) : [...a.disabled_presets, k];
+    setA({ ...a, disabled_presets: next }); setErr(null);
+    try { await api("/api/routing/admin", { method: "PUT", body: JSON.stringify({ disabled_presets: next }) }); onChange(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <details className="border-t border-white/10 pt-2">
+      <summary className={`${C.label} cursor-pointer select-none`}>Admin · providers on verxl's servers</summary>
+      <p className="mt-1.5 text-[10.5px] text-[#8B989E]">Unticked types stop running on verxl's servers for other users; they still work from their own device in Verxl chat and the app. Your account is never affected. ChatGPT always runs on-device for others; only your account uses node1.</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt").map(([k, name]) => {
+          const on = !a.disabled_presets.includes(k);
+          return (
+            <label key={k} className={`${C.box} px-2 py-1 text-[11px] flex items-center gap-1.5 cursor-pointer ${on ? "text-[#F3F6F5]" : "text-[#65737B]"}`}>
+              <input type="checkbox" checked={on} onChange={() => toggle(k)} className="accent-[#B8F6DD]" />{name}
+            </label>
+          );
+        })}
+      </div>
+      {err && <p className="mt-1 text-[11px] text-[#D99A9A]">{err}</p>}
+    </details>
   );
 };
 

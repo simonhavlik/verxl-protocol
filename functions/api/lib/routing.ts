@@ -6,7 +6,11 @@
 // and per-app statistics. BYOK traffic is free: the user pays their own providers. Steps that use
 // verxl's own models are billed through the normal /v1/chat/completions path.
 //
-// Provider keys are encrypted with AES-GCM (Pages secret BYOK_ENC_KEY) and never returned to the browser.
+// Provider keys are encrypted with AES-GCM (Pages secret BYOK_ENC_KEY) and never given to API-key callers.
+// Some providers run from the user's own device instead of verxl's edge ("app-only"): ChatGPT for everyone but the
+// admin (chatgpt.com blocks cloud servers; only the admin's account may leave through node1), and any preset the
+// admin switches off server-side. For those, a signed-in Verxl chat session gets the step back (409 client_step)
+// with that user's own credentials and runs it from the browser or the Verxl desktop/Android app.
 
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
@@ -115,6 +119,11 @@ export function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS routing_events_user_time ON routing_events (user_id, created_at DESC);
         ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
         ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS routing_admin (
+          key TEXT PRIMARY KEY,
+          value JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
       `);
     })().catch((e) => {
       schemaReady = null;
@@ -184,6 +193,36 @@ export function appOf(request: Request, caller: Caller): string {
   return caller.keyName ? `key: ${caller.keyName}`.slice(0, 60) : "verxl console";
 }
 
+// ---------------------------------------------------------------- admin
+const ADMIN_EMAIL = "me@simonhavlik.com";
+const ADMIN_WALLETS = new Set(["0x14f10a865e277c0b1949e18dd9856602db11742b", "0x9b64203878f24eb0cdf55c8c6fa7d08ba0cf77e5"]);
+export async function isAdmin(userId: string): Promise<boolean> {
+  const rows = await queryPg<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM users WHERE id = $1", [userId]);
+  const u = rows[0];
+  return Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
+}
+
+export type AdminSettings = { disabled_presets: string[] };
+let adminCache: { at: number; v: AdminSettings } | null = null;
+export async function adminSettings(): Promise<AdminSettings> {
+  if (adminCache && Date.now() - adminCache.at < 30_000) return adminCache.v;
+  const rows = await queryPg<{ value: any }>("SELECT value FROM routing_admin WHERE key = 'settings'");
+  const raw = rows[0]?.value || {};
+  const v = { disabled_presets: Array.isArray(raw.disabled_presets) ? raw.disabled_presets.filter((x: any) => PRESETS[x]) : [] };
+  adminCache = { at: Date.now(), v };
+  return v;
+}
+export async function saveAdminSettings(v: AdminSettings): Promise<void> {
+  await execPg(`INSERT INTO routing_admin (key, value, updated_at) VALUES ('settings', $1::jsonb, now())
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(v)]);
+  adminCache = { at: Date.now(), v };
+}
+/** Presets that must run from the user's own device for this user (never for the admin). */
+export async function appOnlyPresets(userId: string): Promise<{ admin: boolean; set: Set<string> }> {
+  if (await isAdmin(userId)) return { admin: true, set: new Set() };
+  return { admin: false, set: new Set(["chatgpt", ...(await adminSettings()).disabled_presets]) };
+}
+
 // ---------------------------------------------------------------- profiles and providers
 export async function listProviders(userId: string): Promise<ProviderRow[]> {
   return queryPg<ProviderRow>("SELECT * FROM routing_providers WHERE user_id = $1 ORDER BY created_at", [userId]);
@@ -208,7 +247,7 @@ async function recentEvents(userId: string): Promise<Recent[]> {
   return queryPg<Recent>(
     `SELECT provider_id, model, outcome, latency_ms, EXTRACT(EPOCH FROM now() - created_at)::int AS age_s
        FROM routing_events
-      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome <> 'skip'
+      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff')
       ORDER BY created_at DESC LIMIT 3000`,
     [userId],
   );
@@ -259,6 +298,23 @@ function outcomeOf(status: number, detail = ""): string {
   return "client_error";
 }
 
+// ---------------------------------------------------------------- app-only steps
+/** What the user's own device needs to run one step: the endpoint and that user's own credentials. */
+async function clientStep(env: any, p: ProviderRow, model: string) {
+  if (p.preset === "chatgpt") {
+    let tokens = JSON.parse((await decryptSecret(env, p.api_key_enc)) || "{}") as ChatGPTTokens;
+    const fresh = await refreshIfNeeded(tokens);
+    if (fresh) {
+      tokens = fresh;
+      await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
+    }
+    // access token only (short-lived); the refresh token never leaves verxl
+    return { kind: "chatgpt", model, url: "https://chatgpt.com/backend-api/codex/responses", access_token: tokens.access_token, account_id: tokens.account_id || null };
+  }
+  const key = await decryptSecret(env, p.api_key_enc);
+  return { kind: "openai", model, url: p.base_url.replace(/\/+$/, "") + "/chat/completions", api_key: key || null };
+}
+
 // ---------------------------------------------------------------- the router
 const JSON_HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
@@ -279,7 +335,10 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   const steps = route.steps;
   const timeoutMs = Math.max(5, Math.min(1800, Number(route.settings.timeout_s) || DEFAULT_TIMEOUT_S)) * 1000;
   const slowS = Math.max(1, Number(route.settings.slow_s) || DEFAULT_SLOW_S);
-  const [providers, recent] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId)]);
+  const [providers, recent, appOnly] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId), appOnlyPresets(caller.userId)]);
+  // A signed-in Verxl chat (session token, never an API key) can run app-only steps itself.
+  const client = caller.keyId ? "" : (request.headers.get("X-Verxl-Client") || "").toLowerCase();
+  const handled = new Set((request.headers.get("X-Verxl-Skip") || "").split(",").map((x: string) => x.trim()).filter(Boolean));
   if (!steps.length) {
     return new Response(JSON.stringify({ error: { message: `Route ${profile} has no steps yet. Add providers to it at https://verxl.com/console (Routes).`, type: "route_empty" } }), { status: 400, headers: JSON_HEADERS });
   }
@@ -299,6 +358,28 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     const p = byId.get(s.provider_id);
     if (!p || p.disabled) continue;
     const label = `${p.name}:${s.model}`;
+    if (handled.has(`${p.id}:${s.model}`)) continue;   // the app already tried this step itself
+    if (appOnly.set.has(p.preset)) {
+      const canRun = client === "native" || (client === "browser" && p.preset !== "chatgpt");
+      if (!canRun) {
+        const why = p.preset === "chatgpt" ? "runs from the Verxl app" : "runs from Verxl chat or the app";
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "skip", detail: why });
+        tried.push(`${label} (${why})`);
+        continue;
+      }
+      try {
+        const step = await clientStep(env, p, s.model);
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "handoff", detail: client });
+        flush();
+        return new Response(JSON.stringify({
+          error: { type: "client_step", message: `${label} runs on your device.` }, client_step: { ...step, id: `${p.id}:${s.model}`, label, route: profile },
+        }), { status: 409, headers: { ...JSON_HEADERS, "Cache-Control": "no-store" } });
+      } catch (err: any) {
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "error", detail: String(err?.message || err).slice(0, 160) });
+        tried.push(`${label} (sign-in expired)`);
+        continue;
+      }
+    }
     const skip = capReason(recent, p);
     if (skip) {
       log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "skip", detail: skip });
@@ -316,7 +397,8 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           tokens = fresh;
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
-        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, egressFrom(env));
+        // only the admin's own account may leave through node1 (his home connection)
+        const chat = await chatgptComplete(tokens, body, s.model, ctrl.signal, appOnly.admin ? egressFrom(env) : null);
         clearTimeout(timer);
         const total = Date.now() - t0;
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: stream ? "stream" : null });
@@ -421,7 +503,7 @@ export async function routingStats(userId: string, hours: number) {
   const [models, providers, apps, profiles, timeline, recentFails] = await Promise.all([
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, e.model,
-              count(*) FILTER (WHERE outcome <> 'skip') AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
@@ -430,25 +512,25 @@ export async function routingStats(userId: string, hours: number) {
               count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
               count(*) FILTER (WHERE outcome = 'busy') AS busy,
-              count(*) FILTER (WHERE outcome <> 'skip' AND created_at > now() - interval '1 hour') AS hits_1h,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff') AND created_at > now() - interval '1 hour') AS hits_1h,
               round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
               percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
               percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
               max(created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
-              max(created_at) FILTER (WHERE outcome NOT IN ('ok','skip')) AS last_fail
+              max(created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff')) AS last_fail
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3 ORDER BY attempts DESC`, params),
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, p.preset, p.per_min, p.per_hour, p.per_day,
-              count(*) FILTER (WHERE outcome <> 'skip') AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome <> 'skip' AND created_at > now() - interval '1 minute') AS used_min,
-              count(*) FILTER (WHERE outcome <> 'skip' AND created_at > now() - interval '1 hour') AS used_hour,
-              count(*) FILTER (WHERE outcome <> 'skip' AND created_at > now() - interval '1 day') AS used_day
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff') AND created_at > now() - interval '1 minute') AS used_min,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff') AND created_at > now() - interval '1 hour') AS used_hour,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff') AND created_at > now() - interval '1 day') AS used_day
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`, params),
@@ -467,14 +549,14 @@ export async function routingStats(userId: string, hours: number) {
     queryPg(
       `SELECT date_trunc('hour', e.created_at) AS hour, COALESCE(p.name, e.provider_id, 'none') AS provider,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome NOT IN ('ok','skip')) AS failed
+              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff')) AS failed
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval
         GROUP BY 1, 2 ORDER BY 1`, params),
     queryPg(
       `SELECT e.created_at, COALESCE(p.name, e.provider_id) AS provider, e.model, e.outcome, e.status_code, e.detail, e.app, e.profile
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip')
+        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff')
         ORDER BY e.created_at DESC LIMIT 30`, params),
   ]);
   return { hours: h, generated_at: new Date().toISOString(), models, providers, apps, profiles, timeline, recent_failures: recentFails };

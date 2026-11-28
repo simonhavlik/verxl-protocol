@@ -9,7 +9,7 @@ const CONNECT = [
 
 const WHY = [
   ["Answers keep coming", "If a model is down, rate-limited or busy, the next step in the route answers before your app notices."],
-  ["Keys stay in one place", "Your apps hold one Verxl key you can revoke. Provider keys and sign-ins are encrypted here and never sent back."],
+  ["Keys stay in one place", "Your apps hold one Verxl key you can revoke. Provider keys and sign-ins are encrypted here and never handed to your apps."],
   ["You see what happens", "Per model and per app: calls, success rate, 429s, median and p90 time to first token, queue waits."],
   ["Free with your own keys", "Routing your own keys and plans costs nothing. Verxl's own models are billed per token."],
 ];

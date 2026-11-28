@@ -130,45 +130,69 @@ export const egressFrom = (env: any): Egress =>
 
 /** Run one request; resolves to a finished chat.completion object. */
 export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal, egress: Egress = null): Promise<any> {
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${tokens.access_token}`, "Content-Type": "application/json", Accept: "text/event-stream",
-    "OpenAI-Beta": "responses=experimental", originator: "codex_cli_rs", session_id: crypto.randomUUID(),
-  };
-  if (tokens.account_id) headers["chatgpt-account-id"] = tokens.account_id;
+  const headers = chatgptHeaders(tokens.access_token, tokens.account_id);
   if (egress) headers["X-Egress-Key"] = egress.key;
   const r = await fetch(egress ? egress.url : API, { method: "POST", headers, body: JSON.stringify(toResponses(req, model)), signal });
   if (!r.ok) throw new ChatGPTError(r.status, await r.text().catch(() => ""));
   const reader = r.body!.getReader();
   const dec = new TextDecoder();
-  let buf = "", text = "", usage: any = {}, failed: string | null = null;
-  const calls: any[] = [];
+  const acc = newAcc();
+  let buf = "";
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
     let i: number;
     while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).trim();
+      eat(acc, buf.slice(0, i));
       buf = buf.slice(i + 1);
-      if (!line.startsWith("data:")) continue;
-      let ev: any;
-      try { ev = JSON.parse(line.slice(5)); } catch { continue; }
-      if (ev.type === "response.output_text.delta") text += ev.delta || "";
-      else if (ev.type === "response.output_item.done" && ev.item?.type === "function_call") {
-        calls.push({ id: ev.item.call_id || ev.item.id, type: "function", function: { name: ev.item.name || "", arguments: ev.item.arguments || "{}" } });
-      } else if (ev.type === "response.completed") usage = ev.response?.usage || {};
-      else if (ev.type === "response.failed" || ev.type === "error") failed = JSON.stringify(ev.response?.error || ev.error || ev).slice(0, 200);
     }
   }
-  if (failed) throw new ChatGPTError(502, failed);
-  if (!text && !calls.length) throw new ChatGPTError(502, "empty answer");
-  const message: any = { role: "assistant", content: text || null };
-  if (calls.length) message.tool_calls = calls;
+  eat(acc, buf);
+  return finish(acc, model);
+}
+
+/** The same, from a Responses SSE body that was already read in full (the Verxl app runs the request itself). */
+export function fromResponsesSSE(text: string, model: string): any {
+  const acc = newAcc();
+  for (const line of text.split("\n")) eat(acc, line);
+  return finish(acc, model);
+}
+
+type Acc = { text: string; usage: any; failed: string | null; calls: any[] };
+const newAcc = (): Acc => ({ text: "", usage: {}, failed: null, calls: [] });
+function eat(acc: Acc, raw: string) {
+  const line = raw.trim();
+  if (!line.startsWith("data:")) return;
+  let ev: any;
+  try { ev = JSON.parse(line.slice(5)); } catch { return; }
+  if (ev.type === "response.output_text.delta") acc.text += ev.delta || "";
+  else if (ev.type === "response.output_item.done" && ev.item?.type === "function_call") {
+    acc.calls.push({ id: ev.item.call_id || ev.item.id, type: "function", function: { name: ev.item.name || "", arguments: ev.item.arguments || "{}" } });
+  } else if (ev.type === "response.completed") acc.usage = ev.response?.usage || {};
+  else if (ev.type === "response.failed" || ev.type === "error") acc.failed = JSON.stringify(ev.response?.error || ev.error || ev).slice(0, 200);
+}
+function finish(acc: Acc, model: string): any {
+  if (acc.failed) throw new ChatGPTError(502, acc.failed);
+  if (!acc.text && !acc.calls.length) throw new ChatGPTError(502, "empty answer");
+  const message: any = { role: "assistant", content: acc.text || null };
+  if (acc.calls.length) message.tool_calls = acc.calls;
+  const u = acc.usage;
   return {
     id: `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`, object: "chat.completion", created: Math.floor(Date.now() / 1000), model,
-    choices: [{ index: 0, message, finish_reason: calls.length ? "tool_calls" : "stop" }],
-    usage: { prompt_tokens: usage.input_tokens || 0, completion_tokens: usage.output_tokens || 0, total_tokens: usage.total_tokens || 0 },
+    choices: [{ index: 0, message, finish_reason: acc.calls.length ? "tool_calls" : "stop" }],
+    usage: { prompt_tokens: u.input_tokens || 0, completion_tokens: u.output_tokens || 0, total_tokens: u.total_tokens || 0 },
   };
+}
+
+/** Headers for a request to ChatGPT's Responses API with a user's access token. */
+export function chatgptHeaders(access_token: string, account_id?: string | null): Record<string, string> {
+  const h: Record<string, string> = {
+    Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", Accept: "text/event-stream",
+    "OpenAI-Beta": "responses=experimental", originator: "codex_cli_rs", session_id: crypto.randomUUID(),
+  };
+  if (account_id) h["chatgpt-account-id"] = account_id;
+  return h;
 }
 
 /** A finished chat.completion as an OpenAI-style SSE stream. */
