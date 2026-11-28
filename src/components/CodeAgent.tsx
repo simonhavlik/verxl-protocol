@@ -2,6 +2,12 @@
 // Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
 // and Code points to the desktop app.
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Marked } from "marked";
+
+// same look as Chat (markdown, chat-prose), but raw HTML in model output is shown as text, never rendered
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const md = new Marked({ renderer: { html: (t: any) => esc(String(t?.text ?? t ?? "")) } } as any);
+const toHtml = (t: string) => { try { return md.parse(t) as string; } catch { return esc(t); } };
 
 type Block = { kind: "text" | "thinking" | "tool"; text: string; id?: string; name?: string; args?: any; out?: string; status?: "run" | "ok" | "err" };
 type Item = { role: "user" | "assistant" | "note"; blocks: Block[]; error?: string };
@@ -164,7 +170,9 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
         const t = toolBlock(list, r.toolCallId);
         const res = r.result || r.partialResult;
         if (t) { t.out = textOf(res?.content); if (r.type === "tool_execution_end") t.status = r.isError ? "err" : "ok"; }
-      } else if (r.type === "auto_retry_start") list.push({ role: "note", blocks: [{ kind: "text", text: `Retrying (${r.attempt}/${r.maxAttempts}): ${String(r.errorMessage || "").slice(0, 160)}` }] });
+      } else if (r.type === "compaction_start") list.push({ role: "note", blocks: [{ kind: "text", text: "Compacting the conversation to fit the model's context…" }] });
+      else if (r.type === "compaction_end") list.push({ role: "note", blocks: [{ kind: "text", text: r.result ? `Context compacted: ${Math.round((r.result.tokensBefore || 0) / 1000)}k → ~${Math.round((r.result.estimatedTokensAfter || 0) / 1000)}k tokens.` : r.aborted ? "Compaction stopped." : `Compaction failed: ${r.errorMessage || ""}` }] });
+      else if (r.type === "auto_retry_start") list.push({ role: "note", blocks: [{ kind: "text", text: `Retrying (${r.attempt}/${r.maxAttempts}): ${String(r.errorMessage || "").slice(0, 160)}` }] });
       return list;
     });
   };
@@ -273,7 +281,9 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
         {items.map((it, i) => (
           <div key={i} className={it.role === "user" ? "ml-auto max-w-[85%] border border-white/10 bg-[#0a0f14] px-3 py-2 text-[14px] text-white whitespace-pre-wrap" : it.role === "note" ? "font-mono text-[11px] text-[#8b989e]" : "space-y-2"}>
             {it.blocks.map((b, j) => b.kind === "text" ? (
-              <div key={j} className={it.role === "assistant" ? "whitespace-pre-wrap text-[14px] leading-relaxed text-[#d7e2de]" : ""}>{b.text}</div>
+              it.role === "assistant"
+                ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
+                : <div key={j}>{b.text}</div>
             ) : b.kind === "thinking" ? (
               <details key={j} className="text-[12px] text-[#65737b]"><summary className="cursor-pointer">Thinking</summary><div className="whitespace-pre-wrap">{b.text}</div></details>
             ) : (
