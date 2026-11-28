@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: /v1/chat/completions
 // Non-Custodial OpenAI API Drop-in Proxy with 50 bps Protocol Fee & Real-time Balance Clearing
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
+import { PROFILE_MODELS, routeProfile } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
 import { db } from "../../api/lib/db";
 import { findCatalogModel, providerChatUrl, type CatalogModel } from "../../api/lib/modelCatalog";
@@ -10,7 +11,7 @@ interface Env {}
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-opencode-session",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, x-opencode-session, X-Title, X-App, HTTP-Referer, X-If-Busy",
 };
 
 // In-memory sliding window rate limiter for free demo queries: 40 requests per 10 minutes per IP
@@ -97,6 +98,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const rawModel = inputModel === "qwen3.5-4b-uncensored-32k"
     ? "qwen3.5-4b-uncensored-64k"
     : inputModel;
+  // verxl-fast / verxl-slow / verxl-agentic: the caller's own routing profile (Console → Routing)
+  if (PROFILE_MODELS[rawModel]) {
+    return routeProfile(context, body, PROFILE_MODELS[rawModel]);
+  }
   const isBuiltin = SUPPORTED_MODELS.includes(rawModel);
   let dynamicModel: CatalogModel | null = null;
   let requestedModel = "qwen3.5-4b-uncensored-64k";
@@ -609,6 +614,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           "Content-Type": "application/json",
           // node1 requires a key (Pages secret NODE1_API_KEY; never in git).
           Authorization: `Bearer ${(context.env as any)?.NODE1_API_KEY || ""}`,
+          // "skip" = answer 503 busy at once instead of waiting in Bonsai's queue (chat setting / routing profiles)
+          ...((request.headers.get("X-If-Busy") || "").toLowerCase() === "skip" ? { "X-If-Busy": "skip" } : {}),
         },
         modelName: "bonsai-2.5-27b",
         timeoutMs: 600000,

@@ -223,6 +223,24 @@ export const onRequestGet: PagesFunction<Env> = async () => {
     }];
   }
 
+  // Routing profiles: each account orders its own providers and models behind these three names
+  // (Console → Routing). BYOK steps are free; steps on verxl's own models are billed as usual.
+  for (const [id, what] of [
+    ["verxl-fast", "answers a person waits on"],
+    ["verxl-slow", "background and batch work"],
+    ["verxl-agentic", "agents that call tools"],
+  ]) {
+    if (!models.some((m: any) => m.id === id)) {
+      models = [...models, {
+        id, object: "model", created: 1795870000, owned_by: "your-routing-profile", permission: [], root: id,
+        tier: `Routing profile · ${what} · set up in Console → Routing`,
+        is_routing_profile: true, is_official_bridge: false,
+        capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
+        pricing: { note: "BYOK steps free; verxl model steps billed at their own price", protocol_fee_bps: 0 },
+      } as any];
+    }
+  }
+
   return new Response(
     JSON.stringify(
       {

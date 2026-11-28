@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Portal } from "./Portal";
+import { Routing } from "./Routing";
 import { connectMetaMask } from "../lib/wallet";
 
 export interface ProviderModelConfig {
@@ -2547,6 +2548,9 @@ main();`,
           )}
         </div>
       )}
+
+      {/* SECTION 3B: ROUTING PROFILES (verxl-fast / verxl-slow / verxl-agentic) */}
+      <Routing token={token} keys={keys} />
 
       {/* SECTION 4: INTEGRATION CODE SNIPPETS */}
       <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-3 shadow-md">
