@@ -87,7 +87,11 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const [current, setCurrent] = useState("");
   const [showList, setShowList] = useState(false);
   const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
-  const loadPast = async (dir = folder) => { try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); } };
+  // past sessions live on the computer that runs pi: this one, or the remote one asked through the relay
+  const loadPast = async (dir = folder) => {
+    if (chosen.current) { link.current?.send({ type: "remote_sessions" }); return; }
+    try { setPast((await native()?.sessions?.(dir)) || []); } catch { setPast([]); }
+  };
   // coming back to Code: reattach to pi (still running in the app) and show where it was
   useEffect(() => {
     const n = native();
@@ -142,6 +146,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const onRecord = (line: string) => {
     let r: any; try { r = JSON.parse(line); } catch { return; }
     if (r.type === "response" && r.id && pending.current.has(r.id)) { pending.current.get(r.id)!(r); pending.current.delete(r.id); return; }
+    if (r.type === "host_sessions") { setPast(r.sessions || []); return; }
     if (r.type === "host_exit" || r.type === "host_error") { setStatus("error"); setBusy(false); setErr(r.error || "The agent stopped."); return; }
     if (r.type === "agent_start") setBusy(true);
     if (r.type === "agent_settled") { setBusy(false); void loadPast(); }
