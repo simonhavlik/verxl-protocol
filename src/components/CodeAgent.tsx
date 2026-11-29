@@ -246,10 +246,22 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const modelOpts = useMemo(() => (models.some((m) => m.id === model) || !model ? models : [{ id: model, name: model }, ...models]), [models, model]);
 
   const Switch = (
-    <div className="flex border border-white/15 font-mono text-[11px]">
-      <button type="button" onClick={onChat} className="px-3 py-1.5 text-[#8b989e] hover:text-white">Chat</button>
-      <button type="button" className="bg-[#b8f6dd] px-3 py-1.5 text-[#070a0f]">Code</button>
+    <div className="flex shrink-0 border border-white/15 font-mono text-[11px]">
+      <button type="button" onClick={onChat} className="px-2.5 py-1 text-[#8b989e] hover:text-white">Chat</button>
+      <button type="button" className="bg-[#b8f6dd] px-2.5 py-1 text-[#070a0f]">Code</button>
     </div>
+  );
+  const ready = status === "ready";
+  const runOn = (native() || (devices && devices.length > 0)) ? (
+    <select value={target || "local"} onChange={(e) => pickDevice(e.target.value)} className="max-w-[40vw] border border-white/[0.07] bg-[#070a0f] px-2 py-1.5 font-mono text-[11px] text-[#d7e2de] outline-none hover:border-white/20" aria-label="Run on" title="Which computer runs Code">
+      {native() && <option value="local">This computer</option>}
+      {(devices || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+    </select>
+  ) : null;
+  const modelSel = (cls: string) => (
+    <select value={model} onChange={(e) => pickModel(e.target.value)} className={cls} aria-label="Model">
+      {modelOpts.map((m) => <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">{m.name}</option>)}
+    </select>
   );
 
   let body: React.ReactNode;
@@ -285,29 +297,41 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     );
   } else {
     body = (
-      <div className="mx-auto w-full max-w-3xl space-y-4 px-3 py-4 sm:px-6">
-        {items.length === 0 && <p className="mt-10 text-center text-[13px] text-[#65737b]">Ask pi to build, fix or explain something in {folder}.</p>}
-        {items.map((it, i) => (
-          <div key={i} className={it.role === "user" ? "ml-auto max-w-[85%] border border-white/10 bg-[#0a0f14] px-3 py-2 text-[14px] text-white whitespace-pre-wrap" : it.role === "note" ? "font-mono text-[11px] text-[#8b989e]" : "space-y-2"}>
-            {it.blocks.map((b, j) => b.kind === "text" ? (
-              it.role === "assistant"
-                ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
-                : <div key={j}>{b.text}</div>
-            ) : b.kind === "thinking" ? (
-              <details key={j} className="text-[12px] text-[#65737b]"><summary className="cursor-pointer">Thinking</summary><div className="whitespace-pre-wrap">{b.text}</div></details>
-            ) : (
-              <details key={j} className="border border-white/10 bg-[#070a0f] font-mono text-[11.5px]">
-                <summary className="flex cursor-pointer gap-2 px-2 py-1.5">
-                  <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
-                  <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
-                </summary>
-                {b.out && <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-white/10 px-2 py-1.5 text-[#c9d3d1]">{b.out.slice(-20000)}</pre>}
-              </details>
-            ))}
-            {it.error && <div className="text-[12px] text-[#d99a9a]">{it.error}</div>}
+      <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8">
+        {items.length === 0 && (
+          <div className="mt-16 text-center">
+            <h2 className="text-[22px] text-white">What should pi do?</h2>
+            <p className="mt-2 font-mono text-[11px] text-[#65737b]">Working in {folder}</p>
+          </div>
+        )}
+        {items.map((it, i) => it.role === "note" ? (
+          <div key={i} className="font-mono text-[10.5px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
+        ) : (
+          <div key={i} className={`flex flex-col ${it.role === "user" ? "items-end" : "items-start"} space-y-1`}>
+            <div className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border border-white/[0.07] bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full space-y-2 text-[#dfe9e4]"}`}>
+              {it.blocks.map((b, j) => b.kind === "text" ? (
+                it.role === "assistant"
+                  ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
+                  : <div key={j}>{b.text}</div>
+              ) : b.kind === "thinking" ? (
+                <details key={j} className="overflow-hidden rounded-[3px] border border-slate-800/80 bg-[#060a0e]">
+                  <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-slate-400">Reasoning</summary>
+                  <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 font-mono text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
+                </details>
+              ) : (
+                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] font-mono text-[11.5px]">
+                  <summary className="flex cursor-pointer gap-2 px-3 py-2">
+                    <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
+                    <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
+                  </summary>
+                  {b.out && <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-white/[0.07] px-3 py-2 text-[#c9d3d1]">{b.out.slice(-20000)}</pre>}
+                </details>
+              ))}
+              {it.error && <div className="text-[12px] text-[#d99a9a]">{it.error}</div>}
+            </div>
           </div>
         ))}
-        {busy && <div className="font-mono text-[11px] text-[#8b989e]">pi is working…</div>}
+        {busy && <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />pi is working</div>}
         {err && <div className="text-[12px] text-[#d99a9a]">{err} <button type="button" className="underline" onClick={() => connect()}>Reconnect</button></div>}
         <div ref={endRef} />
       </div>
@@ -315,75 +339,98 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   }
 
   return (
-    <div className="relative flex h-full min-h-0 w-full bg-[#070a0f]">
-      {status === "ready" && (
-        <aside className={`${showList ? "flex" : "hidden"} absolute inset-y-0 left-0 z-40 w-72 flex-col border-r border-white/[0.07] bg-[#080c10] lg:static lg:flex lg:w-64`}>
-          <div className="p-3">
-            <button type="button" onClick={() => { void newSession(); setShowList(false); }} className="flex w-full items-center justify-between bg-[#b8f6dd] px-3 py-2 text-[13px] font-medium text-[#070a0f] hover:bg-white">
-              <span>+ New session</span>
+    <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100">
+      {showList && <button type="button" aria-label="Close sessions" className="absolute inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setShowList(false)} />}
+      {ready && (
+        <aside className={`${showList ? "flex" : "hidden"} z-40 w-[84vw] max-w-[320px] shrink-0 select-none flex-col overflow-hidden border-r border-white/[0.07] bg-[#080c10] max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:shadow-2xl lg:flex lg:w-[248px]`}>
+          <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-3">
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8b989e]">Code</span>
+              <span className="font-mono text-[8px] text-[#65737b]">{past.length}</span>
+            </div>
+            <button type="button" onClick={() => setShowList(false)} className="p-1.5 text-[#65737b] transition hover:text-white lg:hidden" aria-label="Hide sessions">×</button>
+          </div>
+          <div className="border-b border-white/[0.07] p-2">
+            <button type="button" onClick={() => { void newSession(); setShowList(false); }} className="flex w-full items-center gap-2 px-2.5 py-2 text-[11px] font-medium text-[#07110d] transition active:scale-[0.99]" style={{ background: "#b8f6dd" }}>
+              <span className="text-[13px] leading-none">+</span><span>New session</span>
             </button>
           </div>
-          <div className="px-3 pb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Recent</div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            {past.length === 0 && <p className="px-2 py-2 text-[12px] text-[#65737b]">No past sessions in this folder yet.</p>}
-            {past.map((p) => (
-              <button key={p.path} type="button" onClick={() => openPast(p.path)} title={p.title}
-                className={`block w-full truncate px-2 py-2 text-left text-[13px] ${p.path === current ? "bg-white/[0.06] text-white" : "text-[#8b989e] hover:bg-white/[0.03] hover:text-white"}`}>
-                {p.title}
-              </button>
-            ))}
+          <div className="flex-1 space-y-1 overflow-y-auto px-2 py-2 font-mono text-xs">
+            <div className="flex items-center justify-between px-2 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]"><span>Recent</span><span>{past.length}</span></div>
+            {past.length === 0 && <p className="px-2.5 py-2 text-[11px] text-[#65737b]">No past sessions yet.</p>}
+            {past.map((p) => {
+              const on = p.path === current;
+              return (
+                <button key={p.path} type="button" onClick={() => openPast(p.path)} title={p.title}
+                  className={`flex w-full items-center gap-2 border-l-2 px-2.5 py-2 text-left transition ${on ? "border-[#b8f6dd] bg-white/[0.045] text-white" : "border-transparent text-[#8b989e] hover:bg-white/[0.025] hover:text-white"}`}>
+                  <span className={`shrink-0 text-[10px] ${on ? "text-[#b8f6dd]" : "text-[#65737b]"}`}>&gt;_</span>
+                  <span className="truncate text-[11.5px] font-medium">{p.title}</span>
+                  {on && busy && <span className="ml-auto h-2 w-2 shrink-0 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="space-y-1 border-t border-white/[0.07] bg-[#070a0f]/90 p-2">
+            <div className="flex items-center justify-between gap-2 px-1 py-1">
+              <span className="truncate font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]" title={folder}>{folder || "No folder"}</span>
+              <button type="button" onClick={pickFolder} className="shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-[#8b989e] transition hover:text-white">Folder</button>
+            </div>
+            {opts && (
+              <div className="space-y-1 px-1 pb-1 text-[11px] text-[#c9d4d8]">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={opts.autostart} onChange={(e) => setOpt("autostart", e.target.checked)} />Start at login, minimized</label>
+                <label className="flex items-center gap-2" title="Only pi and the connection stay on, so your other devices can use this computer"><input type="checkbox" checked={opts.background} onChange={(e) => setOpt("background", e.target.checked)} />Keep running when closed</label>
+              </div>
+            )}
           </div>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 px-3 py-2">
-        {status === "ready" && <button type="button" onClick={() => setShowList((v) => !v)} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] lg:hidden" aria-label="Past sessions">☰</button>}
-        {Switch}
-        {status === "ready" && (
-          <>
-            <select value={model} onChange={(e) => pickModel(e.target.value)} className="max-w-[45vw] border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Model">
-              {modelOpts.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-            <select value={think} onChange={(e) => pickThink(e.target.value)} className="border border-white/15 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Thinking">
-              {LEVELS.map((l) => <option key={l} value={l}>think: {l === "xhigh" ? "max" : l}</option>)}
-            </select>
-            <span className="hidden truncate font-mono text-[10.5px] text-[#65737b] sm:inline">{folder}</span>
-            <div className="ml-auto flex gap-2">
-              {<button type="button" onClick={pickFolder} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">Folder</button>}
-              {(native() || (devices && devices.length > 0)) && (
-                <select value={target || "local"} onChange={(e) => pickDevice(e.target.value)} className="max-w-[40vw] border border-[#b8f6dd]/40 bg-[#0a0f14] px-2 py-1.5 font-mono text-[11px] text-white" aria-label="Run on">
-                  {native() && <option value="local">This computer</option>}
-                  {(devices || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              )}
-              {opts && (
-                <details className="relative">
-                  <summary className="cursor-pointer list-none border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">⚙</summary>
-                  <div className="absolute right-0 z-50 mt-1 w-64 space-y-2 border border-white/15 bg-[#0a0f14] p-3 text-[12px] text-white">
-                    <label className="flex items-center gap-2"><input type="checkbox" checked={opts.autostart} onChange={(e) => setOpt("autostart", e.target.checked)} />Start at login, minimized</label>
-                    <label className="flex items-center gap-2"><input type="checkbox" checked={opts.background} onChange={(e) => setOpt("background", e.target.checked)} />Keep Code running when closed</label>
-                    <p className="text-[11px] text-[#65737b]">In the background only pi and the connection stay on, so your other devices can use this computer.</p>
-                  </div>
-                </details>
-              )}
-              <button type="button" onClick={newSession} className="border border-white/15 px-2 py-1.5 text-[11px] text-[#8b989e] hover:text-white">New</button>
-            </div>
-          </>
-        )}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
-      {status === "ready" && (
-        <div className="shrink-0 border-t border-white/10 p-2 sm:p-3">
-          <div className="mx-auto flex max-w-3xl items-end gap-2">
-            <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2} placeholder={busy ? "Steer pi while it works…" : "What should pi do?"}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
-              className="min-h-[44px] flex-1 resize-none border border-white/15 bg-[#0a0f14] px-3 py-2 text-[14px] text-white outline-none focus:border-[#b8f6dd]/60" />
-            {busy && <button type="button" onClick={() => call({ type: "abort" })} className="border border-[#d99a9a]/50 px-3 py-2.5 text-[13px] text-[#d99a9a]">Stop</button>}
-            <button type="button" onClick={send} className="bg-[#b8f6dd] px-4 py-2.5 text-[13px] font-medium text-[#070a0f] hover:bg-white">Send</button>
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#070a0f]">
+        <header className="z-20 hidden h-[52px] shrink-0 select-none items-center justify-between gap-2 border-b border-white/[0.07] bg-[#070a0f]/85 px-3 backdrop-blur-xl lg:flex">
+          <div className="flex min-w-0 items-center gap-2">
+            {Switch}
+            {ready && modelSel("max-w-[260px] border border-white/[0.07] bg-[#070a0f] px-2.5 py-1.5 text-[11px] text-[#d7e2de] outline-none hover:border-white/20")}
+            {ready && (
+              <select value={think} onChange={(e) => pickThink(e.target.value)} className="border border-white/[0.07] bg-[#070a0f] px-2 py-1.5 font-mono text-[11px] text-[#d7e2de] outline-none hover:border-white/20" aria-label="Thinking">
+                {LEVELS.map((l) => <option key={l} value={l}>think: {l === "xhigh" ? "max" : l}</option>)}
+              </select>
+            )}
           </div>
-        </div>
-      )}
-      </div>
+          <div className="flex items-center gap-2">{runOn}</div>
+        </header>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-white/10 bg-[#070a0f] px-2 lg:hidden">
+          {ready ? <button type="button" onClick={() => setShowList(true)} className="p-2.5 text-[18px] leading-none text-[#d7e2de] active:scale-95" aria-label="Open sessions">☰</button> : <span className="w-2" />}
+          <button type="button" onClick={onChat} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] uppercase text-[#b8f6dd]" aria-label="Switch to Chat">Chat</button>
+          {ready && (
+            <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14]">
+              <span className="pointer-events-none shrink-0 pl-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</span>
+              {modelSel("h-9 min-w-0 flex-1 appearance-none truncate bg-transparent pl-2 pr-2 font-mono text-[12px] font-semibold text-white outline-none")}
+            </label>
+          )}
+          {runOn}
+        </header>
+        <div className="min-w-0 flex-1 select-text overflow-y-auto px-4 py-6 sm:px-8">{body}</div>
+        {ready && (
+          <div className="shrink-0 bg-[#070a0f] px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-4">
+            <div className="mx-auto w-full max-w-3xl">
+              <div className="relative flex items-end gap-1.5 border border-white/[0.09] bg-[#0d141a] p-1.5 transition focus-within:border-[#b8f6dd]/35 sm:p-2">
+                <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder={busy ? "Steer pi while it works…" : "Message pi…"}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+                  className="max-h-44 min-h-[24px] flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13.5px] leading-6 text-[#f3f6f5] placeholder-[#65737b] outline-none" />
+                {busy && (
+                  <button type="button" onClick={() => call({ type: "abort" })} className="flex h-8 w-8 shrink-0 items-center justify-center bg-[#d99a9a] text-[#2a1313] transition hover:bg-[#e3b8b8]" title="Stop" aria-label="Stop">
+                    <span className="block h-3 w-3 bg-current" />
+                  </button>
+                )}
+                <button type="button" onClick={send} disabled={!input.trim()} className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${input.trim() ? "bg-[#b8f6dd] text-[#07110d] hover:bg-[#d7f8ec]" : "bg-white/[0.04] text-[#65737b]"}`} title="Send" aria-label="Send">↑</button>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
+                <span className="truncate" title={folder}>{folder}</span>
+                <span>{target && target !== "local" ? (devices || []).find((d) => d.id === target)?.name || "Remote" : "This computer"}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 };
