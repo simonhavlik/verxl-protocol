@@ -16,6 +16,7 @@ import {
   type ChatPlaintext,
 } from "../lib/chatCrypto";
 import { connectMetaMask } from "../lib/wallet";
+import { isTempDisabled, TEMP_DEMO_MODEL, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 import { Portal } from "./Portal";
 import { CodeAgent } from "./CodeAgent";
 import {
@@ -194,7 +195,8 @@ const readLocalChatSessions = (): ChatSession[] => {
       .map((s: any) => ({
         id: s.id,
         title: typeof s.title === "string" ? s.title : "New Chat",
-        model: typeof s.model === "string" ? s.model : "qwen3.5-4b-uncensored-64k",
+        // TEMPORARY (2026-11-30): default was "qwen3.5-4b-uncensored-64k"
+        model: typeof s.model === "string" ? s.model : TEMP_DEMO_MODEL,
         messages: s.messages,
         createdAt: Number(s.createdAt) || Date.now(),
         updatedAt: Number(s.updatedAt) || Date.now(),
@@ -494,7 +496,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const createBlankSession = (): ChatSession => ({
     id: `chat_${Date.now()}`,
     title: "New Chat",
-    model: "qwen3.5-4b-uncensored-64k",
+    // TEMPORARY (2026-11-30): default was "qwen3.5-4b-uncensored-64k"
+    model: TEMP_DEMO_MODEL,
     temperature:
       typeof window !== "undefined" && localStorage.getItem("vrxl_chat_temperature") !== null
         ? Number(localStorage.getItem("vrxl_chat_temperature"))
@@ -692,10 +695,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         if (stored) return JSON.parse(stored);
       } catch {}
     }
-    return ["qwen3.5-4b-uncensored-64k", "deepseek-v4.1-flash"];
+    // TEMPORARY (2026-11-30): was ["qwen3.5-4b-uncensored-64k", "deepseek-v4.1-flash"]
+    return [TEMP_DEMO_MODEL];
   });
 
   const selectModel = (modelId: string) => {
+    if (isTempDisabled(modelId)) return; // TEMPORARY (2026-11-30)
     const updated = sessions.map((s) => (s.id === activeSession.id ? { ...s, model: modelId, updatedAt: Date.now() } : s));
     setSessions(updated);
     const target = updated.find((s) => s.id === activeSession.id);
@@ -1144,7 +1149,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   // Create New Chat Session
   const createNewSession = () => {
     const newSession = createBlankSession();
-    newSession.model = activeSession?.model || "qwen3.5-4b-uncensored-64k";
+    // TEMPORARY (2026-11-30): was activeSession?.model || "qwen3.5-4b-uncensored-64k"
+    newSession.model = activeSession?.model && !isTempDisabled(activeSession.model) ? activeSession.model : TEMP_DEMO_MODEL;
     setSessions((prev) => [newSession, ...prev]);
     setActiveSessionId(newSession.id);
     setInputPrompt("");
@@ -1561,6 +1567,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       setShowAuthModal(true);
       return;
     }
+    // TEMPORARY (2026-11-30): only the bulbasaur model runs; the composer offers a switch.
+    if (isTempDisabled(targetSession.model)) return;
     // routes use the user's own providers, so they need no balance
     if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model)) {
       setShowDepositModal(true);
@@ -2415,6 +2423,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                 <Cpu className="h-3.5 w-3.5 text-[#b8f6dd]" />
                 <span className="max-w-[150px] truncate font-medium sm:max-w-[240px]">
                   {(modelList.find((m) => m.id === activeSession?.model) || AVAILABLE_MODELS[0]).name}
+                  {isTempDisabled(activeSession?.model || "") ? ` · ${TEMP_DISABLED_LABEL}` : ""}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -2472,7 +2481,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <button
                               key={rid}
                               onClick={() => selectModel(m.id)}
-                              className="px-2 py-1 rounded-[2px] bg-[#0b1117] border border-slate-800 hover:border-[#b8f6dd]/50 text-[10.5px] text-slate-300 flex items-center gap-1 transition"
+                              disabled={isTempDisabled(m.id)}
+                              title={isTempDisabled(m.id) ? TEMP_DISABLED_LABEL : undefined}
+                              className="px-2 py-1 rounded-[2px] bg-[#0b1117] border border-slate-800 hover:border-[#b8f6dd]/50 text-[10.5px] text-slate-300 flex items-center gap-1 transition disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <span className="truncate max-w-[120px]">{m.name}</span>
                               <span className="text-[8.5px] text-[#b8f6dd] font-bold">1M</span>
@@ -2494,7 +2505,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       <div
                         key={m.id}
                         onClick={() => selectModel(m.id)}
-                        className={`p-2.5 rounded-[3px] cursor-pointer transition border ${
+                        aria-disabled={isTempDisabled(m.id) || undefined}
+                        className={`p-2.5 rounded-[3px] transition border ${isTempDisabled(m.id) ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${
                           activeSession?.model === m.id
                             ? "bg-[#5f8a7a]/20 border-[#b8f6dd] text-white shadow-md shadow-[#b8f6dd]/10"
                             : "bg-[#060a12] border-slate-800/90 hover:border-slate-700 text-slate-300"
@@ -2503,6 +2515,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                         <div className="flex items-center justify-between gap-1 font-bold text-xs">
                           <div className="flex items-center gap-1.5 truncate">
                             <span className="truncate">{m.name}</span>
+                            {isTempDisabled(m.id) && (
+                              <span className="px-1 rounded-[2px] bg-[#d99a9a]/15 border border-[#d99a9a]/40 text-[8.5px] text-[#e8c0c0] shrink-0 font-mono">
+                                {TEMP_DISABLED_LABEL}
+                              </span>
+                            )}
                             {m.isOfficialBridge && (
                               <span className="px-1 py-0.2 rounded-[2px] bg-[#8fa39b]/20 border border-[#b8f6dd]/40 text-[8.5px] text-[#d7f8ec] shrink-0 font-mono">
                                 Official Bridge
@@ -2691,7 +2708,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             >
               <optgroup label="Verxl models" className="bg-[#0a0f14] text-white">
                 {AVAILABLE_MODELS.map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">{m.name}</option>
+                  <option key={m.id} value={m.id} disabled={isTempDisabled(m.id)} className="bg-[#0a0f14] text-white">
+                    {m.name}{isTempDisabled(m.id) ? ` (${TEMP_DISABLED_LABEL})` : ""}
+                  </option>
                 ))}
               </optgroup>
               {myRoutes.length > 0 && (
@@ -3062,6 +3081,16 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
             {searchError && <div className="px-1 pb-1 font-mono text-[9px] text-[#d99a9a]">{searchError}</div>}
 
+            {/* TEMPORARY (2026-11-30): only the bulbasaur model runs for now */}
+            {authToken && isTempDisabled(activeSession.model) && (
+              <div className="flex flex-wrap items-center gap-2 px-1 pb-1.5 font-mono text-[9.5px] text-[#d9c99a]">
+                <span>{currentModelConfig.name} is temporarily disabled.</span>
+                <button type="button" onClick={() => selectModel(TEMP_DEMO_MODEL)} className="underline underline-offset-2 hover:text-white">
+                  Switch to {AVAILABLE_MODELS.find((m) => m.id === TEMP_DEMO_MODEL)?.name || TEMP_DEMO_MODEL}
+                </button>
+              </div>
+            )}
+
             <div className="relative flex items-end gap-1.5 border border-white/[0.09] bg-[#0d141a] p-1.5 transition focus-within:border-[#b8f6dd]/35 sm:p-2">
               <input
                 ref={fileInputRef}
@@ -3134,9 +3163,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               ) : (
                 <button
                   onClick={() => handleSendMessage()}
-                  disabled={!inputPrompt.trim() || activeStreaming}
+                  disabled={!inputPrompt.trim() || activeStreaming || (!!authToken && isTempDisabled(activeSession.model))}
                   className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${
-                    inputPrompt.trim()
+                    inputPrompt.trim() && !(authToken && isTempDisabled(activeSession.model))
                       ? "bg-[#b8f6dd] text-[#07110d] hover:bg-[#d7f8ec]"
                       : "bg-white/[0.04] text-[#65737b]"
                   }`}

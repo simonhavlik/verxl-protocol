@@ -103,6 +103,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const routed = await tryUserRoute(context, body, rawModel);
     if (routed) return routed;
   }
+  // TEMPORARY (2026-12-01): DeepSeek and MiMo off site-wide. Comment out the next line to turn them back on.
+  if (["deepseek-v4.1-flash", "mimo-v2.6-flash"].includes(rawModel)) return new Response(JSON.stringify({ error: { message: `Model '${rawModel}' is temporarily disabled. Nothing was billed.`, type: "invalid_request_error", code: "model_temporarily_disabled" } }), { status: 503, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
   const isBuiltin = SUPPORTED_MODELS.includes(rawModel);
   let dynamicModel: CatalogModel | null = null;
   let requestedModel = "qwen3.5-4b-uncensored-64k";
@@ -408,16 +410,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   if (isFreeDemo) {
     // 1. Model restriction: Playground free demo only allows Qwen. For the rest, one must pay.
-    const isQwen =
-      rawModel.toLowerCase().includes("qwen") ||
-      rawModel.toLowerCase().includes("uncensored") ||
-      rawModel === "";
+    // TEMPORARY (2026-11-30): Qwen 3.5 4B is offline; the free demo runs Bonsai 2.5 27B on bulbasaur.
+    // const isQwen =
+    //   rawModel.toLowerCase().includes("qwen") ||
+    //   rawModel.toLowerCase().includes("uncensored") ||
+    //   rawModel === "";
+    const isQwen = requestedModel === "bonsai-2.5-27b";
 
     if (!isQwen) {
       return new Response(
         JSON.stringify({
           error: {
-            message: `Model '${rawModel}' requires an authenticated Verxl account with paid USDC balance. The free Playground is reserved strictly for 'qwen3.5-4b-uncensored-64k'. Deposit USDC at https://verxl.com/console or use Verxl Chat at https://verxl.com/chat to access DeepSeek V4.1 Flash and Xiaomi MiMo 2.6 Flash.`,
+            // TEMPORARY (2026-11-30): original message named qwen3.5-4b-uncensored-64k as the free demo model.
+            // message: `Model '${rawModel}' requires an authenticated Verxl account with paid USDC balance. The free Playground is reserved strictly for 'qwen3.5-4b-uncensored-64k'. Deposit USDC at https://verxl.com/console or use Verxl Chat at https://verxl.com/chat to access DeepSeek V4.1 Flash and Xiaomi MiMo 2.6 Flash.`,
+            message: `Model '${rawModel}' requires a signed-in Verxl account. The free Playground currently runs only 'bonsai-2.5-27b' on the Prague bare-metal node. Sign in at https://verxl.com/chat.`,
             type: "insufficient_quota",
             code: "model_payment_required",
           },
