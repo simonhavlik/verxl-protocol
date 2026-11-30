@@ -3,6 +3,7 @@
 // and Code points to the desktop app.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Marked } from "marked";
+import { isTempDisabled, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 
 // same look as Chat (markdown, chat-prose), but raw HTML in model output is shown as text, never rendered
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -260,7 +261,8 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   ) : null;
   const modelSel = (cls: string) => (
     <select value={model} onChange={(e) => pickModel(e.target.value)} className={cls} aria-label="Model">
-      {modelOpts.map((m) => <option key={m.id} value={m.id} className="bg-[#0a0f14] text-white">{m.name}</option>)}
+      {/* TEMPORARY (2026-11-30): only the bulbasaur model runs for now */}
+      {modelOpts.map((m) => <option key={m.id} value={m.id} disabled={isTempDisabled(m.id)} className="bg-[#0a0f14] text-white">{m.name}{isTempDisabled(m.id) ? ` (${TEMP_DISABLED_LABEL})` : ""}</option>)}
     </select>
   );
 
