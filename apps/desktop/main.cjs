@@ -107,19 +107,35 @@ async function startAgent({ cwd, token, model, restart }) {
 }
 
 // The relay only passes messages between your own signed-in devices; pi runs here and nowhere else.
-let relay = null, relayToken = "", relayRetry = null;
+// Reconnects back off (10 s doubling to 10 min) so a flapping link can't hammer verxl.com's API, and stop
+// for good when the relay says this computer was replaced (4001) or the sign-in is no longer valid.
+let relay = null, relayToken = "", relayRetry = null, relayUrl = null, relayDelay = 10000, relayDeadToken = "";
+const RELAY_MAX_DELAY = 10 * 60 * 1000;
+function retryRelay(token) {
+  clearTimeout(relayRetry);
+  relayRetry = setTimeout(() => { relayToken = ""; startRelay(token); }, relayDelay);
+  relayDelay = Math.min(relayDelay * 2, RELAY_MAX_DELAY);
+}
 async function startRelay(token) {
-  if (!token || (relayToken === token && relay && relay.readyState <= 1)) return;
+  if (!token || token === relayDeadToken || (relayToken === token && relay && relay.readyState <= 1)) return;
   relayToken = token;
   try { relay && relay.close(); } catch {}
-  let url = null;
-  try { const r = await fetch("https://verxl.com/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } }); url = (await r.json()).url; } catch {}
-  if (!url) { clearTimeout(relayRetry); relayRetry = setTimeout(() => { relayToken = ""; startRelay(token); }, 60000); return; }
+  let url = relayUrl;
+  if (!url) {
+    try {
+      const r = await fetch("https://verxl.com/api/agent/relay", { headers: { Authorization: `Bearer ${token}` } });
+      if (r.status === 401) { relayDeadToken = token; return; } // signed out: wait for a new sign-in
+      url = relayUrl = (await r.json()).url;
+    } catch {}
+  }
+  if (!url) { retryRelay(token); return; }
   const ws = new WebSocket(url);
   relay = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: os.hostname().replace(/\.local$/, "") }));
+  let openedAt = 0;
+  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: os.hostname().replace(/\.local$/, "") })); };
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
+    if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
     if (!m || !m.msg) return;
     const send = (msg) => { try { ws.send(JSON.stringify({ to: m.from, msg })); } catch {} };
     if (m.msg.type === "remote_hello") {
@@ -131,7 +147,14 @@ async function startRelay(token) {
     const line = agentHost.checkCommand(JSON.stringify(m.msg));
     if (line && agent) agent.pi.send(line);
   };
-  ws.onclose = () => { if (relay === ws) { relay = null; clearTimeout(relayRetry); relayRetry = setTimeout(() => { const t = relayToken; relayToken = ""; startRelay(t); }, 10000); } };
+  ws.onclose = (ev) => {
+    if (relay !== ws) return;
+    relay = null;
+    if (ev && ev.code === 4001) return; // another copy of the app on this computer took over
+    if (token === relayDeadToken) return;
+    if (openedAt && Date.now() - openedAt > 60000) relayDelay = 10000; // it was healthy: start over
+    retryRelay(token);
+  };
 }
 
 const guard = (event) => { if (!fromVerxl(event)) throw new Error("not allowed from this page"); };

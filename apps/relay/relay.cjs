@@ -10,11 +10,23 @@ const BASE = process.env.VERXL_BASE || "https://verxl.com";
 const ORIGINS = new Set(["https://verxl.com", "https://www.verxl.com", "capacitor://localhost", "https://localhost", ""]);
 const users = new Map(); // user id -> { hosts: Map(deviceId -> {ws, name}), clients: Set(ws) }
 
+// Who a token belongs to. Uses the cheap /api/auth/whoami (signature check, no database) and remembers
+// answers for 10 minutes, so reconnecting devices don't spend Workers CPU on every connection.
+const known = new Map(); // token -> { uid, until }
 async function whoIs(token) {
-  const r = await fetch(BASE + "/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+  const hit = known.get(token);
+  if (hit && hit.until > Date.now()) return hit.uid;
+  const headers = { Authorization: `Bearer ${token}` };
+  let r = await fetch(BASE + "/api/auth/whoami", { headers });
+  if (r.status === 404) r = await fetch(BASE + "/api/auth/me", { headers }); // site without whoami yet
   if (!r.ok) return null;
   const j = await r.json();
-  return j && j.user && j.user.id ? String(j.user.id) : null;
+  const uid = j && j.user && j.user.id ? String(j.user.id) : null;
+  if (uid) {
+    if (known.size > 5000) known.clear();
+    known.set(token, { uid, until: Date.now() + 10 * 60 * 1000 });
+  }
+  return uid;
 }
 const bucket = (uid) => { if (!users.has(uid)) users.set(uid, { hosts: new Map(), clients: new Set() }); return users.get(uid); };
 const devices = (b) => JSON.stringify({ type: "relay_devices", devices: [...b.hosts].map(([id, h]) => ({ id, name: h.name })) });
@@ -38,7 +50,8 @@ wss.on("connection", (ws, req) => {
       const b = bucket(uid);
       if (h.role === "host") {
         const id = crypto.createHash("sha256").update(String(h.device || crypto.randomUUID())).digest("hex").slice(0, 12);
-        b.hosts.get(id)?.ws.close();
+        // 4001 = replaced by a newer connection from the same computer; the app must not reconnect on it
+        b.hosts.get(id)?.ws.close(4001, "replaced");
         b.hosts.set(id, { ws, name: String(h.name || "Computer").slice(0, 60) });
         me = { uid, role: "host", id };
         tell(b);
