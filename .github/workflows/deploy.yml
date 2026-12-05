@@ -1,0 +1,42 @@
+name: Deploy to Cloudflare Pages
+
+# Every push to main builds the site and deploys it (static files + Pages Functions)
+# to the verxl-protocol Pages project. The API token lives in the repository's
+# Actions secrets, never in the code.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 92170974e105eccaaeab64ed49d553e2
+          command: pages deploy dist --project-name=verxl-protocol --branch=main
