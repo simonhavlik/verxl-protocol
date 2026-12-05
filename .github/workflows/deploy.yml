@@ -35,8 +35,7 @@ jobs:
         run: npm run build
 
       - name: Deploy
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: 92170974e105eccaaeab64ed49d553e2
-          command: pages deploy dist --project-name=verxl-protocol --branch=main
+        run: npx wrangler pages deploy dist --project-name=verxl-protocol --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 92170974e105eccaaeab64ed49d553e2
