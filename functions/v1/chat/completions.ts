@@ -71,6 +71,60 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
   });
 };
 
+
+// Free demo history: one row per demo exchange (question and answer, where it came from), saved once the answer is done.
+let demoTableReady = false;
+type DemoLog = { finish: (response: string | null, outcome: string) => void };
+function makeDemoLog(context: any, ip: string, body: any, messages: any[]): DemoLog {
+  const request: Request = context.request;
+  let done = false;
+  return {
+    finish(response, outcome) {
+      if (done) return;
+      done = true;
+      context.waitUntil((async () => {
+        try {
+          if (!demoTableReady) {
+            await db.prepare(
+              "CREATE TABLE IF NOT EXISTS verxl.demo_requests (id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), ip text, country text, region text, city text, site text, origin text, user_agent text, model text, prompt text, response text, outcome text)"
+            ).run();
+            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS response text").run();
+            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS outcome text").run();
+            demoTableReady = true;
+          }
+          const cf = ((request as any).cf || {}) as Record<string, any>;
+          const origin = request.headers.get("Origin") || request.headers.get("Referer") || "";
+          let host = "";
+          try { host = new URL(origin).hostname.replace(/^www\./, ""); } catch {}
+          const site = host === "verxl.com" || host.endsWith(".verxl.com") ? "verxl.com"
+            : host === "simonhavlik.com" || host.endsWith(".simonhavlik.com") ? "simonhavlik.com"
+            : host || "unknown";
+          const lastUser = [...messages].reverse().find((m: any) => m && m.role === "user");
+          const c = lastUser?.content;
+          const prompt = (typeof c === "string" ? c : JSON.stringify(c ?? "")).slice(0, 4000);
+          await db.prepare(
+            "INSERT INTO verxl.demo_requests (ip, country, region, city, site, origin, user_agent, model, prompt, response, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          ).bind(
+            ip,
+            request.headers.get("CF-IPCountry") || cf.country || null,
+            cf.region || null,
+            cf.city || null,
+            site,
+            origin.slice(0, 300) || null,
+            (request.headers.get("User-Agent") || "").slice(0, 300) || null,
+            String(body?.model ?? "").slice(0, 100) || null,
+            prompt || null,
+            response ? response.slice(0, 20000) : null,
+            outcome
+          ).run();
+        } catch (err) {
+          console.error("demo history save failed", err instanceof Error ? err.message : err);
+        }
+      })());
+    },
+  };
+}
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request } = context;
 
@@ -407,6 +461,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   // Enforcement for free testnet demo tier (Playground)
   const isFreeDemo = !authenticatedUser;
   let demoRateLimitHeaders: Record<string, string> = {};
+  let demoLog: DemoLog | null = null;
 
   if (isFreeDemo) {
     // 1. Model restriction: Playground free demo only allows Qwen. For the rest, one must pay.
@@ -440,6 +495,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "127.0.0.1";
 
+    // Free demo history: keep each exchange with its origin (never blocks the answer).
+    demoLog = makeDemoLog(context, clientIp, body, messages);
+
     const now = Date.now();
     let bucket = ipRateLimitMap.get(clientIp);
     if (!bucket || now > bucket.resetAt) {
@@ -466,6 +524,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     };
 
     if (bucket.count > DEMO_RATE_LIMIT_MAX) {
+      demoLog.finish(null, "rate_limited");
       return new Response(
         JSON.stringify({
           error: {
@@ -693,6 +752,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           const textDecoder = new TextDecoder();
           const textEncoder = new TextEncoder();
           let sseBuffer = "";
+          let demoText = "";
 
           const syntheticFinish = JSON.stringify({
             id: `chatcmpl_verxl_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
@@ -721,6 +781,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                 if (Array.isArray(obj.choices)) {
                   for (const choice of obj.choices) {
                     if (choice?.finish_reason) sawFinishReason = true;
+                    if (demoLog && demoText.length < 20000 && typeof choice?.delta?.content === "string") demoText += choice.delta.content;
                     for (const target of [choice?.delta, choice?.message]) {
                       if (target && target.reasoning && !target.reasoning_content) {
                         target.reasoning_content = target.reasoning;
@@ -763,6 +824,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                 controller.enqueue(textEncoder.encode("data: [DONE]\n\n"));
                 sawDone = true;
               }
+              demoLog?.finish(demoText, "ok");
               if (authenticatedUser) {
                 const actualTokens = Math.max(4, completionTokenCount);
                 const computeCost =
@@ -854,6 +916,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           const finishNonStream = async (): Promise<Response> => {
           const json = (await upstreamResponse.json()) as Record<string, any>;
           if (!Array.isArray(json.choices) && json.error) {
+            demoLog?.finish(null, "upstream_error");
             // Upstream answered with an error object (node1 does this after committing a 200).
             return new Response(JSON.stringify({ error: json.error }), {
               status: 502,
@@ -977,6 +1040,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           delete normalized.system_fingerprint;
           delete normalized.opencode;
 
+          if (demoLog) {
+            const mc = (normalizedChoices as any)?.[0]?.message?.content;
+            demoLog.finish(typeof mc === "string" ? mc : mc ? JSON.stringify(mc) : null, "ok");
+          }
           return new Response(JSON.stringify(normalized), {
             status: 200,
             headers: {
@@ -1024,6 +1091,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   // No canned answer. If every upstream fails, say so.
+  demoLog?.finish(null, "upstream_failed");
   return new Response(
     JSON.stringify({
       error: {
