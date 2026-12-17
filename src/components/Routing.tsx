@@ -37,6 +37,8 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [stats, setStats] = useState<any>(null);
+  const [period, setPeriod] = useState<number>(24 * 7);
+  const [network, setNetwork] = useState<any>(null);
   const [note, setNote] = useState<{ err?: boolean; text: string } | null>(null);
   const [saved, setSaved] = useState<Record<string, "saving" | "saved" | "error">>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -71,11 +73,24 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   }, []);
 
   useEffect(() => {
-    if (!showStats) return;
-    const get = () => api("/api/routing/stats?hours=24").then(setStats).catch((e: any) => setStats({ error: String(e?.message || e) }));
+    if (!token) return;
+    const get = () => api(`/api/routing/stats?hours=${period}`).then(setStats).catch((e: any) => setStats({ error: String(e?.message || e) }));
     get(); const t = setInterval(get, 60000);
     return () => clearInterval(t);
-  }, [showStats, api]);
+  }, [period, api, token]);
+
+  // Admin only: the verxl network's own router (free models it relies on, and which have died).
+  useEffect(() => {
+    if (!token || !showStats) return;
+    let stop = false;
+    api("/api/routing/admin").then((a: any) => {
+      if (!a?.is_admin || stop) return;
+      const get = () => api(`/api/routing/network?hours=${Math.min(period, 168)}`).then((n) => { if (!stop) setNetwork(n); })
+        .catch((e: any) => { if (!stop) setNetwork({ error: String(e?.message || e) }); });
+      get();
+    }).catch(() => {});
+    return () => { stop = true; };
+  }, [showStats, period, api, token]);
 
   // ---- saving: every change to a route is saved shortly after the last edit
   const persist = useCallback((r: Route) => {
@@ -176,7 +191,10 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
           <span className={`w-1.5 h-1.5 ${!queue ? "bg-[#65737B]" : queue.busy ? "bg-[#D99A9A]" : "bg-[#B8F6DD]"}`} />
           Bonsai {!queue ? "—" : queue.busy ? `busy · ${queue.waiting} waiting` : "free"}
         </span>
-        <button type="button" className={C.btn} onClick={() => setShowStats((v) => !v)}>{showStats ? "Hide stats" : "Stats"}</button>
+        <button type="button" className={`${C.btn} ${stats?.summary?.not_working ? "border-[#D99A9A]/60 text-[#D99A9A]" : ""}`} onClick={() => setShowStats((v) => !v)}
+          title={stats?.summary?.not_working ? `${stats.summary.not_working} model(s) in your routes stopped working` : "Calls, success rate and history"}>
+          {showStats ? "Hide stats" : stats?.summary?.not_working ? `Stats · ${stats.summary.not_working} not working` : "Stats"}
+        </button>
         <button type="button" className={C.btn} onClick={addRoute}>+ Route</button>
       </div>
       {note && <div className={`text-[11px] ${note.err ? "text-[#D99A9A]" : "text-[#B8F6DD]"}`} onClick={() => setNote(null)}>{note.text}</div>}
@@ -241,7 +259,14 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                         <span className="w-1 self-stretch" style={{ background: colorOf(pIndex.get(s.provider_id) ?? 0) }} />
                         <span className="font-mono text-[9px] text-[#65737B] w-3 text-center">{i + 1}</span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{s.model ? ` · ${fmtCtx(contextOf(s.model, ctx[s.model]))} ctx` : ""}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}%` : ""}</div>
+                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{s.model ? ` · ${fmtCtx(contextOf(s.model, ctx[s.model]))} ctx` : ""}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}% answered` : ""}</div>
+                          {st?.status === "not_working" ? (
+                            <div className="text-[9.5px] text-[#D99A9A] truncate" title={st.status_reason}>✕ Not working · {st.status_reason}</div>
+                          ) : st?.status === "failing" ? (
+                            <div className="text-[9.5px] text-[#D9C99A] truncate" title={st.status_reason}>! Unreliable · {st.status_reason}</div>
+                          ) : p && p.preset !== "verxl" && p.preset !== "chatgpt" && s.model && (models[p.id] || []).length > 0 && !(models[p.id] || []).includes(s.model) ? (
+                            <div className="text-[9.5px] text-[#D9C99A] truncate" title="This model is missing from the provider's current model list: it was probably retired or renamed.">! No longer listed by {p.name}</div>
+                          ) : null}
                           {opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
                             <div className="relative">
                               <select className={`${C.input} w-full appearance-none py-1 pr-5`} value={s.model} aria-label="Model"
@@ -308,7 +333,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
         </div>
       </div>
 
-      {showStats && <Stats stats={stats} />}
+      {showStats && <Stats stats={stats} period={period} setPeriod={setPeriod} network={network} />}
       <div className="font-mono text-[10px] text-[#65737B] border-t border-white/10 pt-2 overflow-x-auto whitespace-nowrap">
         curl https://verxl.com/v1/chat/completions -H "Authorization: Bearer $VERXL_API_KEY" -H "X-Title: my-app" -d '{`{"model": "${routes[0]?.name || "your-route"}", "messages": [...]}`}'
         <span className="ml-3">⇥ skip when busy · ⧗ wait · response header X-Verxl-Served-By names the model that answered</span>
@@ -519,54 +544,234 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
   );
 };
 
-const Stats: React.FC<{ stats: any }> = ({ stats }) => {
-  if (!stats) return <p className="text-[11px] text-[#65737B]">Loading stats…</p>;
-  if (stats.error) return <p className="text-[11px] text-[#D99A9A]">Couldn't load stats: {stats.error}</p>;
+// Stats: what happened to your calls, in plain words. Summary first, then anything that needs attention,
+// then day-by-day history, then the detail tables.
+const PERIODS: [number, string][] = [[24, "24 h"], [24 * 7, "7 days"], [24 * 30, "30 days"]];
+const pctOf = (ok: any, n: any) => (Number(n) ? Math.round((100 * Number(ok)) / Number(n)) : null);
+const ago = (v: any) => {
+  if (!v) return "never";
+  const t = typeof v === "number" ? v * 1000 : Date.parse(v);
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+};
+const STATUS: Record<string, { label: string; color: string; glyph: string }> = {
+  working: { label: "Working", color: "#B8F6DD", glyph: "●" },
+  failing: { label: "Unreliable", color: "#D9C99A", glyph: "!" },
+  not_working: { label: "Not working", color: "#D99A9A", glyph: "✕" },
+  idle: { label: "Not used", color: "#65737B", glyph: "○" },
+};
+const Badge: React.FC<{ status?: string; reason?: string }> = ({ status, reason }) => {
+  const s = STATUS[status || "idle"] || STATUS.idle;
+  return <span className="font-mono text-[10px] whitespace-nowrap" style={{ color: s.color }} title={reason || s.label}>{s.glyph} {s.label}</span>;
+};
+
+const Tile: React.FC<{ label: string; value: React.ReactNode; hint?: string; tone?: string }> = ({ label, value, hint, tone }) => (
+  <div className={`${C.box} px-3 py-2 min-w-0`} title={hint}>
+    <div className={C.label}>{label}</div>
+    <div className="text-[20px] leading-tight tracking-[-0.02em] font-medium" style={{ color: tone || "#F3F6F5" }}>{value}</div>
+    {hint && <div className="text-[10.5px] text-[#65737B] truncate">{hint}</div>}
+  </div>
+);
+
+const History: React.FC<{ rows: { label: string; ok: number; failed: number }[]; caption: string }> = ({ rows, caption }) => {
+  const max = Math.max(1, ...rows.map((r) => r.ok + r.failed));
+  if (!rows.length) return <p className="text-[11px] text-[#65737B]">No calls in this period yet.</p>;
+  return (
+    <div>
+      <div className="flex items-end gap-[3px] h-24" role="img" aria-label={caption}>
+        {rows.map((r) => (
+          <div key={r.label} className="flex-1 min-w-[4px] flex flex-col justify-end h-full"
+            title={`${r.label}: ${r.ok} answered, ${r.failed} failed`}>
+            <div style={{ height: `${(100 * r.failed) / max}%`, background: "#D99A9A" }} />
+            <div style={{ height: `${(100 * r.ok) / max}%`, background: "#7FAE9D" }} />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-between font-mono text-[9.5px] text-[#65737B] mt-1">
+        <span>{rows[0].label}</span>
+        <span><span style={{ color: "#7FAE9D" }}>■</span> answered <span className="ml-2" style={{ color: "#D99A9A" }}>■</span> failed</span>
+        <span>{rows[rows.length - 1].label}</span>
+      </div>
+    </div>
+  );
+};
+
+const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => void; network: any }> = ({ stats, period, setPeriod, network }) => {
   const th = "text-left font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737B] font-normal py-1 pr-3 border-b border-white/10 whitespace-nowrap";
   const td = "py-1 pr-3 border-b border-white/[0.05] text-[11px] text-[#C9D3D1] whitespace-nowrap";
   const num = `${td} font-mono text-right`;
-  const pct = (ok: any, n: any) => (Number(n) ? `${Math.round((100 * Number(ok)) / Number(n))}%` : "—");
+  const tabs = (
+    <div className="flex items-center gap-1" role="tablist" aria-label="Period">
+      {PERIODS.map(([h, label]) => (
+        <button key={h} type="button" role="tab" aria-selected={period === h} onClick={() => setPeriod(h)}
+          className={`${C.btn} ${period === h ? "border-[#B8F6DD]/60 text-[#F3F6F5]" : ""}`}>{label}</button>
+      ))}
+    </div>
+  );
+  if (!stats) return <div className="border-t border-white/10 pt-2 space-y-2">{tabs}<p className="text-[11px] text-[#65737B]">Loading stats…</p></div>;
+  if (stats.error) return <div className="border-t border-white/10 pt-2 space-y-2">{tabs}<p className="text-[11px] text-[#D99A9A]">Couldn't load stats: {stats.error}</p></div>;
+
+  const sum = stats.summary || {};
+  const models: any[] = stats.models || [];
+  const attention = models.filter((m) => m.status === "not_working" || m.status === "failing");
+  const byDay = period > 48;
+  const rows = byDay
+    ? (stats.daily || []).map((d: any) => ({ label: new Date(d.day).toLocaleDateString(undefined, { day: "numeric", month: "short" }), ok: Number(d.ok), failed: Number(d.failed) }))
+    : Object.values((stats.timeline || []).reduce((acc: any, t: any) => {
+        const k = new Date(t.hour).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+        acc[k] = acc[k] || { label: k, ok: 0, failed: 0 };
+        acc[k].ok += Number(t.ok); acc[k].failed += Number(t.failed);
+        return acc;
+      }, {})) as any[];
+  const periodLabel = PERIODS.find(([h]) => h === period)?.[1] || `${period} h`;
+  const success = sum.success_rate == null ? "—" : `${Math.round(100 * sum.success_rate)}%`;
+  const netAlerts: any[] = network?.alerts || (network?.models || []).filter((m: any) => m.status === "not_working");
+
   return (
-    <div className="grid gap-3 lg:grid-cols-[2fr_1fr] border-t border-white/10 pt-2">
-      <div className="overflow-x-auto">
-        <div className={C.label}>Models · last 24 h</div>
-        <table className="w-full border-collapse">
-          <thead><tr>{["Model", "Provider", "Calls", "OK", "429", "Err", "Busy", "Held", "Median", "Avg", "p90"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-          <tbody>
-            {(stats.models || []).map((m: any) => (
-              <tr key={`${m.provider_id}|${m.model}`}>
-                <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td><td className={td}>{m.provider}</td>
-                <td className={num}>{m.attempts}</td><td className={num}>{pct(m.ok, m.attempts)}</td><td className={num}>{m.rate_limited}</td>
-                <td className={num}>{Number(m.errors) + Number(m.timeouts) + Number(m.refused) + Number(m.bad_answers)}</td><td className={num}>{m.busy}</td><td className={num}>{m.skipped}</td>
-                <td className={num}>{fmtMs(m.ttft_median_ms)}</td><td className={num}>{fmtMs(m.ttft_avg_ms)}</td><td className={num}>{fmtMs(m.ttft_p90_ms)}</td>
-              </tr>
-            ))}
-            {!(stats.models || []).length && <tr><td className={td} colSpan={11}>No routed calls yet.</td></tr>}
-          </tbody>
-        </table>
+    <div className="border-t border-white/10 pt-3 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[13px] text-[#F3F6F5]">How your routes did · last {periodLabel}</div>
+        {tabs}
       </div>
-      <div className="overflow-x-auto">
-        <div className={C.label}>Apps · last 24 h</div>
-        <table className="w-full border-collapse">
-          <thead><tr>{["App", "Served", "Failed", "Median"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-          <tbody>
-            {(stats.apps || []).map((a: any) => (
-              <tr key={a.app}><td className={`${td} font-mono text-[#F3F6F5]`}>{a.app}</td><td className={num}>{a.served}</td><td className={num}>{a.failed}</td><td className={num}>{fmtMs(a.median_ms)}</td></tr>
-            ))}
-            {!(stats.apps || []).length && <tr><td className={td} colSpan={4}>No apps yet.</td></tr>}
-          </tbody>
-        </table>
-        {(stats.recent_failures || []).length > 0 && (
-          <div className="mt-2 space-y-0.5">
-            <div className={C.label}>Recent failures</div>
-            {(stats.recent_failures || []).slice(0, 6).map((f: any, i: number) => (
-              <div key={i} className="text-[10.5px] text-[#8B989E] truncate" title={f.detail || ""}>
-                <span className="text-[#D99A9A]">{f.outcome}</span> · {f.provider}:{f.model} · {f.app}
-              </div>
-            ))}
+
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
+        <Tile label="Requests" value={sum.requests ?? 0} hint={`${sum.served ?? 0} answered · ${sum.failed ?? 0} got no answer`} />
+        <Tile label="Answered" value={success} hint="Requests where some step of the route answered"
+          tone={sum.success_rate != null && sum.success_rate < 0.9 ? "#D9C99A" : undefined} />
+        <Tile label="Typical wait" value={fmtMs(sum.median_ms)} hint="Median time to the first word" />
+        <Tile label="Models needing attention" value={attention.length}
+          hint={attention.length ? `${sum.not_working || 0} not working · ${sum.failing || 0} unreliable` : "All models in use are answering"}
+          tone={sum.not_working ? "#D99A9A" : attention.length ? "#D9C99A" : "#B8F6DD"} />
+      </div>
+
+      {attention.length > 0 && (
+        <div className="border border-[#D99A9A]/30 bg-[#D99A9A]/[0.04] p-3 space-y-1.5">
+          <div className="text-[12.5px] text-[#F3F6F5]">Needs attention</div>
+          <p className="text-[11px] text-[#8B989E]">Routes already skip these and use the next step, but every skip costs a little time. Remove them from your routes or swap in another model.</p>
+          {attention.map((m) => (
+            <div key={`${m.provider_id}|${m.model}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px]">
+              <Badge status={m.status} reason={m.status_reason} />
+              <span className="font-mono text-[#F3F6F5]">{m.model}</span>
+              <span className="text-[#8B989E]">{m.provider}</span>
+              <span className="text-[#C9D3D1]">{m.status_reason}</span>
+              <span className="text-[#65737B]">last answer {ago(m.last_ok)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div>
+        <div className={C.label}>History · {byDay ? "per day" : "per hour"}</div>
+        <History rows={rows} caption={`Answered and failed calls per ${byDay ? "day" : "hour"}`} />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
+        <div className="overflow-x-auto">
+          <div className={C.label}>Models</div>
+          <table className="w-full border-collapse">
+            <thead><tr>
+              {[["Model", ""], ["Provider", ""], ["Status", ""], ["Calls", "Tries sent to this model"], ["Answered", "Share of tries that got an answer"],
+                ["Typical wait", "Median time to first word"], ["Slowest 10%", "90th percentile time to first word"], ["Rate-limited", "Provider said slow down (HTTP 429)"],
+                ["Last answer", ""]].map(([h, t]) => <th key={h} className={th} title={t || undefined}>{h}</th>)}
+            </tr></thead>
+            <tbody>
+              {models.map((m) => (
+                <tr key={`${m.provider_id}|${m.model}`}>
+                  <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td>
+                  <td className={td}>{m.provider}</td>
+                  <td className={td}><Badge status={m.status} reason={m.status_reason} /></td>
+                  <td className={num}>{m.attempts}</td>
+                  <td className={num}>{pctOf(m.ok, m.attempts) == null ? "—" : `${pctOf(m.ok, m.attempts)}%`}</td>
+                  <td className={num}>{fmtMs(m.ttft_median_ms)}</td>
+                  <td className={num}>{fmtMs(m.ttft_p90_ms)}</td>
+                  <td className={num}>{Number(m.rate_limited) || "—"}</td>
+                  <td className={`${td} text-[#8B989E]`}>{ago(m.last_ok)}</td>
+                </tr>
+              ))}
+              {!models.length && <tr><td className={td} colSpan={9}>No calls through your routes in this period.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="space-y-3 min-w-0">
+          <div className="overflow-x-auto">
+            <div className={C.label}>Apps</div>
+            <table className="w-full border-collapse">
+              <thead><tr>{["App", "Answered", "No answer", "Typical wait"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {(stats.apps || []).map((a: any) => (
+                  <tr key={a.app}><td className={`${td} font-mono text-[#F3F6F5]`}>{a.app}</td><td className={num}>{a.served}</td><td className={num}>{a.failed}</td><td className={num}>{fmtMs(a.median_ms)}</td></tr>
+                ))}
+                {!(stats.apps || []).length && <tr><td className={td} colSpan={4}>No apps yet. Send an X-Title header to name yours.</td></tr>}
+              </tbody>
+            </table>
           </div>
-        )}
+          {(stats.recent_failures || []).length > 0 && (
+            <div className="space-y-0.5">
+              <div className={C.label}>Latest failures</div>
+              {(stats.recent_failures || []).slice(0, 8).map((f: any, i: number) => (
+                <div key={i} className="text-[10.5px] text-[#8B989E] truncate" title={f.detail || ""}>
+                  <span className="text-[#65737B]">{ago(f.created_at)}</span> · <span className="text-[#D99A9A]">{String(f.outcome).replace(/_/g, " ")}</span> · {f.provider}:{f.model}{f.app ? ` · ${f.app}` : ""}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      {network && (
+        <div className="border-t border-white/10 pt-3 space-y-2">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <div className="text-[12.5px] text-[#F3F6F5]">Verxl network · node1</div>
+            <span className="text-[10.5px] text-[#65737B]">Admin only. The free and local models verxl itself runs on{network.updated ? ` · updated ${ago(network.updated)}` : ""}.</span>
+          </div>
+          {network.error ? <p className="text-[11px] text-[#D99A9A]">{network.error}</p> : (
+            <>
+              {netAlerts.length > 0 && (
+                <div className="border border-[#D99A9A]/30 bg-[#D99A9A]/[0.04] p-2 space-y-1">
+                  {netAlerts.map((a: any, i: number) => (
+                    <div key={i} className="text-[11px] flex flex-wrap gap-x-2">
+                      <Badge status="not_working" reason={a.status_reason} />
+                      <span className="font-mono text-[#F3F6F5]">{a.model}</span>
+                      {a.route && <span className="text-[#8B989E]">pinned in the {a.route} route</span>}
+                      <span className="text-[#C9D3D1]">{a.status_reason}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(network.daily || []).length > 0 && (
+                <History rows={(network.daily || []).map((d: any) => ({ label: new Date(d.day).toLocaleDateString(undefined, { day: "numeric", month: "short" }), ok: d.ok, failed: d.failed }))}
+                  caption="node1 answered and failed tries per day" />
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse">
+                  <thead><tr>{["Model", "Status", "Tries", "Answered", "Typical wait", "Last answer"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {(network.models || []).map((m: any) => (
+                      <tr key={m.model}>
+                        <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td>
+                        <td className={td}><Badge status={m.status} reason={m.status_reason} /></td>
+                        <td className={num}>{m.attempts}</td>
+                        <td className={num}>{m.success_rate == null ? "—" : `${Math.round(100 * m.success_rate)}%`}</td>
+                        <td className={num}>{m.ttft_median == null ? "—" : `${Number(m.ttft_median).toFixed(1)}s`}</td>
+                        <td className={`${td} text-[#8B989E]`}>{ago(m.last_ok)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {(network.availability?.failing || []).length > 0 && (
+                <p className="text-[10.5px] text-[#8B989E]">
+                  Free models the 6-hourly check dropped ({ago(network.availability.checked)}):{" "}
+                  {(network.availability.failing || []).map((f: any) => `${f.model} (${f.why})`).join(" · ")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
