@@ -2,6 +2,7 @@
 // model id their apps call. Drag providers onto a route to add a step, drag steps to reorder or move them;
 // everything saves on its own. VERXL DESIGN: mint on warm black, hairlines, square corners, mono labels.
 import { contextOf, fmtCtx, routeContext } from "../../functions/api/lib/context";
+import { Devices } from "./Devices";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiKeyItem } from "../context/AuthContext";
 
@@ -198,6 +199,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
         <button type="button" className={C.btn} onClick={addRoute}>+ Route</button>
       </div>
       {note && <div className={`text-[11px] ${note.err ? "text-[#D99A9A]" : "text-[#B8F6DD]"}`} onClick={() => setNote(null)}>{note.text}</div>}
+      {token && <Devices token={token} />}
 
       <div className="grid gap-3 md:grid-cols-[200px_1fr]">
         {/* providers palette */}

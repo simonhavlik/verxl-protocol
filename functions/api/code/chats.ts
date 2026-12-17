@@ -1,0 +1,71 @@
+// Verxl Code chats, kept online so every device sees them. Title, folder and conversation are encrypted with AES-256-GCM
+// before they reach the database (the same server-held key as provider keys); only which machine ran a chat, its size
+// and times are stored in the clear. Signed-in sessions only, never API keys.
+//   GET            -> { chats: [{ id, device_id, device_name, title, folder, session_path, size, updated_at }] }
+//   GET ?id=       -> { chat: { ...meta, items } }
+//   PUT            <- { id, device_id, device_name, title, folder, session_path, items }
+//   DELETE ?id=
+import { CORS_HEADERS } from "../lib/auth";
+import { decryptSecret, encryptSecret, ensureSchema, requireCaller } from "../lib/routing";
+import { execPg, queryPg } from "../lib/db";
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS_HEADERS } });
+const MAX = 3 * 1024 * 1024;
+const idOk = (id: string) => /^[A-Za-z0-9_-]{6,80}$/.test(id);
+
+async function session(request: Request) {
+  const caller = await requireCaller(request);
+  if (caller instanceof Response) return caller;
+  if (caller.keyId) return json({ error: "Code chats need a signed-in session." }, 403);
+  await ensureSchema();
+  return caller;
+}
+const meta = async (env: any, enc: string) => { try { return JSON.parse((await decryptSecret(env, enc)) || "{}"); } catch { return {}; } };
+
+export const onRequestOptions: PagesFunction = async () => new Response(null, { status: 204, headers: CORS_HEADERS });
+
+export const onRequestGet: PagesFunction = async ({ request, env }) => {
+  const c = await session(request);
+  if (c instanceof Response) return c;
+  const id = new URL(request.url).searchParams.get("id");
+  if (id) {
+    const rows = await queryPg<any>("SELECT id, device_id, device_name, meta_enc, content_enc, size, updated_at FROM code_chats WHERE user_id = $1 AND id = $2", [c.userId, id]);
+    const r = rows[0];
+    if (!r) return json({ error: "Not found." }, 404);
+    const items = JSON.parse((await decryptSecret(env, r.content_enc)) || "[]");
+    return json({ chat: { id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, ...(await meta(env, r.meta_enc)), items } });
+  }
+  const rows = await queryPg<any>("SELECT id, device_id, device_name, meta_enc, size, updated_at FROM code_chats WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 200", [c.userId]);
+  const chats = await Promise.all(rows.map(async (r) => ({ id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, ...(await meta(env, r.meta_enc)) })));
+  return json({ chats });
+};
+
+export const onRequestPut: PagesFunction = async ({ request, env }) => {
+  const c = await session(request);
+  if (c instanceof Response) return c;
+  const raw = await request.text();
+  if (raw.length > MAX) return json({ error: "This chat is too long to keep online." }, 413);
+  let b: any; try { b = JSON.parse(raw); } catch { return json({ error: "Bad request." }, 400); }
+  const id = String(b.id || "");
+  if (!idOk(id) || !Array.isArray(b.items)) return json({ error: "Bad request." }, 400);
+  const m = { title: String(b.title || "").slice(0, 120), folder: String(b.folder || "").slice(0, 400), session_path: String(b.session_path || "").slice(0, 600) };
+  const content = JSON.stringify(b.items);
+  await execPg(
+    `INSERT INTO code_chats (id, user_id, device_id, device_name, meta_enc, content_enc, size, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7, now())
+     ON CONFLICT (user_id, id) DO UPDATE SET device_id = EXCLUDED.device_id, device_name = EXCLUDED.device_name,
+       meta_enc = EXCLUDED.meta_enc, content_enc = EXCLUDED.content_enc, size = EXCLUDED.size, updated_at = now()`,
+    [id, c.userId, String(b.device_id || "").slice(0, 32), String(b.device_name || "").slice(0, 60), await encryptSecret(env, JSON.stringify(m)), await encryptSecret(env, content), content.length],
+  );
+  return json({ ok: true });
+};
+
+export const onRequestDelete: PagesFunction = async ({ request }) => {
+  const c = await session(request);
+  if (c instanceof Response) return c;
+  const id = new URL(request.url).searchParams.get("id") || "";
+  if (!idOk(id)) return json({ error: "Bad request." }, 400);
+  await execPg("DELETE FROM code_chats WHERE user_id = $1 AND id = $2", [c.userId, id]);
+  return json({ ok: true });
+};

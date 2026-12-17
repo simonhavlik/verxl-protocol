@@ -6,6 +6,10 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("verxlNative", {
   platform: process.platform,
   request: (req) => ipcRenderer.invoke("verxl:provider-request", req),
+  node: {
+    signin: (token) => ipcRenderer.invoke("verxl:node-signin", String(token || "")),
+    info: () => ipcRenderer.invoke("verxl:node-info"),
+  },
   agent: {
     pickFolder: () => ipcRenderer.invoke("verxl:agent-pick-folder"),
     start: (opts) => ipcRenderer.invoke("verxl:agent-start", opts),

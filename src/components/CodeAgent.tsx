@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Marked } from "marked";
 import { isTempDisabled, TEMP_DISABLED_LABEL } from "../lib/tempModels";
+import { ago, machineTint } from "../lib/machines";
 
 // same look as Chat (markdown, chat-prose), but raw HTML in model output is shown as text, never rendered
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -13,6 +14,33 @@ const toHtml = (t: string) => { try { return md.parse(t) as string; } catch { re
 type Block = { kind: "text" | "thinking" | "tool"; text: string; id?: string; name?: string; args?: any; out?: string; status?: "run" | "ok" | "err" };
 type Item = { role: "user" | "assistant" | "note"; blocks: Block[]; error?: string };
 type Link = { send: (o: any) => void; close: () => void };
+
+type Cloud = { id: string; device_id: string; device_name: string; title: string; folder: string; session_path: string; updated_at: string };
+type Viewing = { chat: Cloud & { items: Item[] }; ask: Item[] };
+
+// a chat's id: the machine plus pi's session file, so the same session updates one record
+function chatId(device: string, sessionPath: string) {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  const s = `${device}|${sessionPath}`;
+  for (let i = 0; i < s.length; i++) { h1 = Math.imul(h1 ^ s.charCodeAt(i), 16777619) >>> 0; h2 = Math.imul(h2 ^ s.charCodeAt(i), 2246822519) >>> 0; }
+  return `cc_${device.slice(0, 12)}_${h1.toString(36)}${h2.toString(36)}`;
+}
+// what is kept online: text, reasoning and tool calls, with long outputs shortened
+const forCloud = (items: Item[]): Item[] => items.map((it) => ({
+  role: it.role, error: it.error,
+  blocks: it.blocks.map((b) => ({ kind: b.kind, text: (b.text || "").slice(0, 20000), id: b.id, name: b.name, args: b.args, status: b.status, out: b.out ? b.out.slice(-4000) : undefined })),
+}));
+// a plain-text version of a chat, for asking about it or carrying it to another machine
+function transcript(items: Item[], max = 24000): string {
+  const out: string[] = [];
+  for (const it of items) {
+    if (it.role === "note") continue;
+    const parts = it.blocks.map((b) => b.kind === "text" ? b.text : b.kind === "tool" ? `[tool ${b.name}: ${brief(b.args)}${b.status === "err" ? " (failed)" : ""}]${b.out ? `\n${b.out.slice(-600)}` : ""}` : "").filter(Boolean);
+    if (parts.length) out.push(`${it.role === "user" ? "User" : "Agent"}: ${parts.join("\n")}`);
+  }
+  const all = out.join("\n\n");
+  return all.length > max ? "…" + all.slice(-max) : all;
+}
 
 const native = (): any => (typeof window !== "undefined" ? (window as any).verxlNative?.agent : null);
 const LEVELS = ["off", "low", "medium", "high", "xhigh"];
@@ -48,7 +76,22 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const relayWs = useRef<WebSocket | null>(null);
   const ownId = useRef<string>("");
   const [target, setTarget] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_device") || (native() ? "local" : ""); } catch { return native() ? "local" : ""; } });
-  const [opts, setOpts] = useState<{ autostart: boolean; background: boolean } | null>(null);
+  const [opts, setOpts] = useState<{ autostart: boolean; background: boolean; node?: boolean } | null>(null);
+  const [ownName, setOwnName] = useState("This computer");
+  const [cloud, setCloud] = useState<Cloud[]>([]);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const [asking, setAsking] = useState(false);
+  const pendingOpen = useRef<string>("");
+  const carry = useRef<Cloud | null>(null);   // a chat from an offline machine, continued here
+  const carryItems = useRef<Item[]>([]);
+  const itemsRef = useRef<Item[]>([]);
+  useEffect(() => { itemsRef.current = items; }, [items]);
+  const authed = (init?: RequestInit) => ({ ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+  const loadCloud = async () => {
+    if (!token) return;
+    try { const r = await fetch("/api/code/chats", authed()); const j: any = await r.json(); if (r.ok) setCloud(j.chats || []); } catch {}
+  };
+  useEffect(() => { void loadCloud(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!token) return;
     let ws: WebSocket | null = null; let dead = false;
@@ -59,7 +102,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       sock.onopen = () => sock.send(JSON.stringify({ type: "hello", role: "client", token }));
       sock.onmessage = (ev) => {
         let m: any; try { m = JSON.parse(String(ev.data)); } catch { return; }
-        if (m.type === "relay_devices") { setDevices((m.devices || []).filter((d: any) => d.id !== ownId.current)); return; }
+        if (m.type === "relay_devices") { setDevices((m.devices || []).filter((d: any) => d.id !== ownId.current && !String(d.platform || "").endsWith("-node"))); return; }
         if (m.type === "relay_error") { setErr(m.error); return; }
         if (!m.msg || m.device !== chosen.current) return;
         if (m.msg.type === "host_ready") { setFolder(m.msg.cwd || ""); void afterConnect(); return; }
@@ -73,7 +116,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const pickDevice = (id: string) => {
     try { localStorage.setItem("vrxl_code_device", id); } catch {}
     link.current?.close(); link.current = null;
-    setTarget(id); setItems([]); setErr(null);
+    setTarget(id); setItems([]); setErr(null); setViewing(null);
     if (id === "local") { chosen.current = ""; void connect(); return; }
     chosen.current = id; setStatus("connecting");
     const sock = relayWs.current;
@@ -99,11 +142,12 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (!n || !token) return;
     n.info?.().then((i: any) => {
       ownId.current = i.deviceId; setOpts(i.settings);
+      (window as any).verxlNative?.node?.info?.().then((n: any) => n?.name && setOwnName(n.name)).catch(() => {});
       if (!folder) setFolder(i.cwd);
       if (target === "local" || !target) void connect(false, folder || i.cwd);
     }).catch(() => { if (folder) void connect(); });
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setOpt = async (k: "autostart" | "background", v: boolean) => { const r = await native()?.settings?.({ [k]: v }); if (r) setOpts(r); };
+  const setOpt = async (k: "autostart" | "background" | "node", v: boolean) => { const r = await native()?.settings?.({ [k]: v }); if (r) setOpts(r); };
 
   const call = (o: any) => new Promise<any>((resolve) => {
     const id = `c${++seq.current}`;
@@ -150,7 +194,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (r.type === "host_sessions") { setPast(r.sessions || []); return; }
     if (r.type === "host_exit" || r.type === "host_error") { setStatus("error"); setBusy(false); setErr(r.error || "The agent stopped."); return; }
     if (r.type === "agent_start") setBusy(true);
-    if (r.type === "agent_settled") { setBusy(false); void loadPast(); }
+    if (r.type === "agent_settled") { setBusy(false); void loadPast(); setTimeout(() => void sync(), 300); }
     setItems((prev) => {
       const list = prev.map((it) => ({ ...it, blocks: it.blocks.map((b) => ({ ...b })) }));
       if (r.type === "message_start" && r.message?.role === "assistant") list.push({ role: "assistant", blocks: [] });
@@ -195,6 +239,32 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     setCurrent(st?.data?.sessionFile || "");
     const ms = await call({ type: "get_messages" });
     setItems(fromMessages(ms?.data?.messages || []));
+    if (pendingOpen.current) { const p = pendingOpen.current; pendingOpen.current = ""; await openPast(p); }
+    else if (carry.current) {
+      await call({ type: "new_session" });
+      const c = carry.current;
+      setItems([{ role: "note", blocks: [{ kind: "text", text: `Continuing “${c.title || "a chat"}” from ${c.device_name || "another machine"}. pi starts fresh here; your first message carries the earlier conversation along.` }] }]);
+    }
+  };
+
+  // keep this session online (encrypted), tagged with the machine it runs on
+  const runningId = () => (chosen.current || ownId.current || "");
+  const runningName = () => (chosen.current ? (devices || []).find((d) => d.id === chosen.current)?.name || "Remote" : ownName);
+  const sync = async () => {
+    if (!token || !link.current) return;
+    const list = itemsRef.current.filter((it) => it.role !== "note");
+    if (!list.some((it) => it.role === "user")) return;
+    const st = await call({ type: "get_state" });
+    const sf = st?.data?.sessionFile;
+    const dev = runningId();
+    if (!sf || !dev) return;
+    setCurrent(sf);
+    const first = list.find((it) => it.role === "user");
+    const title = (first?.blocks.map((b) => b.text).join(" ") || "").replace(/\s+/g, " ").slice(0, 80);
+    try {
+      await fetch("/api/code/chats", authed({ method: "PUT", body: JSON.stringify({ id: chatId(dev, sf), device_id: dev, device_name: runningName(), title, folder, session_path: sf, items: forCloud(list) }) }));
+      void loadCloud();
+    } catch {}
   };
 
   const connect = async (restart = false, dir = folder) => {
@@ -221,11 +291,62 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   const send = async () => {
     const text = input.trim();
-    if (!text || status !== "ready") return;
+    if (!text) return;
+    if (viewing) { setInput(""); await ask(text); return; }
+    if (status !== "ready") return;
     setInput("");
     setItems((p) => [...p, { role: "user", blocks: [{ kind: "text", text }] }]);
-    const r = await call({ type: "prompt", message: text, ...(busy ? { streamingBehavior: "steer" } : {}) });
+    let message = text;
+    if (carry.current) {
+      const c = carry.current; carry.current = null;
+      message = `This continues a coding session that ran on another machine ("${c.device_name}", folder ${c.folder || "unknown"}). Files from that machine may not be here. Earlier conversation:\n\n${transcript(carryItems.current, 20000)}\n\n---\n\n${text}`;
+    }
+    const r = await call({ type: "prompt", message, ...(busy ? { streamingBehavior: "steer" } : {}) });
     if (r && r.success === false) setItems((p) => [...p, { role: "note", blocks: [{ kind: "text", text: r.error || "Not sent." }] }]);
+  };
+
+  // Ask about a chat whose machine is offline: a plain chat with the conversation as context, no tools, nothing runs.
+  const ask = async (q: string) => {
+    if (!viewing || !token) return;
+    const v = viewing;
+    const history = [...v.ask, { role: "user" as const, blocks: [{ kind: "text" as const, text: q }] }];
+    setViewing({ ...v, ask: history }); setAsking(true);
+    try {
+      const msgs = [
+        { role: "system", content: `You help the user with a coding session that ran on their machine "${v.chat.device_name}" in ${v.chat.folder || "a folder"}. That machine is offline, so you can't run anything or see files; answer from the conversation below and say when you'd need to look at the code.\n\nThe session:\n${transcript(v.chat.items)}` },
+        ...history.map((it) => ({ role: it.role === "user" ? "user" : "assistant", content: it.blocks.map((b) => b.text).join("\n") })),
+      ];
+      const r = await fetch("/v1/chat/completions", authed({ method: "POST", body: JSON.stringify({ model: model || models[0]?.id, messages: msgs, stream: false }) }));
+      const j: any = await r.json().catch(() => ({}));
+      const text = j?.choices?.[0]?.message?.content || j?.error?.message || `No answer (HTTP ${r.status}).`;
+      setViewing((cur) => cur && cur.chat.id === v.chat.id ? { ...cur, ask: [...history, { role: "assistant", blocks: [{ kind: "text", text }], error: r.ok ? undefined : "" }] } : cur);
+    } finally { setAsking(false); }
+  };
+  // open a chat from the list: on its machine when that is online, else read it and choose what to do
+  const deviceOnline = (id: string) => (native() && id === ownId.current) || (devices || []).some((d) => d.id === id);
+  const openChat = async (c: Cloud) => {
+    setShowList(false);
+    const here = runningId();
+    if (status === "ready" && c.device_id === here) { setViewing(null); await openPast(c.session_path); return; }
+    if (deviceOnline(c.device_id)) { pendingOpen.current = c.session_path; pickDevice(c.device_id === ownId.current && native() ? "local" : c.device_id); return; }
+    try {
+      const r = await fetch(`/api/code/chats?id=${encodeURIComponent(c.id)}`, authed());
+      const j: any = await r.json();
+      if (r.ok) setViewing({ chat: { ...c, ...j.chat }, ask: [] });
+    } catch (e: any) { setErr(String(e?.message || e)); }
+  };
+  const continueOn = (deviceId: string) => {
+    if (!viewing) return;
+    carry.current = viewing.chat; carryItems.current = viewing.chat.items;
+    const go = deviceId === "local" ? "local" : deviceId;
+    setViewing(null);
+    if ((go === "local" && target === "local" && status === "ready") || (go === target && status === "ready")) { void afterConnect(); return; }
+    pickDevice(go);
+  };
+  const forgetChat = async (c: Cloud) => {
+    await fetch(`/api/code/chats?id=${encodeURIComponent(c.id)}`, authed({ method: "DELETE" })).catch(() => {});
+    if (viewing?.chat.id === c.id) setViewing(null);
+    void loadCloud();
   };
 
   const pickModel = async (id: string) => {
@@ -243,6 +364,36 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     setItems(fromMessages(ms?.data?.messages || []));
   };
 
+  const renderItems = (list: Item[], tintLine?: string) => (<>
+    {list.map((it, i) => it.role === "note" ? (
+          <div key={i} className="font-mono text-[10.5px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
+        ) : (
+          <div key={i} className={`flex flex-col ${it.role === "user" ? "items-end" : "items-start"} space-y-1`}>
+            <div style={it.role === "user" ? { borderColor: tintLine || "rgba(255,255,255,0.07)" } : undefined} className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full space-y-2 text-[#dfe9e4]"}`}>
+              {it.blocks.map((b, j) => b.kind === "text" ? (
+                it.role === "assistant"
+                  ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
+                  : <div key={j}>{b.text}</div>
+              ) : b.kind === "thinking" ? (
+                <details key={j} className="overflow-hidden rounded-[3px] border border-slate-800/80 bg-[#060a0e]">
+                  <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-slate-400">Reasoning</summary>
+                  <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 font-mono text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
+                </details>
+              ) : (
+                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] font-mono text-[11.5px]">
+                  <summary className="flex cursor-pointer gap-2 px-3 py-2">
+                    <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
+                    <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
+                  </summary>
+                  {b.out && <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-white/[0.07] px-3 py-2 text-[#c9d3d1]">{b.out.slice(-20000)}</pre>}
+                </details>
+              ))}
+              {it.error && <div className="text-[12px] text-[#d99a9a]">{it.error}</div>}
+            </div>
+          </div>
+        ))}
+  </>);
+
   const canLocal = Boolean(native());
   const modelOpts = useMemo(() => (models.some((m) => m.id === model) || !model ? models : [{ id: model, name: model }, ...models]), [models, model]);
 
@@ -253,6 +404,18 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     </div>
   );
   const ready = status === "ready";
+  const shownId = viewing ? viewing.chat.device_id : ready ? runningId() : "";
+  const tint = machineTint(shownId || null);
+  const shownName = viewing ? viewing.chat.device_name : ready ? runningName() : "";
+  // the sidebar: every Code chat kept online (all machines), plus this machine's older sessions not uploaded yet
+  const here = ready ? runningId() : "";
+  const synced = new Set(cloud.filter((c) => c.device_id === here).map((c) => c.session_path));
+  const sideList: (Cloud & { local?: boolean })[] = [
+    ...cloud,
+    ...past.filter((p) => !synced.has(p.path)).map((p) => ({ id: `local:${p.path}`, device_id: here, device_name: runningName(), title: p.title, folder, session_path: p.path, updated_at: new Date(p.mtime).toISOString(), local: true })),
+  ].sort((a, z) => Date.parse(z.updated_at) - Date.parse(a.updated_at));
+  const showSide = ready || (Boolean(token) && cloud.length > 0);
+  const onlineTargets = [...(native() ? [{ id: "local", name: `${ownName} (this computer)` }] : []), ...(devices || []).map((d) => ({ id: d.id, name: d.name }))];
   const runOn = (native() || (devices && devices.length > 0)) ? (
     <select value={target || "local"} onChange={(e) => pickDevice(e.target.value)} className="max-w-[40vw] border border-white/[0.07] bg-[#070a0f] px-2 py-1.5 font-mono text-[11px] text-[#d7e2de] outline-none hover:border-white/20" aria-label="Run on" title="Which computer runs Code">
       {native() && <option value="local">This computer</option>}
@@ -267,7 +430,31 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   );
 
   let body: React.ReactNode;
-  if (!canLocal && token && status !== "ready" && devices && devices.length > 0) {
+  if (viewing) {
+    const c = viewing.chat;
+    body = (
+      <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8">
+        <div className="rounded-[3px] border p-4" style={{ borderColor: tint.line, background: tint.soft }}>
+          <div className="text-[14px] text-white">{c.title || "Code chat"}</div>
+          <div className="mt-1 font-mono text-[10.5px]" style={{ color: tint.accent }}>Ran on {c.device_name || "another machine"} · {c.folder || "folder unknown"} · {ago(Date.parse(c.updated_at))}</div>
+          <p className="mt-3 text-[12.5px] text-[#a9b6b2]">{c.device_name || "That machine"} is offline, so pi can't continue there right now. Continue on another machine (pi starts fresh there and gets this conversation as context; files stay on {c.device_name || "the other machine"}), or ask about it below as a chat.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {onlineTargets.length === 0 && <span className="text-[11.5px] text-[#65737b]">None of your other machines is online.</span>}
+            {onlineTargets.map((d) => {
+              const t = machineTint(d.id === "local" ? ownId.current : d.id);
+              return <button key={d.id} type="button" onClick={() => continueOn(d.id)} className="border px-3 py-1.5 text-[12px] text-white hover:bg-white/5" style={{ borderColor: t.line }}>Continue on <span style={{ color: t.accent }}>{d.name}</span></button>;
+            })}
+            <button type="button" onClick={() => forgetChat(c)} className="px-2 py-1.5 font-mono text-[10px] uppercase text-[#65737b] hover:text-[#d99a9a]">Delete chat</button>
+          </div>
+        </div>
+        {renderItems(c.items, tint.line)}
+        {viewing.ask.length > 0 && <div className="border-t pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]" style={{ borderColor: tint.line }}>Asking about it · nothing runs</div>}
+        {renderItems(viewing.ask, tint.line)}
+        {asking && <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: tint.accent, borderTopColor: "transparent" }} />thinking</div>}
+        <div ref={endRef} />
+      </div>
+    );
+  } else if (!canLocal && token && status !== "ready" && devices && devices.length > 0) {
     body = (
       <div className="mx-auto mt-16 w-full max-w-md space-y-3 px-4">
         <h2 className="text-[22px] text-white">Code on your computer</h2>
@@ -306,33 +493,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             <p className="mt-2 font-mono text-[11px] text-[#65737b]">Working in {folder}</p>
           </div>
         )}
-        {items.map((it, i) => it.role === "note" ? (
-          <div key={i} className="font-mono text-[10.5px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
-        ) : (
-          <div key={i} className={`flex flex-col ${it.role === "user" ? "items-end" : "items-start"} space-y-1`}>
-            <div className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border border-white/[0.07] bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full space-y-2 text-[#dfe9e4]"}`}>
-              {it.blocks.map((b, j) => b.kind === "text" ? (
-                it.role === "assistant"
-                  ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
-                  : <div key={j}>{b.text}</div>
-              ) : b.kind === "thinking" ? (
-                <details key={j} className="overflow-hidden rounded-[3px] border border-slate-800/80 bg-[#060a0e]">
-                  <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-slate-400">Reasoning</summary>
-                  <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 font-mono text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
-                </details>
-              ) : (
-                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] font-mono text-[11.5px]">
-                  <summary className="flex cursor-pointer gap-2 px-3 py-2">
-                    <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
-                    <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
-                  </summary>
-                  {b.out && <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-white/[0.07] px-3 py-2 text-[#c9d3d1]">{b.out.slice(-20000)}</pre>}
-                </details>
-              ))}
-              {it.error && <div className="text-[12px] text-[#d99a9a]">{it.error}</div>}
-            </div>
-          </div>
-        ))}
+        {renderItems(items)}
         {busy && <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />pi is working</div>}
         {err && <div className="text-[12px] text-[#d99a9a]">{err} <button type="button" className="underline" onClick={() => connect()}>Reconnect</button></div>}
         <div ref={endRef} />
@@ -343,32 +504,43 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100">
       {showList && <button type="button" aria-label="Close sessions" className="absolute inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setShowList(false)} />}
-      {ready && (
+      {showSide && (
         <aside className={`${showList ? "flex" : "hidden"} z-40 w-[84vw] max-w-[320px] shrink-0 select-none flex-col overflow-hidden border-r border-white/[0.07] bg-[#080c10] max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:shadow-2xl lg:flex lg:w-[248px]`}>
           <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-3">
             <div className="flex items-baseline gap-2">
               <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8b989e]">Code</span>
-              <span className="font-mono text-[8px] text-[#65737b]">{past.length}</span>
+              <span className="font-mono text-[8px] text-[#65737b]">{sideList.length}</span>
             </div>
             <button type="button" onClick={() => setShowList(false)} className="p-1.5 text-[#65737b] transition hover:text-white lg:hidden" aria-label="Hide sessions">×</button>
           </div>
           <div className="border-b border-white/[0.07] p-2">
-            <button type="button" onClick={() => { void newSession(); setShowList(false); }} className="flex w-full items-center gap-2 px-2.5 py-2 text-[11px] font-medium text-[#07110d] transition active:scale-[0.99]" style={{ background: "#b8f6dd" }}>
+            <button type="button" disabled={!ready} onClick={() => { setViewing(null); void newSession(); setShowList(false); }} className="flex w-full items-center gap-2 px-2.5 py-2 text-[11px] font-medium text-[#07110d] transition active:scale-[0.99] disabled:opacity-40" style={{ background: ready ? tint.accent : "#b8f6dd" }}>
               <span className="text-[13px] leading-none">+</span><span>New session</span>
             </button>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto px-2 py-2 font-mono text-xs">
-            <div className="flex items-center justify-between px-2 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]"><span>Recent</span><span>{past.length}</span></div>
-            {past.length === 0 && <p className="px-2.5 py-2 text-[11px] text-[#65737b]">No past sessions yet.</p>}
-            {past.map((p) => {
-              const on = p.path === current;
+            <div className="flex items-center justify-between px-2 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]"><span>All machines</span><span>{sideList.length}</span></div>
+            {sideList.length === 0 && <p className="px-2.5 py-2 text-[11px] text-[#65737b]">No chats yet. Each one is kept online, encrypted, with the machine it ran on.</p>}
+            {sideList.map((c) => {
+              const t = machineTint(c.device_id);
+              const on = viewing ? viewing.chat.id === c.id : ready && c.session_path === current && c.device_id === here;
+              const online = deviceOnline(c.device_id);
               return (
-                <button key={p.path} type="button" onClick={() => openPast(p.path)} title={p.title}
-                  className={`flex w-full items-center gap-2 border-l-2 px-2.5 py-2 text-left transition ${on ? "border-[#b8f6dd] bg-white/[0.045] text-white" : "border-transparent text-[#8b989e] hover:bg-white/[0.025] hover:text-white"}`}>
-                  <span className={`shrink-0 text-[10px] ${on ? "text-[#b8f6dd]" : "text-[#65737b]"}`}>&gt;_</span>
-                  <span className="truncate text-[11.5px] font-medium">{p.title}</span>
-                  {on && busy && <span className="ml-auto h-2 w-2 shrink-0 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />}
-                </button>
+                <div key={c.id} className="group relative">
+                  <button type="button" onClick={() => (c.local ? openPast(c.session_path) : openChat(c))} title={`${c.title}\n${c.device_name} · ${c.folder}`}
+                    className={`flex w-full flex-col gap-0.5 border-l-2 px-2.5 py-1.5 text-left transition ${on ? "text-white" : "text-[#8b989e] hover:text-white"}`}
+                    style={{ borderColor: on ? t.accent : t.line, background: on ? t.soft : undefined }}>
+                    <span className="flex w-full items-center gap-2">
+                      <span className="truncate text-[11.5px] font-medium">{c.title || "Untitled"}</span>
+                      {on && busy && <span className="ml-auto h-2 w-2 shrink-0 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: t.accent, borderTopColor: "transparent" }} />}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[9px]" style={{ color: t.accent }}>
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: online ? t.accent : "transparent", border: `1px solid ${t.accent}` }} />
+                      <span className="truncate">{c.device_name || "machine"}</span>
+                      <span className="text-[#65737b]">· {ago(Date.parse(c.updated_at))}{c.local ? " · not saved online yet" : ""}</span>
+                    </span>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -381,13 +553,15 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
               <div className="space-y-1 px-1 pb-1 text-[11px] text-[#c9d4d8]">
                 <label className="flex items-center gap-2"><input type="checkbox" checked={opts.autostart} onChange={(e) => setOpt("autostart", e.target.checked)} />Start at login, minimized</label>
                 <label className="flex items-center gap-2" title="Only pi and the connection stay on, so your other devices can use this computer"><input type="checkbox" checked={opts.background} onChange={(e) => setOpt("background", e.target.checked)} />Keep running when closed</label>
+                <label className="flex items-center gap-2" title="Your routes' provider calls (ChatGPT plan, API keys) can leave from this computer's connection. Choose the order at Routes."><input type="checkbox" checked={opts.node !== false} onChange={(e) => setOpt("node", e.target.checked)} />Let my routes use this computer</label>
               </div>
             )}
           </div>
         </aside>
       )}
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#070a0f]">
-        <header className="z-20 hidden h-[52px] shrink-0 select-none items-center justify-between gap-2 border-b border-white/[0.07] bg-[#070a0f]/85 px-3 backdrop-blur-xl lg:flex">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#070a0f] transition-[background] duration-500"
+        style={shownId ? { background: `radial-gradient(1200px 380px at 50% -120px, ${tint.soft}, transparent 70%), linear-gradient(180deg, ${tint.softer}, transparent 50%), #070a0f` } : undefined}>
+        <header className="z-20 hidden h-[52px] shrink-0 select-none items-center justify-between gap-2 border-b bg-[#070a0f]/70 px-3 backdrop-blur-xl lg:flex" style={{ borderColor: shownId ? tint.line : "rgba(255,255,255,0.07)" }}>
           <div className="flex min-w-0 items-center gap-2">
             {Switch}
             {ready && modelSel("max-w-[260px] border border-white/[0.07] bg-[#070a0f] px-2.5 py-1.5 text-[11px] text-[#d7e2de] outline-none hover:border-white/20")}
@@ -397,10 +571,13 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
               </select>
             )}
           </div>
-          <div className="flex items-center gap-2">{runOn}</div>
+          <div className="flex items-center gap-2">
+            {shownName && <span className="flex items-center gap-1.5 font-mono text-[10px]" style={{ color: tint.accent }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: tint.accent }} />{viewing ? `ran on ${shownName} · offline` : `on ${shownName}`}</span>}
+            {runOn}
+          </div>
         </header>
         <header className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-white/10 bg-[#070a0f] px-2 lg:hidden">
-          {ready ? <button type="button" onClick={() => setShowList(true)} className="p-2.5 text-[18px] leading-none text-[#d7e2de] active:scale-95" aria-label="Open sessions">☰</button> : <span className="w-2" />}
+          {showSide ? <button type="button" onClick={() => setShowList(true)} className="p-2.5 text-[18px] leading-none text-[#d7e2de] active:scale-95" aria-label="Open sessions">☰</button> : <span className="w-2" />}
           <button type="button" onClick={onChat} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] uppercase text-[#b8f6dd]" aria-label="Switch to Chat">Chat</button>
           {ready && (
             <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14]">
@@ -411,23 +588,23 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
           {runOn}
         </header>
         <div className="min-w-0 flex-1 select-text overflow-y-auto px-4 py-6 sm:px-8">{body}</div>
-        {ready && (
-          <div className="shrink-0 bg-[#070a0f] px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-4">
+        {(ready || viewing) && (
+          <div className="shrink-0 bg-transparent px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-4">
             <div className="mx-auto w-full max-w-3xl">
-              <div className="relative flex items-end gap-1.5 border border-white/[0.09] bg-[#0d141a] p-1.5 transition focus-within:border-[#b8f6dd]/35 sm:p-2">
-                <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder={busy ? "Steer pi while it works…" : "Message pi…"}
+              <div className="relative flex items-end gap-1.5 border bg-[#0d141a] p-1.5 transition sm:p-2" style={{ borderColor: shownId ? tint.line : "rgba(255,255,255,0.09)" }}>
+                <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder={viewing ? `Ask about this chat (${viewing.chat.device_name} is offline, nothing runs)…` : busy ? "Steer pi while it works…" : "Message pi…"}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
                   className="max-h-44 min-h-[24px] flex-1 resize-none bg-transparent px-1.5 py-1.5 text-[13.5px] leading-6 text-[#f3f6f5] placeholder-[#65737b] outline-none" />
-                {busy && (
+                {busy && !viewing && (
                   <button type="button" onClick={() => call({ type: "abort" })} className="flex h-8 w-8 shrink-0 items-center justify-center bg-[#d99a9a] text-[#2a1313] transition hover:bg-[#e3b8b8]" title="Stop" aria-label="Stop">
                     <span className="block h-3 w-3 bg-current" />
                   </button>
                 )}
-                <button type="button" onClick={send} disabled={!input.trim()} className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${input.trim() ? "bg-[#b8f6dd] text-[#07110d] hover:bg-[#d7f8ec]" : "bg-white/[0.04] text-[#65737b]"}`} title="Send" aria-label="Send">↑</button>
+                <button type="button" onClick={send} disabled={!input.trim() || asking} style={input.trim() ? { background: tint.accent } : undefined} className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${input.trim() ? "text-[#07110d] hover:brightness-110" : "bg-white/[0.04] text-[#65737b]"}`} title="Send" aria-label="Send">↑</button>
               </div>
               <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
-                <span className="truncate" title={folder}>{folder}</span>
-                <span>{target && target !== "local" ? (devices || []).find((d) => d.id === target)?.name || "Remote" : "This computer"}</span>
+                <span className="truncate" title={viewing ? viewing.chat.folder : folder}>{viewing ? viewing.chat.folder : folder}</span>
+                <span style={{ color: tint.accent }}>{viewing ? `ran on ${viewing.chat.device_name} · read only` : runningName()}</span>
               </div>
             </div>
           </div>
