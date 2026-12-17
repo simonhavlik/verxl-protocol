@@ -131,10 +131,16 @@ export const egressFrom = (env: any): Egress =>
   env?.EGRESS_KEY && env?.EGRESS_URL ? { url: String(env.EGRESS_URL).replace(/\/+$/, "") + "/chatgpt", key: env.EGRESS_KEY } : null;
 
 /** Run one request; resolves to a finished chat.completion object. */
-export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal, egress: Egress = null): Promise<any> {
+export async function complete(tokens: ChatGPTTokens, req: any, model: string, signal?: AbortSignal, egress: Egress = null,
+  viaDevice?: (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<Response>): Promise<any> {
   const headers = chatgptHeaders(tokens.access_token, tokens.account_id);
-  if (egress) headers["X-Egress-Key"] = egress.key;
-  const r = await fetch(egress ? egress.url : API, { method: "POST", headers, body: JSON.stringify(toResponses(req, model)), signal });
+  const body = JSON.stringify(toResponses(req, model));
+  let r: Response;
+  if (viaDevice) r = await viaDevice(API, { method: "POST", headers, body, signal });   // one of the person's own devices
+  else {
+    if (egress) headers["X-Egress-Key"] = egress.key;
+    r = await fetch(egress ? egress.url : API, { method: "POST", headers, body, signal });
+  }
   if (!r.ok) throw new ChatGPTError(r.status, await r.text().catch(() => ""));
   const reader = r.body!.getReader();
   const dec = new TextDecoder();

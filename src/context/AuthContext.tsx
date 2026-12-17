@@ -60,6 +60,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const renamedKeys = useRef<Record<string, string>>({});
+  // In the Verxl desktop app: hand the sign-in to the app, so this device can carry the person's routes
+  // (device node) even when Code was never opened. A plain browser has no verxlNative and skips this.
+  useEffect(() => {
+    const n = typeof window !== "undefined" ? (window as any).verxlNative?.node : null;
+    if (token && n?.signin) n.signin(token).catch(() => {});
+  }, [token]);
 
   const normalizeUser = (rawUser: any): UserProfile | null => {
     if (!rawUser) return null;

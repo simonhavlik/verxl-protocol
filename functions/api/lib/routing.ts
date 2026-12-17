@@ -121,6 +121,24 @@ export function ensureSchema(): Promise<void> {
         CREATE INDEX IF NOT EXISTS routing_events_user_time ON routing_events (user_id, created_at DESC);
         ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
         ALTER TABLE routing_profiles ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS code_chats (
+          id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          device_id TEXT NOT NULL DEFAULT '',
+          device_name TEXT NOT NULL DEFAULT '',
+          meta_enc TEXT NOT NULL,      -- title, folder, pi session path: encrypted
+          content_enc TEXT NOT NULL,   -- the conversation: encrypted
+          size INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS code_chats_user_time ON code_chats (user_id, updated_at DESC);
+        CREATE TABLE IF NOT EXISTS routing_nodes (
+          user_id TEXT PRIMARY KEY,
+          value JSONB NOT NULL DEFAULT '{}'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
         CREATE TABLE IF NOT EXISTS routing_admin (
           key TEXT PRIMARY KEY,
           value JSONB NOT NULL,
@@ -249,9 +267,94 @@ const EGRESS_HOSTS = new Set(["chatgpt.com", "api.kilo.ai", "openrouter.ai", "ap
   "api.mistral.ai", "api.together.xyz", "generativelanguage.googleapis.com", "api.literouter.com", "api.x.ai", "api.moonshot.ai",
   "token-plan-ams.xiaomimimo.com", "token-plan.ap-southeast-1.maas.aliyuncs.com"]);
 
-/** POST to a provider. On personal routing it goes through the relay first; if the relay can't be reached (its answer
+// ---------------------------------------------------------------- device nodes
+// The person's own Verxl apps (desktop, or the headless node) can carry their provider calls, so the calls leave
+// from the person's own connection: ChatGPT plans work, and rate limits are their own IP's, not Cloudflare's.
+// The relay picks the device: "sticky" keeps the one that worked last and switches only when it is offline,
+// rate-limited or blocked; "order" follows the person's list. On by default.
+export type NodeSettings = { own_hardware: boolean; mode: "sticky" | "order"; order: string[]; cloud_fallback: boolean };
+export const NODE_DEFAULTS: NodeSettings = { own_hardware: true, mode: "sticky", order: [], cloud_fallback: true };
+export function cleanNodeSettings(raw: any): NodeSettings {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return {
+    own_hardware: r.own_hardware !== false,
+    mode: r.mode === "order" ? "order" : "sticky",
+    order: Array.isArray(r.order) ? r.order.map((x: any) => String(x).slice(0, 32)).filter(Boolean).slice(0, 20) : [],
+    cloud_fallback: r.cloud_fallback !== false,
+  };
+}
+export async function nodeSettings(userId: string): Promise<NodeSettings> {
+  const rows = await queryPg<{ value: any }>("SELECT value FROM routing_nodes WHERE user_id = $1", [userId]).catch(() => []);
+  return cleanNodeSettings(rows[0]?.value);
+}
+export async function saveNodeSettings(userId: string, v: NodeSettings): Promise<void> {
+  await execPg(`INSERT INTO routing_nodes (user_id, value, updated_at) VALUES ($1, $2::jsonb, now())
+                ON CONFLICT (user_id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [userId, JSON.stringify(v)]);
+}
+/** The relay's HTTP base (RELAY_URL is its wss:// address), or null when device nodes aren't set up. */
+export const relayHttp = (env: any): string | null =>
+  env?.RELAY_URL && env?.RELAY_KEY ? String(env.RELAY_URL).replace(/^ws/, "http").replace(/\/+$/, "") : null;
+export async function relayDevices(env: any, userId: string, forget?: string): Promise<any> {
+  const base = relayHttp(env);
+  if (!base) return { sticky: null, devices: [], unavailable: true };
+  const u = `${base}/devices?uid=${encodeURIComponent(userId)}${forget ? `&id=${encodeURIComponent(forget)}` : ""}`;
+  const r = await fetch(u, { method: forget ? "DELETE" : "GET", headers: { "X-Relay-Key": env.RELAY_KEY }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`relay ${r.status}`);
+  return r.json();
+}
+/** How a step's calls leave. */
+export type Out = { userId: string; personal: boolean; nodes: NodeSettings };
+type Init = RequestInit & { headers: Record<string, string> };
+/** Ask the relay to run the call on one of the person's devices. */
+async function onDevice(env: any, out: Out, url: string, init: Init): Promise<{ res: Response; via: string } | { none: string }> {
+  const base = relayHttp(env);
+  if (!base || !out.nodes.own_hardware) return { none: "off" };
+  let r: Response;
+  try {
+    r = await fetch(base + "/egress", {
+      method: "POST", signal: init.signal ?? undefined,
+      headers: { "Content-Type": "application/json", "X-Relay-Key": env.RELAY_KEY },
+      body: JSON.stringify({ uid: out.userId, url, method: init.method || "POST", headers: init.headers, body: typeof init.body === "string" ? init.body : "", mode: out.nodes.mode, order: out.nodes.order }),
+    });
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw e;
+    return { none: "relay unreachable" };
+  }
+  if (r.headers.get("X-Verxl-Egress") === "device") {
+    const name = decodeURIComponent(r.headers.get("X-Verxl-Device-Name") || "a device");
+    const tried = decodeURIComponent(r.headers.get("X-Verxl-Tried") || "");
+    return { res: r, via: `device ${name}${tried ? ` (after ${tried})` : ""}` };
+  }
+  const j: any = await r.json().catch(() => ({}));
+  return { none: (Array.isArray(j.tried) && j.tried.length ? j.tried.join("; ") : j.error) || `relay ${r.status}` };
+}
+export class NoDevice extends Error {}
+/** A fetch that only goes through the person's devices (for ChatGPT); throws NoDevice when none can. */
+export const deviceFetcher = (env: any, out: Out, onVia: (v: string) => void) => async (url: string, init: Init): Promise<Response> => {
+  const d = await onDevice(env, out, url, init);
+  if ("res" in d) { onVia(d.via); return d.res; }
+  throw new NoDevice(d.none);
+};
+export const devicesOn = (env: any, out: Out) => Boolean(out.nodes.own_hardware && relayHttp(env));
+
+/** POST to a provider. Own devices first when switched on; then on personal routing it goes through the relay first; if the relay can't be reached (its answer
  *  lacks the relay's X-Verxl-Egress mark) the same request goes out from Cloudflare. */
-export async function providerFetch(env: any, url: string, init: RequestInit & { headers: Record<string, string> }, personal: boolean): Promise<{ res: Response; via: string }> {
+export async function providerFetch(env: any, url: string, init: Init, outOrPersonal: Out | boolean, deviceOnly = false): Promise<{ res: Response; via: string; noDevice?: string }> {
+  const out: Out | null = typeof outOrPersonal === "object" ? outOrPersonal : null;
+  const personal = out ? out.personal : Boolean(outOrPersonal);
+  let fellBack = "";
+  if (out && devicesOn(env, out)) {
+    const d = await onDevice(env, out, url, init);
+    if ("res" in d) return d;
+    if (deviceOnly || !out.nodes.cloud_fallback) {
+      return { res: new Response(JSON.stringify({ error: { message: `None of your devices could make the call: ${d.none}` } }), { status: 503, headers: { "Content-Type": "application/json" } }), via: "no device", noDevice: d.none };
+    }
+    fellBack = ` (no device: ${d.none.slice(0, 80)})`;
+  }
+  const r = await providerFetchCloud(env, url, init, personal);
+  return { ...r, via: r.via + fellBack };
+}
+async function providerFetchCloud(env: any, url: string, init: Init, personal: boolean): Promise<{ res: Response; via: string }> {
   let host = "";
   try { host = new URL(url).hostname; } catch { /* custom URL problem: let fetch report it */ }
   const eg = egressFrom(env);
@@ -426,7 +529,9 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   const steps = route.steps;
   const timeoutMs = Math.max(5, Math.min(1800, Number(route.settings.timeout_s) || DEFAULT_TIMEOUT_S)) * 1000;
   const slowS = Math.max(1, Number(route.settings.slow_s) || DEFAULT_SLOW_S);
-  const [providers, recent, appOnly] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId), appOnlyPresets(caller.userId)]);
+  const [providers, recent, appOnly, nodes] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId), appOnlyPresets(caller.userId), nodeSettings(caller.userId)]);
+  const out: Out = { userId: caller.userId, personal: appOnly.personal, nodes };
+  const viaDevices = devicesOn(env, out);
   // A signed-in Verxl chat (session token, never an API key) can run app-only steps itself.
   const client = caller.keyId ? "" : (request.headers.get("X-Verxl-Client") || "").toLowerCase();
   const handled = new Set((request.headers.get("X-Verxl-Skip") || "").split(",").map((x: string) => x.trim()).filter(Boolean));
@@ -450,13 +555,16 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     if (!p || p.disabled) continue;
     const label = `${p.name}:${s.model}`;
     if (handled.has(`${p.id}:${s.model}`)) continue;   // the app already tried this step itself
-    if (appOnly.set.has(p.preset)) {
+    // App-only steps (ChatGPT for most people) used to need the Verxl app itself as the caller. With device nodes on,
+    // they first go through one of the person's devices; only when none can, the old app-only handling applies.
+    const appOnlyStep = appOnly.set.has(p.preset);
+    const appOnlyFallback = async (): Promise<Response | null> => {
       const canRun = client === "native" || (client === "browser" && p.preset !== "chatgpt");
       if (!canRun) {
-        const why = p.preset === "chatgpt" ? "runs from the Verxl app" : "runs from Verxl chat or the app";
+        const why = p.preset === "chatgpt" ? (viaDevices ? "no device of yours online, and not called from the Verxl app" : "runs from the Verxl app") : "runs from Verxl chat or the app";
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "skip", detail: why });
         tried.push(`${label} (${why})`);
-        continue;
+        return null;
       }
       try {
         const step = await clientStep(env, p, s.model);
@@ -468,8 +576,13 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       } catch (err: any) {
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "error", detail: String(err?.message || err).slice(0, 160) });
         tried.push(`${label} (sign-in expired)`);
-        continue;
+        return null;
       }
+    };
+    if (appOnlyStep && !viaDevices) {
+      const r = await appOnlyFallback();
+      if (r) return r;
+      continue;
     }
     const skip = capReason(recent, p);
     if (skip) {
@@ -490,10 +603,23 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
         // only accounts on personal routing (the admin and people the admin adds) use the relay
-        const chat = await chatgptComplete(tokens, thinkFor(body, "chatgpt", s.model).body, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
+        const req = thinkFor(body, "chatgpt", s.model).body;
+        let gptVia = "";
+        let chat: any;
+        try {
+          chat = viaDevices
+            ? await chatgptComplete(tokens, req, s.model, ctrl.signal, null, deviceFetcher(env, out, (v) => { gptVia = v; }))
+            // only accounts on personal routing (the admin and people the admin adds) use the personal relay
+            : await chatgptComplete(tokens, req, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
+        } catch (e) {
+          if (!(e instanceof NoDevice)) throw e;
+          if (appOnlyStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
+          gptVia = `personal relay (no device: ${String(e.message).slice(0, 60)})`;
+          chat = await chatgptComplete(tokens, req, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
+        }
         clearTimeout(timer);
         const total = Date.now() - t0;
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: stream ? "stream" : null });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: [stream ? "stream" : "", gptVia ? `via ${gptVia}` : ""].filter(Boolean).join(" · ") || null });
         flush();
         return new Response(stream ? asSSE(chat) : JSON.stringify(chat), {
           status: 200,
@@ -538,21 +664,22 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         const fit = await fitContext(body, s.model, async (text, maxTokens) => {
           const r = await providerFetch(env, url, { method: "POST", headers, signal: AbortSignal.timeout(180000), body: JSON.stringify({
             model: s.model, stream: false, max_tokens: maxTokens,
-            messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, appOnly.personal);
+            messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, out, appOnlyStep);
           const j: any = await r.res.json().catch(() => ({}));
-          const out = j?.choices?.[0]?.message?.content;
-          if (!r.res.ok || typeof out !== "string" || !out.trim()) throw new Error(`compaction failed (${r.res.status})`);
-          return out;
+          const summary = j?.choices?.[0]?.message?.content;
+          if (!r.res.ok || typeof summary !== "string" || !summary.trim()) throw new Error(`compaction failed (${r.res.status})`);
+          return summary;
         }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
         if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "compacted", detail: "conversation compacted to fit this model" });
         const stepBody = thinkFor(fit.body, p.preset, s.model).body;
-        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, appOnly.personal);
+        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, out, appOnlyStep);
+        if (sent.noDevice && appOnlyStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
         if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {
           // a provider that rejects the thinking setting still answers without it
           const why = await sent.res.clone().text().catch(() => "");
           if (/reason|effort|think/i.test(why)) {
             log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "retry", status: 400, detail: "thinking setting rejected; retried without it" });
-            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: s.model }), signal: ctrl.signal }, appOnly.personal);
+            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: s.model }), signal: ctrl.signal }, out, appOnlyStep);
           }
         }
         upstream = sent.res;

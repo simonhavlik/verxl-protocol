@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { app, BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
 const agentHost = require("./agent-host.cjs");
+const { makeNode } = require("./node-egress.cjs");
 
 const APP_URL = "https://verxl.com/chat?app=1";
 const ALLOWED_ORIGIN = "https://verxl.com";
@@ -45,7 +46,7 @@ const DEFAULT_CWD = () => path.join(os.homedir(), "Verxl Code");
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 const settingsFile = () => path.join(DATA(), "settings.json");
 let settings = null;
-function getSettings() { if (!settings) settings = { autostart: false, background: true, cwd: "", ...readJson(settingsFile(), {}) }; return settings; }
+function getSettings() { if (!settings) settings = { autostart: true, background: true, node: true, cwd: "", ...readJson(settingsFile(), {}) }; return settings; }
 function saveSettings(patch) {
   settings = { ...getSettings(), ...patch };
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
@@ -109,6 +110,14 @@ async function startAgent({ cwd, token, model, restart }) {
 // The relay only passes messages between your own signed-in devices; pi runs here and nowhere else.
 // Reconnects back off (10 s doubling to 10 min) so a flapping link can't hammer verxl.com's API, and stop
 // for good when the relay says this computer was replaced (4001) or the sign-in is no longer valid.
+// Device node: your routes' provider calls can leave from this computer (Settings: "Let my routes use this device").
+const deviceName = () => (getSettings().name || os.hostname().replace(/\.local$/, "")).slice(0, 60);
+const nodeLog = []; // last calls carried, for the app's own status line
+const node = makeNode({
+  fetchImpl: (url, init) => net.fetch(url, init),
+  send: (o) => { if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ egress: o })); } catch {} } },
+  onUse: (u) => { nodeLog.unshift({ ...u, at: Date.now() }); nodeLog.length = Math.min(nodeLog.length, 20); updateTray(); },
+});
 let relay = null, relayToken = "", relayRetry = null, relayUrl = null, relayDelay = 10000, relayDeadToken = "";
 const RELAY_MAX_DELAY = 10 * 60 * 1000;
 function retryRelay(token) {
@@ -132,10 +141,11 @@ async function startRelay(token) {
   const ws = new WebSocket(url);
   relay = ws;
   let openedAt = 0;
-  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: os.hostname().replace(/\.local$/, "") })); };
+  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, node: getSettings().node !== false })); };
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
+    if (m && m.egress) { if (getSettings().node !== false) node.handle(m.egress); else ws.send(JSON.stringify({ egress: { type: "egress_fail", id: m.egress.id, error: "this device is switched off for routes" } })); return; }
     if (!m || !m.msg) return;
     const send = (msg) => { try { ws.send(JSON.stringify({ to: m.from, msg })); } catch {} };
     if (m.msg.type === "remote_hello") {
@@ -163,7 +173,27 @@ ipcMain.handle("verxl:agent-info", (event) => { guard(event); return { deviceId:
 ipcMain.handle("verxl:agent-settings", (event, patch) => {
   guard(event);
   const p = {}; if (patch && typeof patch.autostart === "boolean") p.autostart = patch.autostart; if (patch && typeof patch.background === "boolean") p.background = patch.background;
-  return saveSettings(p);
+  if (patch && typeof patch.node === "boolean") p.node = patch.node;
+  if (patch && typeof patch.name === "string") p.name = patch.name.trim().slice(0, 60);
+  const out = saveSettings(p);
+  if ("node" in p && relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ node_status: { node: p.node } })); } catch {} }
+  if ("name" in p && relay) { relayToken = ""; try { relay.close(); } catch {} } // reconnect with the new name
+  updateTray();
+  return out;
+});
+// The page hands its sign-in to the app on every load, so this device works as a node without opening Code.
+ipcMain.handle("verxl:node-signin", async (event, token) => {
+  guard(event);
+  token = String(token || "");
+  if (!token.startsWith("vtok_")) return { ok: false };
+  if (token !== loadToken()) saveToken(token);
+  if (relayDeadToken && relayDeadToken !== token) relayDeadToken = "";
+  void startRelay(token);
+  return { ok: true };
+});
+ipcMain.handle("verxl:node-info", (event) => {
+  guard(event);
+  return { deviceId: deviceId().id, name: deviceName(), node: getSettings().node !== false, connected: Boolean(relay && relay.readyState === 1), busy: node.busy(), recent: nodeLog.slice(0, 10) };
 });
 ipcMain.handle("verxl:agent-pick-folder", async (event) => {
   guard(event);
@@ -215,7 +245,7 @@ function makeTray() {
   try {
     const img = nativeImage.createFromPath(path.join(__dirname, "build", "icon.png")).resize({ width: 18, height: 18 });
     tray = new Tray(img);
-    tray.setToolTip("Verxl — Code keeps running");
+    updateTray();
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: "Open Verxl", click: () => showWindow() },
       { type: "separator" },
@@ -223,6 +253,12 @@ function makeTray() {
     ]));
     tray.on("click", () => showWindow());
   } catch {}
+}
+function updateTray() {
+  if (!tray) return;
+  const on = getSettings().node !== false;
+  const last = nodeLog[0];
+  tray.setToolTip(`Verxl — ${on ? (relay && relay.readyState === 1 ? "this device carries your routes" : "connecting…") : "routes off on this device"}${last ? ` · last call ${new Date(last.at).toLocaleTimeString()}` : ""}`);
 }
 function showWindow() { const w = BrowserWindow.getAllWindows()[0]; if (w) { w.show(); w.focus(); } else createWindow(); }
 
@@ -268,8 +304,10 @@ function createWindow() {
 app.on("before-quit", () => { quitting = true; if (agent) agent.pi.close(); });
 app.whenReady().then(() => {
   // signed in before: start Code and remote control right away, even with no window
+  // start at login unless the person switched it off (the default is on, so this device can carry their routes)
+  if (app.isPackaged) { try { app.setLoginItemSettings({ openAtLogin: Boolean(getSettings().autostart), openAsHidden: true, args: ["--hidden"] }); } catch {} }
   const t = loadToken();
-  if (t) startAgent({ token: t }).catch(() => {});
+  if (t) { void startRelay(t); startAgent({ token: t }).catch(() => {}); }
   if (getSettings().background) makeTray();
   if (!process.argv.includes("--hidden") && !app.getLoginItemSettings().wasOpenedAsHidden) createWindow();
   app.on("activate", () => {
