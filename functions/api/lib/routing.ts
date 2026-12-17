@@ -683,7 +683,72 @@ export async function routingStats(userId: string, hours: number) {
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted')
         ORDER BY e.created_at DESC LIMIT 30`, params),
   ]);
-  return { hours: h, generated_at: new Date().toISOString(), models, providers, apps, profiles, timeline, recent_failures: recentFails };
+  // Day-by-day history for the whole period (hourly buckets are only useful for a day or two).
+  const daily = await queryPg(
+    `SELECT date_trunc('day', created_at) AS day,
+            count(*) FILTER (WHERE outcome = 'ok') AS ok,
+            count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','busy')) AS failed
+       FROM routing_events WHERE user_id = $1 AND created_at > now() - $2::interval AND provider_id IS NOT NULL
+      GROUP BY 1 ORDER BY 1`, params);
+  // Last few attempts per model, newest first: a model whose recent tries all failed is flagged even
+  // when it was fine earlier in the period (free models get retired without notice).
+  const lastTries = await queryPg<{ provider_id: string; model: string; outcomes: string[]; status_codes: (number | null)[]; details: (string | null)[] }>(
+    `SELECT provider_id, model, array_agg(outcome ORDER BY created_at DESC) AS outcomes,
+            array_agg(status_code ORDER BY created_at DESC) AS status_codes, array_agg(detail ORDER BY created_at DESC) AS details
+       FROM (SELECT provider_id, model, outcome, status_code, detail, created_at,
+                    row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS n
+               FROM routing_events
+              WHERE user_id = $1 AND provider_id IS NOT NULL AND created_at > now() - interval '30 days'
+                AND outcome NOT IN ('skip','handoff','retry','compacted','busy')) t
+      WHERE n <= 5 GROUP BY 1, 2`, [userId]);
+  const tries = new Map(lastTries.map((r) => [`${r.provider_id}|${r.model}`, r]));
+  for (const m of models as any[]) {
+    Object.assign(m, modelStatus(m, tries.get(`${m.provider_id}|${m.model}`)));
+  }
+  const served = (profiles as any[]).reduce((a, p) => a + Number(p.served || 0), 0);
+  const failedReq = (profiles as any[]).reduce((a, p) => a + Number(p.failed || 0), 0);
+  const okLat = (models as any[]).filter((m) => m.ttft_median_ms != null);
+  const summary = {
+    requests: served + failedReq,
+    served,
+    failed: failedReq,
+    success_rate: served + failedReq ? served / (served + failedReq) : null,
+    median_ms: okLat.length ? okLat.map((m) => Number(m.ttft_median_ms)).sort((a, b) => a - b)[Math.floor(okLat.length / 2)] : null,
+    not_working: (models as any[]).filter((m) => m.status === "not_working").length,
+    failing: (models as any[]).filter((m) => m.status === "failing").length,
+  };
+  return { hours: h, generated_at: new Date().toISOString(), summary, models, providers, apps, profiles, timeline, daily, recent_failures: recentFails };
+}
+
+// "working" | "failing" | "not_working" | "idle", with a plain-language reason.
+// not_working: the provider says the model is gone or refuses it, or the last 3+ tries all failed and none
+// succeeded since. failing: most recent tries failed but it still answers sometimes.
+export function modelStatus(m: any, last?: { outcomes: string[]; status_codes: (number | null)[]; details: (string | null)[] }) {
+  const outcomes = last?.outcomes || [];
+  const codes = last?.status_codes || [];
+  const detail = (last?.details || []).find((d) => d) || "";
+  const goneish = (o: string, c: number | null) => o === "gone" || c === 404 || (o === "refused" && c !== 429) || /model.{0,40}(not found|not exist|no longer|deprecat|retired|unavailable|not supported)/i.test(detail);
+  if (outcomes.length && goneish(outcomes[0], codes[0] ?? null) && outcomes.slice(0, 2).every((o, i) => o !== "ok" && goneish(o, codes[i] ?? null))) {
+    const c = codes[0];
+    return { status: "not_working", status_reason:
+      c === 404 || outcomes[0] === "gone" ? "The provider no longer offers this model (404): retired or renamed."
+      : c === 402 ? "The provider wants payment for it (402): no longer free, or the account is out of credit."
+      : c === 401 || c === 403 ? "The provider refuses it for this key (401/403)."
+      : `The provider says the model is unavailable${detail ? `: ${detail.slice(0, 120)}` : "."}` };
+  }
+  const streak = outcomes.findIndex((o) => o === "ok");
+  const failedInARow = streak === -1 ? outcomes.length : streak;
+  if (failedInARow >= 3) {
+    const kinds = [...new Set(outcomes.slice(0, failedInARow))].join(", ").replace(/_/g, " ");
+    return { status: "not_working", status_reason: `Its last ${failedInARow} tries all failed (${kinds}).` };
+  }
+  const attempts = Number(m.attempts || 0);
+  const ok = Number(m.ok || 0);
+  if (attempts >= 3 && ok / attempts < 0.5) {
+    return { status: "failing", status_reason: `Only ${Math.round((100 * ok) / attempts)}% of tries answered in this period.` };
+  }
+  if (!attempts) return { status: "idle", status_reason: "Not called in this period." };
+  return { status: "working", status_reason: "" };
 }
 
 // ---------------------------------------------------------------- provider test
@@ -733,4 +798,4 @@ export async function requireCaller(request: Request): Promise<Caller | Response
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 export const lastFour = (key: string) => (key.length > 4 ? key.slice(-4) : "****");
-export const _forTests = { healthOf, capReason, outcomeOf, hashSha256, peekStream };
+export const _forTests = { healthOf, capReason, outcomeOf, hashSha256, peekStream, modelStatus };
