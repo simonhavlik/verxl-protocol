@@ -1724,7 +1724,7 @@ main();`,
                 )}
               </div>
               <div className="text-[11px] font-sans text-[#8b989e]">
-                {user.total_deposited_usd >= 1.0 ? "Signed in · ready to use" : "Signed in · add $1 to create your first key"}
+                Signed in · Bonsai is free for now
               </div>
             </div>
           </div>
@@ -1853,7 +1853,7 @@ main();`,
           <div className="text-[10px] text-slate-400 border-t border-slate-800/80 pt-2 flex items-center justify-between">
             <span>USDC on Arbitrum, under $0.01 per transfer</span>
             <span className={user && Number(user.total_deposited_usd || 0) >= 1.0 ? "text-emerald-400 font-bold" : "text-amber-400 font-bold"}>
-              {user && Number(user.total_deposited_usd || 0) >= 1.0 ? "Keys unlocked" : "Add $1 to unlock keys"}
+              {user && Number(user.total_deposited_usd || 0) >= 1.0 ? "Ready for paid models" : "Not needed for Bonsai or your own models"}
             </span>
           </div>
         </div>
@@ -1886,7 +1886,7 @@ main();`,
               <span>API keys</span>
             </h3>
             <p className="text-[11px] text-slate-400 font-sans">
-              One key works in any app that speaks the OpenAI API. Give each app its own key, so you can see what it spends and revoke it alone. Your first key needs <strong className="text-white">$1</strong> added.
+              One key works in any app that speaks the OpenAI API. Give each app its own key, so you can see what it spends and revoke it alone. Keys are free: use them with Bonsai (free for now), your own routes, or models on your own computer.
             </p>
           </div>
 
@@ -1900,9 +1900,9 @@ main();`,
             />
             <button
               onClick={handleCreateKey}
-              disabled={!user || Number(user.total_deposited_usd || 0) < 1.0 || creatingKey}
+              disabled={!user || creatingKey}
               className="px-3 py-1.5 rounded-[2px] bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition"
-              title={!user || Number(user.total_deposited_usd || 0) < 1.0 ? "Deposit at least $1.00 to unlock key creation" : "Generate new production key"}
+              title="Create a new API key"
             >
               {creatingKey ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Key className="w-3.5 h-3.5" />}
               <span>+ Create Key</span>
@@ -1946,7 +1946,7 @@ main();`,
           <div className="text-center py-6 text-xs text-slate-400">
             Authenticate with institutional email above to view and manage API keys.
           </div>
-        ) : Number(user.total_deposited_usd || 0) < 1.0 ? (
+        ) : false ? (
           <div className="bg-[#05070b] border border-amber-500/30 rounded-[2px] p-4 text-center space-y-2">
             <AlertTriangle className="w-5 h-5 text-amber-400 mx-auto" />
             <div className="text-xs font-bold text-white uppercase tracking-wider">
