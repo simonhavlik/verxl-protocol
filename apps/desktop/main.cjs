@@ -56,12 +56,21 @@ function saveSettings(patch) {
   app.setLoginItemSettings({ openAtLogin: Boolean(settings.autostart), openAsHidden: true, args: ["--hidden"] });
   return settings;
 }
+// The sign-in token. On macOS it lives in a file only this user can read: the app isn't Apple-signed yet, so the
+// Keychain treats every update as a new app and would ask for access again after each one. Windows (DPAPI) and Linux
+// keep using the OS's own encryption, which never asks.
+const TOKEN_FILE = () => path.join(DATA(), "token");
 function saveToken(token) {
+  if (process.platform === "darwin") { try { fs.writeFileSync(TOKEN_FILE(), token, { mode: 0o600 }); fs.chmodSync(TOKEN_FILE(), 0o600); fs.rmSync(path.join(DATA(), "token.bin"), { force: true }); } catch {} return; }
   try { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(path.join(DATA(), "token.bin"), safeStorage.encryptString(token)); } catch {}
 }
 function loadToken() {
+  if (process.platform === "darwin") { try { return fs.readFileSync(TOKEN_FILE(), "utf8").trim(); } catch { return ""; } }
   try { return safeStorage.decryptString(fs.readFileSync(path.join(DATA(), "token.bin"))); } catch { return ""; }
 }
+// Chromium also keeps a Keychain key for its cookie store; the app signs in with its own token, so a fixed local key
+// is enough and nothing asks for the Keychain at all.
+if (process.platform === "darwin") app.commandLine.appendSwitch("use-mock-keychain");
 function deviceId() {
   const f = path.join(DATA(), "device-id");
   let d = ""; try { d = fs.readFileSync(f, "utf8"); } catch { d = crypto.randomUUID(); fs.writeFileSync(f, d); }
@@ -399,7 +408,7 @@ app.whenReady().then(() => {
   if (t) { void startRelay(t); startAgent({ token: t }).catch(() => {}); }
   if (getSettings().background) makeTray();
   updater.start();
-  if (!process.argv.includes("--hidden") && !app.getLoginItemSettings().wasOpenedAsHidden) createWindow();
+  if (!t || (!process.argv.includes("--hidden") && !app.getLoginItemSettings().wasOpenedAsHidden)) createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
