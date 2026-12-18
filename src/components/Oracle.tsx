@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Activity, CheckCircle2, XCircle, Clock, Radar } from "lucide-react";
 
 type Hour = { n: number; ok: number; busy: number };
-type Row = { id: string; name: string; provider: string; kind: string; checks_24h: number; uptime_24h: number | null; correct_24h: number | null; p50_ms: number | null; p90_ms: number | null; hours: Hour[];
+type Row = { id: string; name: string; provider: string; kind: string; paused?: boolean; checks_24h: number; uptime_24h: number | null; correct_24h: number | null; p50_ms: number | null; p90_ms: number | null; hours: Hour[];
   last: { at: string; ok: boolean; correct: boolean; status: number; ms: number; note: string } | null };
 type Data = { updated: string | null; next_round_in_s: number; models: Row[]; shared: { id: string; sellers: number; available: number; price_out: number }[] };
 
@@ -34,7 +34,8 @@ export const Oracle: React.FC = () => {
   }, []);
 
   const models = data?.models || [];
-  const checked = models.filter((m) => m.checks_24h);
+  const live = models.filter((m) => !m.paused);
+  const checked = live.filter((m) => m.checks_24h);
   const up = checked.filter((m) => m.last?.ok).length;
   const allChecks = models.reduce((n, m) => n + m.checks_24h, 0);
   const overall = allChecks ? models.reduce((n, m) => n + (m.uptime_24h || 0) * m.checks_24h, 0) / allChecks : null;
@@ -50,7 +51,7 @@ export const Oracle: React.FC = () => {
           </p>
         </div>
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-white/10 bg-white/10">
-          {[["Answering now", data ? `${up}/${checked.length || models.length}` : "…"], ["Uptime · 24 h", pct(overall)], ["Checks · 24 h", data ? String(allChecks) : "…"]].map(([k, v]) => (
+          {[["Answering now", data ? `${up}/${checked.length || live.length}` : "…"], ["Uptime · 24 h", pct(overall)], ["Checks · 24 h", data ? String(allChecks) : "…"]].map(([k, v]) => (
             <div key={k} className="bg-[#0a0f14] p-4"><div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">{k}</div><div className="mt-1.5 font-mono text-[26px] leading-none text-white">{v}</div></div>
           ))}
           <div className="col-span-3 flex items-center justify-between bg-[#0a0f14] px-4 py-2 font-mono text-[10.5px] text-[#65737b]">
@@ -71,13 +72,13 @@ export const Oracle: React.FC = () => {
             <button type="button" onClick={() => setOpen(open === m.id ? null : m.id)} className="grid w-full grid-cols-[minmax(0,1.6fr)_120px_86px_86px_86px_150px] items-center gap-3 px-4 py-3 text-left transition hover:bg-white/[0.02] max-lg:grid-cols-[minmax(0,1fr)_80px_130px]">
               <span className="min-w-0">
                 <span className="flex items-center gap-2">
-                  {!m.last ? <Clock className="h-4 w-4 shrink-0 text-[#65737b]" /> : m.last.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-[#b8f6dd]" /> : m.last.note === "busy" ? <Activity className="h-4 w-4 shrink-0 text-[#d9c99a]" /> : <XCircle className="h-4 w-4 shrink-0 text-[#e39a9a]" />}
+                  {m.paused ? <Clock className="h-4 w-4 shrink-0 text-[#4c585e]" /> : !m.last ? <Clock className="h-4 w-4 shrink-0 text-[#65737b]" /> : m.last.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-[#b8f6dd]" /> : m.last.note === "busy" ? <Activity className="h-4 w-4 shrink-0 text-[#d9c99a]" /> : <XCircle className="h-4 w-4 shrink-0 text-[#e39a9a]" />}
                   <span className="truncate text-[14px] text-white">{m.name}</span>
                   <span className={`shrink-0 px-1.5 font-mono text-[9px] ${KIND[m.kind] || "bg-white/10 text-white"}`}>{m.kind}</span>
                 </span>
                 <span className="mt-0.5 block truncate pl-6 font-mono text-[10.5px] text-[#65737b]">{m.provider}</span>
               </span>
-              <span className="font-mono text-[11px] text-[#8b989e] max-lg:hidden">{m.last ? `${ago(m.last.at)} · ${m.last.ok ? secs(m.last.ms) : m.last.note === "busy" ? "busy" : "failed"}` : "waiting"}</span>
+              <span className="font-mono text-[11px] text-[#8b989e] max-lg:hidden">{m.paused ? "Temporarily disabled" : m.last ? `${ago(m.last.at)} · ${m.last.ok ? secs(m.last.ms) : m.last.note === "busy" ? "busy" : "failed"}` : "waiting"}</span>
               <span className="text-right font-mono text-[12.5px] text-white max-lg:hidden">{pct(m.uptime_24h)}</span>
               <span className="text-right font-mono text-[12.5px] text-white max-lg:hidden">{pct(m.correct_24h)}</span>
               <span className="text-right font-mono text-[12.5px] text-white">{secs(m.p50_ms)}</span>

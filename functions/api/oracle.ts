@@ -6,6 +6,7 @@ import { CORS_HEADERS } from "./lib/auth";
 import { db } from "./lib/db";
 import { getCatalog, providerChatUrl } from "./lib/modelCatalog";
 import { marketNow } from "./lib/market";
+import { isTempDisabled } from "../../src/lib/tempModels";
 
 const ROUND_MS = 10 * 60 * 1000;
 const WORD = "lighthouse";
@@ -41,14 +42,14 @@ async function probe(t: Target) {
     const msg = j?.choices?.[0]?.message || {};
     const text = String(msg.content || "");
     const busy = r.status === 503 || r.status === 429;
-    return { ok: r.ok && Boolean(text || msg.reasoning_content || msg.reasoning), correct: text.toLowerCase().includes(WORD), status: r.status, ms, note: busy ? "busy" : r.ok ? text.slice(0, 80) : String(j?.error?.message || j?.error || "").slice(0, 120) };
+    return { ok: r.ok && Boolean(text || msg.reasoning_content || msg.reasoning), correct: text.toLowerCase().includes(WORD), status: r.status, ms, note: busy ? "busy" : r.ok ? text.slice(0, 80) : r.status === 401 || r.status === 403 ? "provider refused the request" : `error ${r.status}` };
   } catch (e: any) {
-    return { ok: false, correct: false, status: 0, ms: Date.now() - started, note: String(e?.name === "TimeoutError" ? "timed out after 45 s" : e?.message || e).slice(0, 120) };
+    return { ok: false, correct: false, status: 0, ms: Date.now() - started, note: e?.name === "TimeoutError" ? "timed out after 45 s" : "no response" };
   }
 }
 
 async function round(env: any) {
-  const list = await targets(env);
+  const list = (await targets(env)).filter((t) => !isTempDisabled(t.id));
   const results = await Promise.all(list.map(async (t) => ({ t, r: await probe(t) })));
   for (const { t, r } of results) {
     await db.prepare("INSERT INTO oracle_probes (model, provider, ok, correct, status, ms, note) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(t.id, t.provider, r.ok, r.correct, r.status, r.ms, r.note).run();
@@ -78,7 +79,8 @@ export const onRequestGet: PagesFunction = async (context) => {
       return { n: inH.length, ok: inH.filter((r) => r.ok).length, busy: inH.filter((r) => r.note === "busy").length };
     });
     const l = mine[mine.length - 1];
-    return { id: t.id, name: t.name, provider: t.provider, kind: t.kind, last: l ? { at: l.at, ok: l.ok, correct: l.correct, status: l.status, ms: l.ms, note: l.note } : null,
+    if (isTempDisabled(t.id)) return { id: t.id, name: t.name, provider: t.provider, kind: t.kind, paused: true, last: null, checks_24h: 0, uptime_24h: null, correct_24h: null, p50_ms: null, p90_ms: null, hours: hours.map(() => ({ n: 0, ok: 0, busy: 0 })) };
+    return { id: t.id, name: t.name, provider: t.provider, kind: t.kind, paused: false, last: l ? { at: l.at, ok: l.ok, correct: l.correct, status: l.status, ms: l.ms, note: l.note } : null,
       checks_24h: mine.length, uptime_24h: mine.length ? oks.length / mine.length : null, correct_24h: mine.length ? mine.filter((r) => r.correct).length / mine.length : null, p50_ms: q(0.5), p90_ms: q(0.9), hours };
   });
   let shared: any[] = [];
