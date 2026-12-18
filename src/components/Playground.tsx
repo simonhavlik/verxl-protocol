@@ -116,7 +116,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
         <button type="button" onClick={() => setPicker(true)} className="flex min-w-[120px] max-w-[260px] shrink items-center gap-2 rounded-lg border border-white/12 px-3 py-1.5 text-[13px] text-white transition hover:border-white/30">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: locked ? "#65737b" : "#b8f6dd" }} /><span className="truncate">{name}</span>{locked && <Lock className="h-3 w-3 text-[#65737b]" />}<ChevronDown className="h-3.5 w-3.5 text-[#65737b]" />
         </button>
-        {info && <span className="hidden font-mono text-[10.5px] text-[#65737b] md:inline">{info.price_in != null ? `$${info.price_in} in · $${info.price_out} out per 1M` : ""}{info.context ? ` · ${Math.round(info.context / 1024)}k context` : ""}</span>}
+        {info && <span className="hidden font-mono text-[10.5px] text-[#65737b] md:inline">{info.price_in != null ? (Number(info.price_in) === 0 && Number(info.price_out) === 0 ? "free" : `$${info.price_in} in · $${info.price_out} out per 1M`) : ""}{info.context ? ` · ${Math.round(info.context / 1024)}k context` : ""}</span>}
         <div className="ml-auto flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5">
           {([["response", "Response", MessageSquare], ["code", "Code", Code2]] as const).map(([id, l, I]) => (
             <button key={id} type="button" onClick={() => setView(id)} aria-label={l} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 sm:px-3 text-[12.5px] transition ${view === id ? "bg-white/10 text-white" : "text-[#8b989e] hover:text-white"}`}><I className="h-3.5 w-3.5" /><span className="max-sm:hidden">{l}</span></button>

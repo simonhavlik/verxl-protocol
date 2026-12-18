@@ -6,6 +6,7 @@ import { db, queryPg } from "../api/lib/db";
 import { ensureSchema, identify } from "../api/lib/routing";
 import { marketNow } from "../api/lib/market";
 import { localModel } from "../api/lib/localModels";
+import { bonsaiPrice } from "../api/lib/settings";
 
 interface Env {}
 
@@ -52,7 +53,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       id: "qwen3.5-4b-uncensored-64k",
       object: "model",
       created: 1730000000,
-      owned_by: "verxl-team-bulbasaur",
+      owned_by: "verxl",
       permission: [],
       root: "qwen3.5-4b-uncensored-64k",
       context_window: 65536,
@@ -206,14 +207,14 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       id: "bonsai-2.5-27b",
       object: "model",
       created: 1795800000,
-      owned_by: "verxl-team-bulbasaur",
+      owned_by: "verxl",
       permission: [],
       root: "bonsai-2.5-27b",
       context_window: 24576,
       context_length: 24576,
       max_model_len: 24576,
       context_display: "24,576 tokens (24K)",
-      tier: "Temporary · Bulbasaur Bare-Metal GPU (Ternary Bonsai 2.5 27B with MTP drafting, Qwen3.8-27B base)",
+      tier: "Verxl GPU, Prague (Ternary Bonsai 2.5 27B, Qwen3.8-27B base)",
       is_official_bridge: false,
       capabilities: MODEL_CAPABILITIES,
       parameters: MODEL_PARAMETERS,
@@ -226,6 +227,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       },
     }];
   }
+
+  // Bonsai's live price comes from the admin setting (0 = free), whichever list it came from.
+  try {
+    const bp = await bonsaiPrice();
+    models = models.map((m: any) => m.id !== "bonsai-2.5-27b" ? m : {
+      ...m, owned_by: "verxl", free: !(bp.in > 0 || bp.out > 0),
+      pricing: { ...(m.pricing || {}), prompt_usd_per_1m: bp.in, cached_prompt_usd_per_1m: bp.in, completion_usd_per_1m: bp.out },
+    });
+  } catch { /* keep listed price */ }
 
   // The caller's own routes (Console → Routes) are models too, but only for them: listed when a key or session is sent.
   try {
