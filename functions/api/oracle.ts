@@ -23,6 +23,7 @@ async function targets(env: any): Promise<Target[]> {
   const node1 = { "Content-Type": "application/json", Authorization: `Bearer ${env?.NODE1_API_KEY || ""}`, "X-If-Busy": "skip" };
   const out: Target[] = [{ id: "bonsai-2.5-27b", name: "Bonsai 2.5 27B", provider: "Verxl · bulbasaur", kind: "verxl", url: "https://node1.verxl.com/v1/chat/completions", headers: node1, upstream: "bonsai-2.5-27b" }];
   for (const m of (await getCatalog()).values()) {
+    if (m.isOfficialBridge) continue; // official APIs cost real money per call; the oracle never probes them
     const isNode1 = (m.baseUrl || "").trim().toLowerCase() === "node1";
     const url = isNode1 ? "https://node1.verxl.com/v1/chat/completions" : providerChatUrl(m.baseUrl);
     if (!url || out.some((t) => t.id === m.id)) continue;

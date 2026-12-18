@@ -47,7 +47,7 @@ export const Oracle: React.FC = () => {
           <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#65737b]"><Radar className="h-3.5 w-3.5 text-[#b8f6dd]" />Quality oracle</div>
           <h1 className="mt-3 text-[44px] font-medium leading-[0.95] tracking-[-0.045em] text-white sm:text-[60px]">Every model,<br /><span className="text-[#8fa39b]">checked every ten minutes.</span></h1>
           <p className="mt-5 max-w-[56ch] text-[15.5px] leading-relaxed text-[#8b989e]">
-            The oracle sends each model Verxl serves the same question with a known answer. It records whether the model answered, whether the answer was right, and how long it took. A model that is up but busy counts as busy, not down. You see the raw results below.
+            The oracle sends each model running on Verxl hardware or a community provider the same question with a known answer. It records whether the model answered, whether the answer was right, and how long it took. A model that is up but busy counts as busy, not down. You see the raw results below.
           </p>
         </div>
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-white/10 bg-white/10">
