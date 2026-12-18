@@ -1,6 +1,6 @@
 import { db } from "./db";
 
-export const LEGAL_VERSION = "2026-10-31";
+export const LEGAL_VERSION = "2026-12-18";
 
 let ready = false;
 

@@ -198,7 +198,7 @@ export const Console: React.FC = () => {
   // Provider Payout State
   const [showPayoutModal, setShowPayoutModal] = useState(false);
   const [payoutProviderId, setPayoutProviderId] = useState("bulbasaur-prague-01");
-  const [payoutAddress, setPayoutAddress] = useState("0x911C47E439971FE9f8487D43c659C990CE0589d7");
+  const [payoutAddress, setPayoutAddress] = useState("");
   const [payoutAmount, setPayoutAmount] = useState<number>(2.5);
   const [payoutPendingBalance, setPayoutPendingBalance] = useState<number>(12.45);
   const [submittingPayout, setSubmittingPayout] = useState(false);
@@ -430,7 +430,7 @@ export const Console: React.FC = () => {
   // Fetch Provider Info for Payout Drawer
   const fetchProviderStats = async (id: string) => {
     try {
-      const res = await fetch(`/api/provider/payout?provider_id=${encodeURIComponent(id)}`);
+      const res = await fetch(`/api/provider/payout?provider_id=${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
         const data = (await res.json()) as any;
         if (data.provider) {
@@ -1216,12 +1216,8 @@ export const Console: React.FC = () => {
     try {
       const res = await fetch("/api/provider/payout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider_id: payoutProviderId,
-          amount_usd: payoutAmount,
-          payout_address: payoutAddress.trim(),
-        }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ provider_id: payoutProviderId, amount_usd: payoutAmount }),
       });
       const data = (await res.json()) as any;
       if (res.ok) {
@@ -1684,7 +1680,7 @@ null
           <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3 px-5 py-4`}>
             <div className="flex items-start gap-3">
               <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#e9c98a]" />
-              <div><div className="text-[13.5px] font-medium text-white">Protect your account</div><div className="text-[13px] text-white/50">Add two-factor sign-in so new keys and withdrawals need your phone too.</div></div>
+              <div><div className="text-[13.5px] font-medium text-white">Protect your account</div><div className="text-[13px] text-white/50">Add two-factor sign-in so new keys and payouts need your phone too.</div></div>
             </div>
             <button type="button" onClick={() => setTab("security")} className={ui.secondary}>Set up</button>
           </div>
@@ -2353,23 +2349,24 @@ null
         </div>
       </>)}
       {tabShown === "billing" && (<>
-        {pageHead("Billing", "Your balance is USDC on Arbitrum. Calls draw from it; providers get 99.5% and Verxl keeps 0.5%.", <button type="button" onClick={() => setShowDepositModal(true)} className={ui.primary}><Plus className="h-4 w-4" />Add funds</button>)}
+        {pageHead("Billing", "Pay in USDC on Arbitrum and get prepaid credit, 1 USD for each USDC. Calls draw from your credit.", <button type="button" onClick={() => setShowDepositModal(true)} className={ui.primary}><Plus className="h-4 w-4" />Add funds</button>)}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className={`${ui.card} p-5`}>
-            <div className="text-[12.5px] text-white/50">Balance</div>
+            <div className="text-[12.5px] text-white/50">Credit</div>
             <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">{money(Number(user.balance_usd || 0))}</div>
-            <div className="mt-1 text-[12.5px] text-white/40">Transfers on Arbitrum cost under $0.01</div>
+            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40"><span>Unused credit can be refunded to the wallet that paid</span>
+              <a href={`mailto:support@verxl.com?subject=${encodeURIComponent("Refund of unused credit")}`} className={ui.link}>Ask for a refund</a></div>
           </div>
           <div className={`${ui.card} p-5`}>
             <div className="text-[12.5px] text-white/50">Earnings from sharing</div>
             <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">{providerNodes.length ? "Ready" : "None yet"}</div>
-            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40"><span>{providerNodes.length ? "Withdraw to your wallet from $1" : "Share a model to earn 95% of every token"}</span>
-              {providerNodes.length ? <button type="button" onClick={() => setShowPayoutModal(true)} className={ui.link}>Withdraw</button> : <a href="/share" className={ui.link}>Start sharing</a>}</div>
+            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40"><span>{providerNodes.length ? "Paid to your provider's payout address from $1" : "Share a model to earn 95% of every token"}</span>
+              {providerNodes.length ? <button type="button" onClick={() => setShowPayoutModal(true)} className={ui.link}>Request payout</button> : <a href="/share" className={ui.link}>Start sharing</a>}</div>
           </div>
         </div>
       </>)}
       {tabShown === "security" && (<>
-        {pageHead("Security", "How you sign in, and what protects your keys and withdrawals.")}
+        {pageHead("Security", "How you sign in, and what protects your keys and payouts.")}
         <div className={`${ui.card} divide-y divide-white/[0.06]`}>
           {[
             ["Wallet", user.wallet_address ? shortWallet(user.wallet_address) : "Not linked", user.wallet_address ? null : <button key="w" type="button" className={ui.secondary} onClick={async () => { try { const a = await connectMetaMask(); if (a?.[0]) await loginWithWallet(a[0]); } catch {} }}>Link wallet</button>],
@@ -2675,16 +2672,10 @@ null
                 <form onSubmit={handleRequestPayout} className="space-y-3">
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Payout Destination Address (Arbitrum L2)
+                      Paid to (USDC on Arbitrum)
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={payoutAddress}
-                      onChange={(e) => setPayoutAddress(e.target.value)}
-                      placeholder="0x..."
-                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
-                    />
+                    <div className="w-full bg-black/30 border border-white/[0.08] rounded-lg px-3 py-2 text-xs font-mono text-white/80 break-all">{payoutAddress || "No payout address saved on this provider yet"}</div>
+                    <p className="mt-1 text-[11px] text-slate-500">Payouts only go to the address saved on the provider. Change it in the provider's settings.</p>
                   </div>
 
                   <div>
