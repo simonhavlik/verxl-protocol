@@ -140,7 +140,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
                 <li><strong>No Disk Persistence:</strong> For signed-in API requests, raw prompt content, system instructions and completion tokens are streamed in-flight and are not written to disk or telemetry archives. Saved chats are stored only as envelopes encrypted in your browser. The one exception is the free demo without an account, described under the data we collect.</li>
                 <li><strong>No Machine Learning Training:</strong> Neither Verxl Protocol nor its edge routers harvest, store, or reuse user prompts to train or fine-tune neural networks or commercial AI models.</li>
-                <li><strong>Autonomous Edge Clearing:</strong> Only deterministic metadata (token counts, timestamp, fee calculation in basis points) is registered to our transaction ledger on Charizard PostgreSQL to settle provider balances.</li>
+                <li><strong>Autonomous Edge Clearing:</strong> Only deterministic metadata (token counts, timestamp, fee calculation in basis points) is recorded in our transaction ledger to settle provider balances.</li>
               </ul>
             </div>
 
@@ -648,11 +648,10 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 <span>Contact, Complaints & Alternative Dispute Resolution</span>
               </h2>
               <p>
-                Questions about these Terms: <code className="text-[#b8f6dd]">support@verxl.com</code>. Consumers may
-                also use the European Commission's Online Dispute Resolution platform at
-                <a className="text-[#b8f6dd] underline" href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer"> ec.europa.eu/consumers/odr</a>.
-                We are not obliged to participate in ADR but will consider a good-faith resolution first. The Czech
-                courts have jurisdiction subject to mandatory consumer protections.
+                Questions about these Terms: <code className="text-[#b8f6dd]">support@verxl.com</code>. If you are a consumer and we can't settle a complaint together, you can use out-of-court dispute
+                resolution at the Czech Trade Inspection Authority (Česká obchodní inspekce, Gorazdova 1969/24, 120 00 Prague 2,
+                <a className="text-[#b8f6dd] underline" href="https://adr.coi.cz" target="_blank" rel="noopener noreferrer"> adr.coi.cz</a>).
+                The Czech courts have jurisdiction, subject to the mandatory consumer protections of your country.
               </p>
             </div>
           </div>
@@ -709,7 +708,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] text-[10.5px] font-mono text-slate-400 space-y-1 mt-2">
                 <div className="text-white font-medium">Important Jurisdictional Separation: MiCA vs. Data Privacy (GDPR / AI Act)</div>
                 <p>
-                  Regulation (EU) 2023/1114 (MiCA) addresses exclusively crypto-assets, capital adequacy, and financial custody. It does <em>not</em> regulate prompt storage, AI weights, or user telemetry. In-transit prompt streaming and data protection are governed independently by <strong>GDPR (Regulation (EU) 2016/679)</strong> and the <strong>EU AI Act (Regulation (EU) 2024/1689)</strong>. As detailed in our Privacy Policy, while Verxl operates statelessly without disk persistence, third-party upstream model hosts maintain separate, independent data logging and storage practices on their own servers over which Verxl exercises no control.
+                  Regulation (EU) 2023/1114 (MiCA) addresses exclusively crypto-assets, capital adequacy, and financial custody. It does <em>not</em> regulate prompt storage, AI weights, or user telemetry. In-transit prompt streaming and data protection are governed independently by <strong>GDPR (Regulation (EU) 2016/679)</strong> and the <strong>EU AI Act (Regulation (EU) 2024/1689)</strong>. As detailed in our Privacy Policy, Verxl keeps prompts only where the Privacy Policy says it does (encrypted chats you save, and the public demo log for up to 12 months), and third-party upstream model hosts maintain separate, independent data logging and storage practices on their own servers over which Verxl exercises no control.
                 </p>
               </div>
             </div>
@@ -800,7 +799,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
                 <li>
-                  <strong>Exclusive IP Ownership (§ 2):</strong> 100.0% of all software source code, smart contracts (<code className="text-[#b8f6dd]">VerxlStakingRegistry.sol</code>, <code className="text-[#b8f6dd]">VerxlQualityOracle.sol</code>, <code className="text-[#b8f6dd]">VerxlToken.sol</code>), deterministic <code className="text-[#b8f6dd]">seed=42</code> verification algorithms, database schemas (PostgreSQL on Charizard), domains (<code className="text-[#b8f6dd]">verxl.com</code>), and technical whitepapers are the sole, exclusive, and undivided property of Šimon Havlík.
+                  <strong>Exclusive IP Ownership (§ 2):</strong> 100.0% of all software source code, smart contracts (<code className="text-[#b8f6dd]">VerxlStakingRegistry.sol</code>, <code className="text-[#b8f6dd]">VerxlQualityOracle.sol</code>, <code className="text-[#b8f6dd]">VerxlToken.sol</code>), deterministic <code className="text-[#b8f6dd]">seed=42</code> verification algorithms, database schemas, domains (<code className="text-[#b8f6dd]">verxl.com</code>), and technical whitepapers are the sole, exclusive, and undivided property of Šimon Havlík.
                 </li>
                 <li>
                   <strong>Attribution & Authorship Scope (§ 8):</strong> The Collaborators confirm that their advisory review, empirical testing, and strategy formulation operate in support of the protocol and do not constitute co-authorship (*spoluautorství*) over core software or contract source code under Section 8 of the Copyright Act.
@@ -819,7 +818,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               </h2>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
                 <li>
-                  <strong>100% Capital Provision:</strong> All operational expenses, domain acquisitions, server hosting costs (IONOS Charizard VM, Bulbasaur Prague Vulkan GPU node, Oracle Cloud Diglett VM, Cloudflare Workers edge proxy), and Web3 RPC nodes (Alchemy Ethereum & Arbitrum) are funded 100.0% by Šimon Havlík.
+                  <strong>100% Capital Provision:</strong> All operational expenses, domain acquisitions, server hosting costs (cloud servers, the Prague GPU node and the Cloudflare edge), and Web3 RPC nodes (Alchemy Ethereum & Arbitrum) are funded 100.0% by Šimon Havlík.
                 </li>
                 <li>
                   <strong>Complete Indemnification & Liability Release:</strong> Šimon Havlík assumes 100.0% of all commercial, regulatory (EU MiCA, GDPR, AI Act), operational, and financial liabilities. The Founding Collaborators are fully indemnified, held harmless, and released from any commercial or legal claims.
