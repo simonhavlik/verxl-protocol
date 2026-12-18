@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LOCAL_MODELS, canShare, contextFor, fits, usableMem, type Hardware, type LocalModel } from "../../functions/api/lib/localModels";
 import { useAuth } from "../context/AuthContext";
+import { ShareDevices } from "./ShareDevices";
 
 type Point = { at: string; price_in: number; price_out: number; providers: number };
 type MarketModel = LocalModel & { market_in: number; market_out: number; online: number; available: number; best_in: number | null; best_out: number | null;
@@ -119,16 +120,18 @@ export const SharePage: React.FC = () => {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const inApp = Boolean(prov());
+  const [latest, setLatest] = useState<string | null>(null);
+  useEffect(() => { fetch("/api/app/latest").then((r) => r.json()).then((j: any) => setLatest(j.version || null)).catch(() => {}); }, []);
 
   const loadMarket = useCallback(async () => {
-    try { const r = await fetch("/api/market"); const j: any = await r.json(); setMarket(j.models || []); } catch { setMarket((x) => x || []); }
+    try { const r = await fetch("/api/market", { cache: "no-store" }); const j: any = await r.json(); setMarket(j.models || []); } catch { setMarket((x) => x || []); }
   }, []);
   const loadInfo = useCallback(async () => { if (prov()) try { setInfo(await prov().info()); } catch (e: any) { setErr(String(e?.message || e)); } }, []);
   const loadMine = useCallback(async () => {
     if (!token) return;
     try { const r = await fetch("/api/market/mine", { headers: { Authorization: `Bearer ${token}` } }); if (r.ok) setMine(await r.json()); } catch {}
   }, [token]);
-  useEffect(() => { void loadMarket(); void loadInfo(); const t = setInterval(() => { void loadMarket(); void loadInfo(); }, 30000); return () => clearInterval(t); }, [loadMarket, loadInfo]);
+  useEffect(() => { void loadMarket(); void loadInfo(); const t = setInterval(() => { if (document.visibilityState === "visible") { void loadMarket(); void loadInfo(); } }, 8000); return () => clearInterval(t); }, [loadMarket, loadInfo]);
   useEffect(() => { void loadMine(); }, [loadMine]);
   useEffect(() => {
     const p = prov(); if (!p?.onProgress) return;
@@ -156,7 +159,12 @@ export const SharePage: React.FC = () => {
 
   const saveShare = async (patch: any) => {
     setErr("");
-    try { const r = await prov().share(patch); setInfo((cur) => (cur ? { ...cur, share: r.share, state: r.state, compliance: r.compliance || cur.compliance } : cur)); } catch (e: any) { setErr(String(e?.message || e)); }
+    try {
+      const r = await prov().share(patch); setInfo((cur) => (cur ? { ...cur, share: r.share, state: r.state, compliance: r.compliance || cur.compliance } : cur));
+      // show the change in the market and in "Your devices" right away, not on the next poll
+      window.dispatchEvent(new Event("verxl:share-changed"));
+      for (const ms of [1500, 4000, 9000]) setTimeout(() => void loadMarket(), ms);
+    } catch (e: any) { setErr(String(e?.message || e)); }
   };
   const toggleModel = async (m: LocalModel, on: boolean) => {
     if (!info || !hw) return;
@@ -361,7 +369,7 @@ export const SharePage: React.FC = () => {
       {/* ---------------- hero */}
       <section className="relative overflow-hidden rounded-[4px] border border-white/10 bg-[radial-gradient(900px_320px_at_20%_-80px,rgba(184,246,221,0.12),transparent_70%),radial-gradient(700px_300px_at_90%_0,rgba(154,184,217,0.08),transparent_70%)] p-6 sm:p-10">
         <div className="text-[11.5px] text-[#b8f6dd]/80">Verxl Share</div>
-        <h1 className="mt-3 max-w-3xl text-[34px] font-medium leading-[1.08] text-white sm:text-[52px]">Your computer is an AI provider.<span className="block text-[#8b989e]">It just didn't know yet.</span></h1>
+        <h1 className="mt-3 max-w-3xl text-[34px] font-medium leading-[1.08] text-white sm:text-[48px]">Share the models on your computer and earn per token</h1>
         <p className="mt-5 max-w-2xl text-[15px] leading-7 text-[#a9b6b2]">
           Share the models on your own Mac or PC with everyone on Verxl. Ollama runs them, the Verxl app carries the calls, and you keep
           <span className="text-white"> 95% of every token</span>. Price it 5% under the market and win the traffic, or set your own. Share only while you're away, so it never slows you down.
@@ -469,6 +477,8 @@ export const SharePage: React.FC = () => {
           {!token && <p className="mt-4 text-[12.5px] text-[#d9c99a]">Sign in to share: your earnings go to your Verxl account.</p>}
         </section>
       )}
+
+      {!inApp && <ShareDevices token={token} latest={latest} />}
 
       {/* ---------------- market / gallery */}
       <section id="market" className="mt-8">

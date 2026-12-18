@@ -1,6 +1,6 @@
 {
   "name": "verxl-desktop",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Verxl workspace \u2014 chat, code, routes and API",
   "author": "Verxl",
@@ -32,6 +32,7 @@
       "verxl-node.cjs",
       "provider.cjs",
       "compliance.cjs",
+      "updater.cjs",
       "package.json",
       "node_modules/**/*",
       "build/icon.png"

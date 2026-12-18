@@ -28,7 +28,7 @@ export const RoutesApp: React.FC = () => {
           </h1>
           <p className="text-[15px] text-[#8B989E] max-w-[52ch]">
             Sign in once, bring your subscriptions and API keys, and arrange them into routes. Every app and agent you run
-            then needs only one Verxl key. Free when you bring your own keys.
+            then needs only one Verxl key.
           </p>
           <ol className="grid gap-3 sm:grid-cols-3">
             {STEPS.map((s) => (

@@ -19,6 +19,6 @@ export const onRequestGet: PagesFunction = async (context) => {
     };
   });
   return new Response(JSON.stringify({ models, fee_bps: 50, updated: new Date().toISOString() }), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=20", "Access-Control-Allow-Origin": "*" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=4", "Access-Control-Allow-Origin": "*" },
   });
 };

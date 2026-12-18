@@ -5,6 +5,11 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("verxlNative", {
   platform: process.platform,
+  update: {
+    info: () => ipcRenderer.invoke("verxl:update-info"),
+    check: () => ipcRenderer.invoke("verxl:update-check"),
+    onState: (fn) => { const h = (_e, s) => fn(s); ipcRenderer.on("verxl:update-state", h); return () => ipcRenderer.removeListener("verxl:update-state", h); },
+  },
   request: (req) => ipcRenderer.invoke("verxl:provider-request", req),
   node: {
     signin: (token) => ipcRenderer.invoke("verxl:node-signin", String(token || "")),

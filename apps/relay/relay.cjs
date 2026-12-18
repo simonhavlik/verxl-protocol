@@ -169,6 +169,8 @@ function cleanVerified(x) {
   }
   return out;
 }
+const cleanStatus = (x) => ({ enabled: x.enabled === true, idle_only: x.idle_only === true, idle: x.idle === true, ollama_running: x.ollama_running === true,
+  ollama_ok: x.ollama_ok !== false, build_reason: str(x.build_reason, 200), chosen: Array.isArray(x.chosen) ? x.chosen.slice(0, 12).map((v) => str(v, 64)) : [] });
 /** Everyone sharing a model id with the same quantisation must serve the same files: the version most
  *  sharers run wins, the others stay out until they download it again. */
 function pins() {
@@ -231,6 +233,33 @@ async function handleServe(req, res) {
   send({ serve: { type: "serve", id: rid, model, body: typeof j.body === "string" ? j.body : "" } });
 }
 
+/** One plain answer to "is this device sharing, and if not, why not", for the Share page. */
+function shareState(h) {
+  if (!h || h.ws.readyState !== 1) return { state: "offline" };
+  if (String(h.platform).endsWith("-node")) return { state: "node" };
+  const st = h.status || {};
+  // 0.4.1 and older send no version and can't update themselves; 0.4.1 still shares, 0.4.0 can't
+  if (!h.version) {
+    const live = offered(h);
+    if (live.length) return { state: h.available ? "sharing" : "paused", update: true, models: live.map((id) => ({ id, ok: true, reason: "" })) };
+    return { state: "update", reason: "This copy of the Verxl app is too old to share. Update it once and it keeps itself current from then on." };
+  }
+  if (!st.enabled) return { state: "off" };
+  if (!st.ollama_running) return { state: "blocked", reason: "Ollama isn't running on this computer." };
+  if (st.ollama_ok === false) return { state: "blocked", reason: st.build_reason || "This Ollama build can't share. Install Ollama from ollama.com." };
+  const chosen = Array.isArray(st.chosen) ? st.chosen.slice(0, 12).map(String) : [];
+  if (!chosen.length) return { state: "blocked", reason: "No model picked to share yet." };
+  const live = offered(h);
+  const models = chosen.map((id) => {
+    const v = (h.verified || {})[id];
+    const ok = live.includes(id);
+    return { id, ok, reason: ok ? "" : !v ? "Checking…" : !v.ok ? (v.reason || "Didn't pass the check.") : "Other sharers run a different version of these files. Download the model again." };
+  });
+  if (!live.length) return { state: models.some((m) => m.reason === "Checking…") ? "checking" : "blocked", models };
+  if (!h.available) return { state: st.idle_only && !st.idle ? "waiting" : "paused", models };
+  return { state: "sharing", models };
+}
+
 function listDevices(uid) {
   const st = userState(uid);
   const b = users.get(uid);
@@ -238,8 +267,8 @@ function listDevices(uid) {
     sticky: st.sticky,
     devices: Object.entries(st.devices).map(([id, d]) => {
       const h = b && b.hosts.get(id);
-      return { id, name: d.name, platform: d.platform || "", node: h ? h.node : Boolean(d.node), online: Boolean(h && h.ws.readyState === 1),
-               last_seen: d.last_seen || null, last_ok: d.last_ok || null, served: d.served || 0 };
+      return { id, name: d.name, platform: d.platform || "", version: (h && h.version) || d.version || "", node: h ? h.node : Boolean(d.node), online: Boolean(h && h.ws.readyState === 1),
+               last_seen: d.last_seen || null, last_ok: d.last_ok || null, served: d.served || 0, share: shareState(h) };
     }).sort((a, z) => (Number(z.online) - Number(a.online)) || ((z.last_seen || 0) - (a.last_seen || 0))),
   };
 }
@@ -299,9 +328,10 @@ wss.on("connection", (ws, req) => {
         const name = String(h.name || "Computer").slice(0, 60);
         const platform = String(h.platform || "").slice(0, 20);
         const node = h.node === true;
-        b.hosts.set(id, { ws, name, node, platform, serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
+        const version = String(h.version || "").slice(0, 20);
+        b.hosts.set(id, { ws, name, node, platform, version, status: cleanStatus(h), serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
         const st = userState(uid);
-        st.devices[id] = { ...(st.devices[id] || {}), name, platform, node, last_seen: Date.now() };
+        st.devices[id] = { ...(st.devices[id] || {}), name, platform, version, node, last_seen: Date.now() };
         save();
         me = { uid, role: "host", id };
         tell(b);
@@ -328,7 +358,7 @@ wss.on("connection", (ws, req) => {
       else if (e.type === "egress_fail") p.onFail(e);
     } else if (m.provider_status) {
       const h = b.hosts.get(me.id);
-      if (h) { h.serves = cleanServes(m.provider_status.serves); h.verified = cleanVerified(m.provider_status.verified); h.available = m.provider_status.available === true; }
+      if (h) { h.serves = cleanServes(m.provider_status.serves); h.verified = cleanVerified(m.provider_status.verified); h.available = m.provider_status.available === true; h.status = cleanStatus(m.provider_status); tell(b); }
     } else if (m.node_status) {
       // the app switched "let my routes use this device" on or off
       const h = b.hosts.get(me.id);
