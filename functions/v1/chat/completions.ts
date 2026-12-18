@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: /v1/chat/completions
 // Non-Custodial OpenAI API Drop-in Proxy with 50 bps Protocol Fee & Real-time Balance Clearing
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
+import { demoModel } from "../../api/lib/settings";
 import { serveLocal } from "../../api/lib/market";
 import { tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
@@ -473,7 +474,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     //   rawModel.toLowerCase().includes("qwen") ||
     //   rawModel.toLowerCase().includes("uncensored") ||
     //   rawModel === "";
-    const isQwen = requestedModel === "bonsai-2.5-27b";
+    // The free demo runs the model the admin picked (Console → Admin → Demo). Requests for the old demo ids follow it.
+    const DEMO = await demoModel();
+    const LEGACY_DEMO = ["bonsai-2.5-27b", "qwen3.5-4b-uncensored-64k", "qwen3.5-4b-uncensored-32k", ""];
+    if (rawModel !== DEMO && (LEGACY_DEMO.includes(rawModel) || body.model === undefined)) {
+      if (SUPPORTED_MODELS.includes(DEMO)) { dynamicModel = null; requestedModel = DEMO.includes("bonsai") ? "bonsai-2.5-27b" : DEMO; }
+      else { const dm = await findCatalogModel(DEMO); if (dm) { dynamicModel = dm; requestedModel = dm.id; } }
+    }
+    const isQwen = requestedModel === DEMO || (dynamicModel ? dynamicModel.id === DEMO : false);
 
     if (!isQwen) {
       return new Response(
@@ -481,7 +489,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           error: {
             // TEMPORARY (2026-11-30): original message named qwen3.5-4b-uncensored-64k as the free demo model.
             // message: `Model '${rawModel}' requires an authenticated Verxl account with paid USDC balance. The free Playground is reserved strictly for 'qwen3.5-4b-uncensored-64k'. Deposit USDC at https://verxl.com/console or use Verxl Chat at https://verxl.com/chat to access DeepSeek V4.1 Flash and Xiaomi MiMo 2.6 Flash.`,
-            message: `Model '${rawModel}' requires a signed-in Verxl account. The free Playground currently runs only 'bonsai-2.5-27b' on the Prague bare-metal node. Sign in at https://verxl.com/chat.`,
+            message: `Model '${rawModel}' requires a signed-in Verxl account. The free demo runs '${DEMO}'. Sign in at https://verxl.com/chat.`,
             type: "insufficient_quota",
             code: "model_payment_required",
           },
@@ -627,7 +635,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   let upstreamEndpoints: Array<{ url: string; headers: Record<string, string>; modelName: string; timeoutMs?: number }> = [];
 
   if (dynamicModel) {
-    const url = providerChatUrl(dynamicModel.baseUrl);
+    // "node1" = Verxl's own router (bulbasaur): its URL and the server's key, never stored in the table.
+    const isNode1 = (dynamicModel.baseUrl || "").trim().toLowerCase() === "node1";
+    const url = isNode1 ? "https://node1.verxl.com/v1/chat/completions" : providerChatUrl(dynamicModel.baseUrl);
     if (!url) {
       return new Response(JSON.stringify({
         error: {
@@ -639,12 +649,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }), { status: 502, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
     }
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (dynamicModel.apiKey) headers.Authorization = `Bearer ${dynamicModel.apiKey}`;
+    if (isNode1) headers.Authorization = `Bearer ${(context.env as any)?.NODE1_API_KEY || ""}`;
+    else if (dynamicModel.apiKey) headers.Authorization = `Bearer ${dynamicModel.apiKey}`;
     upstreamEndpoints = [{
       url,
       headers,
       modelName: dynamicModel.modelId,
-      timeoutMs: 120000,
+      timeoutMs: isNode1 ? 600000 : 120000,
     }];
   } else if (requestedModel.includes("mimo") || requestedModel.includes("deepseek")) {
     const upstreamModel = requestedModel.includes("mimo")

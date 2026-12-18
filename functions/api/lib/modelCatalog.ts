@@ -61,7 +61,7 @@ export async function getCatalog(): Promise<Map<string, CatalogModel>> {
           providerName: (row as any).name || "verxl-provider",
           baseUrl: (row as any).base_url || null,
           apiKey: (row as any).api_key || null,
-          modelId: id.trim(),
+          modelId: typeof m.upstream_model === "string" && m.upstream_model.trim() ? m.upstream_model.trim() : id.trim(),
           contextWindow,
           promptRate: Number(m.prompt_rate ?? m.price_prompt_usd ?? 0.05),
           completionRate: Number(m.completion_rate ?? m.price_completion_usd ?? 0.10),

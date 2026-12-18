@@ -11,9 +11,9 @@ const TYPES = [
 ] as const;
 const when = (t: string) => { const d = new Date(t); return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`; };
 
-export const AdminLogs: React.FC = () => {
+export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; lockType?: boolean }> = ({ initialType = "demo", lockType = false }) => {
   const { token } = useAuth();
-  const [type, setType] = useState<(typeof TYPES)[number]["id"]>("demo");
+  const [type, setType] = useState<(typeof TYPES)[number]["id"]>(initialType);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -44,7 +44,7 @@ export const AdminLogs: React.FC = () => {
   return (
     <div className="rounded-[4px] border border-white/10 bg-[#0a0f14]">
       <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] p-3">
-        <div className="flex gap-1">
+        <div className={`flex gap-1 ${lockType ? "hidden" : ""}`}>
           {TYPES.map((t) => <button key={t.id} type="button" onClick={() => setType(t.id)} title={t.hint} className={`px-2.5 py-1 text-[12px] ${type === t.id ? "bg-[#b8f6dd] text-[#07110d]" : "text-[#a9b6b2] hover:text-white"}`}>{t.label}</button>)}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); void load(false); }} className="ml-auto flex items-center gap-2 border border-white/10 px-2 py-1">
@@ -64,28 +64,39 @@ export const AdminLogs: React.FC = () => {
           const id = String(r.id); const isOpen = open.has(id);
           return (
             <div key={id} className="border-b border-white/[0.05]">
+              {type === "demo" ? (
+                <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-4 px-4 py-3 max-md:grid-cols-1">
+                  <div className="space-y-1 font-mono text-[10.5px] text-[#65737b]">
+                    <div className="text-[#a9b6b2]">{when(r.created_at)}</div>
+                    <button type="button" onClick={() => { setQ(r.ip); setTimeout(() => void load(false), 0); }} className="block text-left text-[#b8f6dd] hover:underline" title="Show only this visitor">{r.ip}</button>
+                    <div>{[r.city, r.country].filter(Boolean).join(", ") || "—"}</div>
+                    <div className="truncate">{(r.site || r.origin || "").replace(/^https?:\/\//, "")}</div>
+                    <div className={r.outcome === "ok" ? "text-[#65737b]" : "text-[#e39a9a]"}>{r.outcome || "—"} · {r.model}</div>
+                  </div>
+                  <button type="button" onClick={() => toggle(id)} className="min-w-0 space-y-2 text-left">
+                    <div className="max-w-[85%] rounded-[10px] rounded-br-[3px] bg-[#b8f6dd]/10 px-3 py-2 text-[13px] leading-5 text-white"><div className={isOpen ? "whitespace-pre-wrap break-words" : "line-clamp-3 break-words"}>{r.prompt}</div></div>
+                    <div className="max-w-[92%] rounded-[10px] rounded-bl-[3px] bg-white/[0.04] px-3 py-2 text-[12.5px] leading-5 text-[#c9d3d1]"><div className={isOpen ? "whitespace-pre-wrap break-words" : "line-clamp-4 break-words"}>{r.response || <span className="text-[#65737b]">(no answer saved)</span>}</div></div>
+                    {isOpen && <div className="font-mono text-[10px] text-[#4c585e]">{r.user_agent}</div>}
+                  </button>
+                </div>
+              ) : (
+              <>
               <button type="button" onClick={() => toggle(id)} className="grid w-full grid-cols-[16px_150px_1fr_auto] items-center gap-3 px-3 py-2 text-left hover:bg-white/[0.03]">
                 {isOpen ? <ChevronDown className="h-3.5 w-3.5 text-[#65737b]" /> : <ChevronRight className="h-3.5 w-3.5 text-[#65737b]" />}
                 <span className="font-mono text-[10.5px] text-[#65737b]">{when(r.created_at)}</span>
                 <span className="truncate text-[12.5px] text-[#dfe7e4]">
-                  {type === "demo" ? r.prompt : type === "usage" ? `${r.model} · ${r.email || r.wallet_address || "unknown"}` : type === "routing" ? `${r.profile || "—"} → ${r.provider_id || "?"} ${r.model ? `(${r.model})` : ""} · ${r.email || ""}` : `local/${r.model_id} · ${r.caller || "?"} → ${r.device || "?"}`}
+                  {type === "usage" ? `${r.model} · ${r.email || r.wallet_address || "unknown"}` : type === "routing" ? `${r.profile || "—"} → ${r.provider_id || "?"} ${r.model ? `(${r.model})` : ""} · ${r.email || ""}` : `local/${r.model_id} · ${r.caller || "?"} → ${r.device || "?"}`}
                 </span>
                 <span className="font-mono text-[10.5px] text-[#8b989e]">
-                  {type === "demo" ? `${r.outcome || ""} · ${r.city || r.country || r.ip || ""}` : type === "usage" ? `$${Number(r.cost || 0).toFixed(5)}` : type === "routing" ? `${r.outcome}${r.status_code ? ` ${r.status_code}` : ""}${r.latency_ms ? ` · ${r.latency_ms} ms` : ""}` : `$${Number(r.cost || 0).toFixed(5)} · ${r.ms} ms`}
+                  {type === "usage" ? `$${Number(r.cost || 0).toFixed(5)}` : type === "routing" ? `${r.outcome}${r.status_code ? ` ${r.status_code}` : ""}${r.latency_ms ? ` · ${r.latency_ms} ms` : ""}` : `$${Number(r.cost || 0).toFixed(5)} · ${r.ms} ms`}
                 </span>
               </button>
               {isOpen && (
                 <div className="space-y-2 bg-[#070a0e] px-9 pb-3 pt-1">
-                  {type === "demo" ? (
-                    <>
-                      <div><div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">Question</div><pre className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-5 text-white">{r.prompt}</pre></div>
-                      <div><div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">Answer</div><pre className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-5 text-[#c9d3d1]">{r.response || "(no answer saved)"}</pre></div>
-                      <div className="font-mono text-[10.5px] text-[#65737b]">{r.model} · {r.ip} · {[r.city, r.region, r.country].filter(Boolean).join(", ")} · {r.site || r.origin} · {r.user_agent}</div>
-                    </>
-                  ) : (
                     <pre className="overflow-x-auto font-mono text-[11px] leading-5 text-[#c9d3d1]">{JSON.stringify(r, null, 2)}</pre>
-                  )}
                 </div>
+              )}
+              </>
               )}
             </div>
           );

@@ -64,13 +64,13 @@
             <div class="app-chats">
               <div class="chats-head"><span>Chats</span><span>＋</span></div>
               <div class="chats-group">Today</div>
-              <button class="chat-item active" type="button" data-scene="0">Settlement math<span>Qwen 3.5 · 64K</span></button>
-              <button class="chat-item" type="button" data-scene="1">Streaming client<span>DeepSeek V4.1</span></button>
-              <button class="chat-item" type="button" data-scene="2">Encrypted chat<span>Qwen 3.5 · 64K</span></button>
+              <button class="chat-item active" type="button" data-scene="0">Settlement math<span>Bonsai 2.5 27B</span></button>
+              <button class="chat-item" type="button" data-scene="1">Streaming client<span>LFM3 · shared</span></button>
+              <button class="chat-item" type="button" data-scene="2">Encrypted chat<span>Your ChatGPT route</span></button>
             </div>
             <div class="chat-main">
               <div class="chat-head">
-                <div class="chat-title"><b id="chatTitle">Settlement math</b><span id="chatSub">Qwen 3.5 4B · 64K · Think medium</span></div>
+                <div class="chat-title"><b id="chatTitle">Settlement math</b><span id="chatSub">Bonsai 2.5 27B · Verxl GPU · Think medium</span></div>
                 <div class="lock"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" stroke="currentColor" stroke-width="1.5"/><path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" stroke-width="1.5"/></svg>E2E</div>
               </div>
               <div class="chat-scroll">
@@ -87,8 +87,8 @@
                 <div class="scene" data-scene="1">
                   <div class="msg user"><div class="who"><i></i>You</div><p>Give me a streaming client.</p></div>
                   <div class="msg assistant"><div class="who"><i></i>Verxl</div><p>Point the OpenAI SDK at Verxl:</p>
-                    <div class="codeblock"><span class="line"><span class="kw">const</span> res = <span class="kw">await</span> fetch(<span class="str">"https://verxl.com/v1/chat/completions"</span>, {</span><span class="line">  method: <span class="str">"POST"</span>,</span><span class="line">  headers: { Authorization: <span class="str">`Bearer ${key}`</span> },</span><span class="line">  body: JSON.stringify({ model: <span class="str">"deepseek-v4.1-flash"</span>, stream: <span class="kw">true</span> })</span><span class="line">});</span></div>
-                    <p class="stream">Same key. Same route. Streams end-to-end.</p>
+                    <div class="codeblock"><span class="line"><span class="kw">const</span> res = <span class="kw">await</span> fetch(<span class="str">"https://verxl.com/v1/chat/completions"</span>, {</span><span class="line">  method: <span class="str">"POST"</span>,</span><span class="line">  headers: { Authorization: <span class="str">`Bearer ${key}`</span> },</span><span class="line">  body: JSON.stringify({ model: <span class="str">"local/lfm3"</span>, stream: <span class="kw">true</span> })</span><span class="line">});</span></div>
+                    <p class="stream">A model someone shares from home. Same key, same stream.</p>
                   </div>
                 </div>
                 <div class="scene" data-scene="2">
@@ -257,18 +257,18 @@
     <section class="api reveal">
       <div class="inner">
         <div>
-          <div class="eyebrow">04 / API</div><h2>Build against the clearing layer.</h2>
-          <p>One OpenAI-compatible endpoint. 50 bps on compute. 99.5% to the provider. USDC settlement on Arbitrum. Start with a key, test in the playground, ship the same route.</p>
+          <div class="eyebrow">04 / API</div><h2>One key, every model.</h2>
+          <p>One OpenAI-compatible endpoint for every model: official bridges, Verxl's GPU, community providers and models people share from home. 0.5% on top, nothing else. Start with a key, test in the playground, ship the same code.</p>
           <div class="btns"><a class="btn primary" href="/api">Create API key ↗</a><a class="btn ghost" href="/playground">Open playground ↗</a></div>
           <div class="stats"><div><b>50 bps</b><span>clearing fee</span></div><div><b>99.5%</b><span>to provider</span></div><div><b>USDC</b><span>Arbitrum</span></div></div>
         </div>
         <div class="code">
-          <div class="bar"><span>POST /v1/chat/completions</span><button class="copy" data-copy="curl https://verxl.com/v1/chat/completions \&#10;  -H &quot;Authorization: Bearer $VERXL_API_KEY&quot; \&#10;  -H &quot;Content-Type: application/json&quot; \&#10;  -d '{&quot;model&quot;:&quot;deepseek-v4.1-flash&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Hello&quot;}],&quot;stream&quot;:true}'">Copy</button></div>
+          <div class="bar"><span>POST /v1/chat/completions</span><button class="copy" data-copy="curl https://verxl.com/v1/chat/completions \&#10;  -H &quot;Authorization: Bearer $VERXL_API_KEY&quot; \&#10;  -H &quot;Content-Type: application/json&quot; \&#10;  -d '{&quot;model&quot;:&quot;bonsai-2.5-27b&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Hello&quot;}],&quot;stream&quot;:true}'">Copy</button></div>
           <pre><code>curl https://verxl.com/v1/chat/completions \
   -H "Authorization: Bearer $VERXL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "deepseek-v4.1-flash",
+    "model": "bonsai-2.5-27b",
     "messages": [{ "role": "user", "content": "Hello" }],
     "stream": true
   }'</code></pre>
@@ -293,7 +293,7 @@
           <div class="bar"><span>YOUR SHELL</span><button class="copy" data-copy="export OPENAI_BASE_URL=&quot;https://verxl.com/v1&quot;&#10;export OPENAI_API_KEY=&quot;vrxl_...&quot;">Copy</button></div>
           <pre><code><span style="color:#65737b">$</span> export OPENAI_BASE_URL=<span style="color:#b8f6dd">"https://verxl.com/v1"</span>
 <span style="color:#65737b">$</span> export OPENAI_API_KEY=<span style="color:#b8f6dd">"vrxl_..."</span>
-<span style="color:#65737b">$</span> your-harness --model deepseek-v4.1-flash</code></pre>
+<span style="color:#65737b">$</span> your-harness --model bonsai-2.5-27b</code></pre>
           <div class="endpoints"><div><span>Base URL</span><b>https://verxl.com/v1</b></div><div><span>Chat</span><b>POST /v1/chat/completions</b></div><div><span>Streaming</span><b>SSE · data: [DONE]</b></div><div><span>Auth</span><b>Authorization: Bearer</b></div></div>
           <div class="bar" style="border-top:1px solid var(--line2);border-bottom:0"><span>BRING YOUR OWN TOOLS</span><a class="copy" style="text-decoration:none" href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener">Source ↗</a></div>
         </div>
@@ -311,11 +311,11 @@
     <div class="shell">
       <div class="footer-grid">
         <div>
-          <div class="f-brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 4l9 16 9-16" stroke="#b8f6dd" stroke-width="2"/><path d="M7.5 4L12 12l4.5-8" stroke="#fff" stroke-width="1" opacity=".55"/></svg><span>Verxl</span><span class="f-badge">v0.1.0 · Sepolia</span></div>
-          <p class="f-copy">Non-custodial inference clearing at a fixed 50 bps. Providers keep 99.5% in USDC on Arbitrum.</p>
-          <div class="f-status"><span><i></i>Sepolia test run</span><span>3 models</span><span>1 bare-metal host</span><span>2 bridges</span></div>
+          <div class="f-brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 4l9 16 9-16" stroke="#b8f6dd" stroke-width="2"/><path d="M7.5 4L12 12l4.5-8" stroke="#fff" stroke-width="1" opacity=".55"/></svg><span>Verxl</span><span class="f-badge">v0.4.0 · Sepolia</span></div>
+          <p class="f-copy">Every model behind one key. Providers keep 99.5%, people sharing from home keep 95%, your own keys route at no cost.</p>
+          <div class="f-status"><span><i></i>Sepolia test run</span><span>Chat</span><span>Code</span><span>Share</span><span>Routes</span></div>
         </div>
-        <div class="f-col"><h4>Protocol</h4><a href="/products">Products</a><a href="/playground">Playground</a><a href="/chat">Chat</a><a href="/api">API</a><a href="/docs">Docs</a><a href="/registry">Registry</a><a href="/about">About</a></div>
+        <div class="f-col"><h4>Protocol</h4><a href="/products">Products</a><a href="/share">Share</a><a href="/byok">Routes</a><a href="/oracle">Oracle</a><a href="/playground">Playground</a><a href="/chat">Chat</a><a href="/api">API</a><a href="/docs">Docs</a><a href="/registry">Registry</a><a href="/about">About</a></div>
         <div class="f-col"><h4>Network</h4><a href="/notice">Test run notice</a><a href="/oracle">Quality oracle</a><a href="/governance">Aragon DAO</a><a href="/about">Vision &amp; roadmap</a><a href="/whitepaper">Whitepaper</a></div>
         <div class="f-col"><h4>Resources</h4><a href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener">Source repository ↗</a><a href="https://github.com/simonhavlik/verxl-protocol/releases/latest" target="_blank" rel="noopener">Native release ↗</a><a href="https://github.com/simonhavlik/verxl-protocol/releases/latest/download/SHA256SUMS" target="_blank" rel="noopener">Checksums ↗</a><a href="/unsubscribe">Email preferences</a><a href="mailto:me@simonhavlik.com">me@simonhavlik.com</a></div>
       </div>
@@ -398,9 +398,9 @@
     var title=document.getElementById('chatTitle');
     var sub=document.getElementById('chatSub');
     var copy=[
-      {t:'Settlement math',s:'Qwen 3.5 4B · 64K · Think medium'},
-      {t:'Streaming client',s:'DeepSeek V4.1 Flash · 64K · Think off'},
-      {t:'Encrypted chat',s:'Qwen 3.5 4B · 64K · E2E encrypted'}
+      {t:'Settlement math',s:'Bonsai 2.5 27B · Verxl GPU · Think medium'},
+      {t:'Streaming client',s:'LFM3 1.7B · shared by 3 people · Think off'},
+      {t:'Encrypted chat',s:'Route: fast · from your MacBook · E2E encrypted'}
     ];
     var current=0, timer=null;
     var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
