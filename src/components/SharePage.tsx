@@ -36,7 +36,7 @@ const FILTERS: { id: string; label: string; test: (m: LocalModel) => boolean }[]
 ];
 
 // ---------------------------------------------------------------- charts
-const Spark: React.FC<{ pts: Point[]; now: number }> = ({ pts, now }) => {
+export const Spark: React.FC<{ pts: Point[]; now: number }> = ({ pts, now }) => {
   const vals = pts.length >= 2 ? pts.map((p) => p.price_out) : [now, now];
   const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || hi * 0.2 || 1;
   const d = vals.map((v, i) => `${i ? "L" : "M"}${(i / (vals.length - 1)) * 100},${28 - ((v - lo) / span) * 24 - 2}`).join(" ");
@@ -49,7 +49,7 @@ const Spark: React.FC<{ pts: Point[]; now: number }> = ({ pts, now }) => {
 };
 
 /** OpenRouter-style price history: output and input price per 1M tokens over 30 days, people sharing as bars. */
-const PriceChart: React.FC<{ m: MarketModel }> = ({ m }) => {
+export const PriceChart: React.FC<{ m: Pick<MarketModel, "name" | "history" | "market_in" | "market_out" | "online"> }> = ({ m }) => {
   const [hover, setHover] = useState<number | null>(null);
   const pts: Point[] = m.history.length ? m.history : [{ at: new Date().toISOString(), price_in: m.market_in, price_out: m.market_out, providers: m.online }];
   const W = 640, H = 200, P = { l: 48, r: 12, t: 12, b: 26 };
@@ -176,6 +176,149 @@ export const SharePage: React.FC = () => {
     finally { setBusy(""); }
   };
 
+  // ---------------- inside the Verxl app: a three-pane control panel, no page scrolling
+  if (inApp) {
+    const cur = list.find((m) => m.id === open) || list[0];
+    const stateOf = (m: MarketModel) => { const p = pulls[m.tag]; if (p && !["success", "error", "cancelled"].includes(p.status)) return "pulling"; if (shared.has(m.id)) return "shared"; if (has(m)) return "downloaded"; return "none"; };
+    const live = Boolean(info?.state.available);
+    const Row = ({ m }: { m: MarketModel }) => {
+      const st = stateOf(m); const p = pulls[m.tag]; const ok = hw ? fits(m, hw) : true;
+      return (
+        <button type="button" onClick={() => setOpen(m.id)} className={`grid w-full grid-cols-[1fr_70px_74px] items-center gap-3 border-b border-white/[0.04] px-3 py-2 text-left transition ${cur?.id === m.id ? "bg-[#b8f6dd]/[0.07]" : "hover:bg-white/[0.03]"} ${ok ? "" : "opacity-50"}`}>
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5">
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "shared" ? (live ? "bg-[#b8f6dd]" : "bg-[#d9c99a]") : st === "downloaded" ? "bg-white/50" : "bg-white/10"}`} />
+              <span className="truncate text-[13px] text-white">{m.name}</span>
+              {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 font-mono text-[8.5px] uppercase text-[#b8f6dd]">pick</span>}
+              {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 font-mono text-[8.5px] uppercase text-[#d9c99a]">uncensored</span>}
+            </span>
+            {st === "pulling" ? <span className="mt-1 block"><span className="block h-1 bg-white/10"><span className="block h-full bg-[#b8f6dd]" style={{ width: `${p.total ? (p.completed / p.total) * 100 : 6}%` }} /></span></span>
+              : <span className="mt-0.5 block truncate font-mono text-[10px] text-[#65737b]">{st === "shared" ? "Shared" : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
+          </span>
+          <span className="text-right font-mono text-[11px] text-[#a9b6b2]">{gb(m.size)}</span>
+          <span className="text-right font-mono text-[11.5px] text-white">{usd(m.best_out ?? m.market_out)}</span>
+        </button>
+      );
+    };
+    const offer = cur ? offerOf(cur.id) : null;
+    const st = cur ? stateOf(cur) : "none";
+    return (
+      <div className="grid h-full min-h-[560px] grid-cols-[280px_minmax(0,1fr)_380px] overflow-hidden bg-[#070a0f] max-xl:grid-cols-[260px_minmax(0,1fr)_320px]">
+        {/* left: this computer */}
+        <aside className="flex min-h-0 flex-col overflow-y-auto border-r border-white/[0.07] p-4">
+          <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">This computer</div>
+          <div className="mt-1 text-[15px] leading-snug text-white">{hw ? (hw.kind === "apple" ? `${hw.gpu}` : hw.kind === "none" ? "No suitable graphics card" : hw.gpu) : "Checking…"}</div>
+          <div className="font-mono text-[10.5px] text-[#8b989e]">{hw ? (hw.kind === "apple" ? `${hw.ram} GB unified memory` : hw.kind === "none" ? `${hw.ram} GB RAM` : `${hw.memGB} GB video memory`) : ""}</div>
+          {hw && eligible && <div className={`mt-2 text-[12px] leading-5 ${eligible.ok ? "text-[#b8f6dd]" : "text-[#d9c99a]"}`}>{eligible.ok ? `About ${gb(usableMem(hw))} free for models.` : eligible.why}</div>}
+
+          {info && eligible?.ok && (
+            <div className={`mt-4 rounded-[4px] border p-3 transition ${live ? "border-[#b8f6dd]/45 bg-[#b8f6dd]/[0.05]" : "border-white/10"}`}>
+              <div className="flex items-center justify-between gap-3">
+                <div><div className="text-[13.5px] text-white">Share this computer</div>
+                  <div className="text-[11px] text-[#8b989e]">{!info.share.enabled ? "Off" : !info.ollama.running ? "Waiting for Ollama" : !info.share.models.length ? "Pick a model to share" : live ? `Live · ${info.share.models.length} model${info.share.models.length === 1 ? "" : "s"}` : "Paused while you're using it"}</div></div>
+                <Switch on={info.share.enabled} onChange={(v) => saveShare({ enabled: v })} label="Share this computer" />
+              </div>
+            </div>
+          )}
+
+          {info && (
+            <div className="mt-3 flex items-center gap-2 rounded-[4px] border border-white/10 px-3 py-2">
+              <span className={`h-2 w-2 rounded-full ${info.ollama.running ? "bg-[#b8f6dd]" : info.ollama.installed ? "bg-[#d9c99a]" : "bg-[#d99a9a]"}`} />
+              <span className="text-[12.5px] text-white">Ollama</span>
+              <span className="truncate font-mono text-[10px] text-[#8b989e]">{info.ollama.running ? `v${info.ollama.version}` : info.ollama.installed ? "stopped" : "not installed"}</span>
+              {!info.ollama.installed && <button type="button" disabled={Boolean(busy)} onClick={() => run("install", () => prov().install())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "install" ? "Installing…" : "Install"}</button>}
+              {info.ollama.installed && !info.ollama.running && <button type="button" disabled={Boolean(busy)} onClick={() => run("start", () => prov().start())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "start" ? "Starting…" : "Start"}</button>}
+            </div>
+          )}
+          {install?.stage === "download" && install.total ? <div className="mt-2"><Bar done={install.completed || 0} total={install.total} label="Downloading Ollama" /></div> : null}
+          {install?.manual && <pre className="mt-2 select-all whitespace-pre-wrap break-all rounded-[3px] border border-white/10 bg-[#05070b] p-2 font-mono text-[10.5px] text-white">{install.manual}</pre>}
+
+          {info && eligible?.ok && (
+            <div className="mt-4 space-y-3">
+              <label className="flex items-start gap-2.5"><Switch on={info.share.idleOnly} onChange={(v) => saveShare({ idleOnly: v })} label="Only when I'm away" /><span><span className="block text-[12.5px] text-white">Only when I'm away</span><span className="text-[11px] leading-4 text-[#8b989e]">After 3 minutes idle; stops when you're back.</span></span></label>
+              <label className="flex items-start gap-2.5"><Switch on={info.share.optimise} onChange={(v) => saveShare({ optimise: v })} label="Optimise Ollama" /><span><span className="block text-[12.5px] text-white">Optimise Ollama</span><span className="text-[11px] leading-4 text-[#8b989e]">Flash attention, 8-bit cache. Next Ollama start.</span></span></label>
+            </div>
+          )}
+
+          <div className="mt-auto pt-4">
+            {mine ? (
+              <div className="grid grid-cols-2 gap-px overflow-hidden border border-white/10 bg-white/10">
+                {[["Today", usd(mine.earnings.earned_24h, 4)], ["All time", usd(mine.earnings.earned, 4)], ["Calls today", String(mine.earnings.calls_24h)], ["Tokens", mine.earnings.tokens.toLocaleString()]].map(([k, v]) => (
+                  <div key={k} className="bg-[#070a0f] px-2.5 py-2"><div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#65737b]">{k}</div><div className="mt-0.5 font-mono text-[13px] text-white">{v}</div></div>
+                ))}
+              </div>
+            ) : !token ? <p className="text-[12px] text-[#d9c99a]">Sign in so your earnings go to your Verxl account.</p> : null}
+            <div className="mt-2 font-mono text-[10px] text-[#65737b]">You keep 95% · verxl keeps 5%</div>
+          </div>
+        </aside>
+
+        {/* middle: models */}
+        <section className="flex min-h-0 flex-col">
+          <div className="flex flex-wrap gap-1 border-b border-white/[0.07] px-3 py-2">
+            {[...(hw ? [{ id: "fits", label: "Fits" }] : []), ...FILTERS].map((f) => (
+              <button key={f.id} type="button" onClick={() => setFilter(f.id)} className={`px-2 py-0.5 font-mono text-[10.5px] ${filter === f.id ? "bg-[#b8f6dd] text-[#070a0f]" : "text-[#8b989e] hover:text-white"}`}>{f.label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-[1fr_70px_74px] gap-3 border-b border-white/[0.05] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-[#4c585e]"><span>{list.length} models</span><span className="text-right">Download</span><span className="text-right">Out / 1M</span></div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{list.map((m) => <Row key={m.id} m={m} />)}</div>
+          {err && <div className="border-t border-white/[0.07] px-3 py-2 text-[12px] text-[#d99a9a]">{err}</div>}
+        </section>
+
+        {/* right: the selected model */}
+        {cur ? (
+          <aside className="flex min-h-0 flex-col border-l border-white/[0.07]">
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="text-[17px] leading-tight text-white">{cur.name}</div>
+              <div className="mt-1 font-mono text-[10.5px] text-[#65737b]">{cur.maker} · {cur.tag}</div>
+              <p className="mt-2 text-[12.5px] leading-5 text-[#8b989e]">{cur.blurb}</p>
+              <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden border border-white/[0.07] bg-white/[0.07]">
+                {[["Download", gb(cur.size)], ["Needs", gb(cur.mem)], ["Context here", hw ? kctx(contextFor(cur, hw)) : "—"], ["Market", usd(cur.market_out)], ["Cheapest", usd(cur.best_out)], ["Sharing", String(cur.available)]].map(([k, v]) => (
+                  <div key={k} className="bg-[#080b10] px-2.5 py-2"><div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#4c585e]">{k}</div><div className="mt-0.5 font-mono text-[12.5px] text-white">{v}</div></div>
+                ))}
+              </div>
+              <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Price · 30 days</div>
+              <PriceChart m={cur} />
+              {cur.sellers.length > 0 && (
+                <>
+                  <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Sharing now</div>
+                  {cur.sellers.slice(0, 6).map((x, i) => <div key={i} className="flex justify-between py-0.5 font-mono text-[11px]"><span className={x.available ? "text-white" : "text-[#65737b]"}>{x.name}</span><span className="text-[#8b989e]">{usd(x.price_out)}</span></div>)}
+                </>
+              )}
+            </div>
+            {/* actions */}
+            <div className="space-y-2.5 border-t border-white/[0.07] p-4">
+              {!info?.ollama.running ? <div className="text-[12px] text-[#8b989e]">Start Ollama to download models.</div>
+                : st === "pulling" ? (
+                  <div className="flex items-center gap-3"><div className="flex-1"><Bar done={pulls[cur.tag].completed} total={pulls[cur.tag].total} label={pulls[cur.tag].total ? "Downloading" : pulls[cur.tag].status || "Preparing"} /></div><button type="button" onClick={() => prov().cancel(cur.tag)} className="font-mono text-[10px] text-[#8b989e] hover:text-[#d99a9a]">cancel</button></div>
+                ) : st === "none" ? (
+                  <button type="button" onClick={() => { setPulls((c) => ({ ...c, [cur.tag]: { total: 0, completed: 0, status: "starting" } })); prov().pull(cur.tag); }} disabled={hw ? !fits(cur, hw) : false}
+                    className="w-full bg-[#b8f6dd] py-2.5 text-[13px] font-medium text-[#070a0f] hover:bg-white disabled:bg-white/10 disabled:text-[#65737b]">{hw && !fits(cur, hw) ? `Needs ${gb(cur.mem)} of memory` : `Download ${gb(cur.size)}`}</button>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <Switch on={st === "shared"} onChange={(v) => toggleModel(cur, v)} label={`Share ${cur.name}`} disabled={!eligible?.ok} />
+                      <span className="text-[13px] text-white">{st === "shared" ? "Shared" : "Share this model"}</span>
+                      {st !== "shared" && <button type="button" onClick={async () => { await prov().remove(cur.tag); void loadInfo(); }} className="ml-auto font-mono text-[10px] text-[#65737b] hover:text-[#d99a9a]">delete</button>}
+                    </div>
+                    {st === "shared" && token && offer && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select value={offer.mode} onChange={(e) => saveOffer({ ...offer, mode: e.target.value as Offer["mode"], ...(e.target.value === "fixed" && !offer.price_out ? { price_in: cur.market_in, price_out: cur.market_out } : {}) })} className="flex-1 border border-white/15 bg-[#070a0f] px-2 py-1.5 text-[12px] text-white">
+                          <option value="under">5% under market · {usd(cur.market_out * 0.95)}</option>
+                          <option value="market">At market · {usd(cur.market_out)}</option>
+                          <option value="fixed">My own price</option>
+                        </select>
+                        {offer.mode === "fixed" && <><PriceInput label="in" value={offer.price_in} onSave={(v) => saveOffer({ ...offer, price_in: v })} /><PriceInput label="out" value={offer.price_out} onSave={(v) => saveOffer({ ...offer, price_out: v })} /></>}
+                      </div>
+                    )}
+                  </>
+                )}
+            </div>
+          </aside>
+        ) : <aside className="border-l border-white/[0.07]" />}
+      </div>
+    );
+  }
+
   const sharingNow = (market || []).reduce((n, m) => n + m.online, 0);
   const modelsLive = (market || []).filter((m) => m.available > 0).length;
   const cheapest = (market || []).filter((m) => m.best_out != null).sort((a, b) => (a.best_out! - b.best_out!))[0];
@@ -188,7 +331,7 @@ export const SharePage: React.FC = () => {
         <h1 className="mt-3 max-w-3xl text-[34px] font-medium leading-[1.08] text-white sm:text-[52px]">Your computer is an AI provider.<span className="block text-[#8b989e]">It just didn't know yet.</span></h1>
         <p className="mt-5 max-w-2xl text-[15px] leading-7 text-[#a9b6b2]">
           Share the models on your own Mac or PC with everyone on Verxl. Ollama runs them, the Verxl app carries the calls, and you keep
-          <span className="text-white"> 99.5% of every token</span>. Price it 5% under the market and win the traffic, or set your own. Share only while you're away, so it never slows you down.
+          <span className="text-white"> 95% of every token</span>. Price it 5% under the market and win the traffic, or set your own. Share only while you're away, so it never slows you down.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           {inApp ? <a href="#this-computer" className="bg-[#b8f6dd] px-5 py-2.5 text-[14px] font-medium text-[#070a0f] hover:bg-white">Set up this computer</a>
@@ -200,7 +343,7 @@ export const SharePage: React.FC = () => {
             ["Sharing now", market ? String(sharingNow) : "…", "computers online"],
             ["Models live", market ? String(modelsLive) : "…", `of ${LOCAL_MODELS.length} in the catalogue`],
             ["Cheapest now", cheapest ? usd(cheapest.best_out) : "—", cheapest ? `${cheapest.name} · per 1M out` : "per 1M output tokens"],
-            ["Your cut", "99.5%", "verxl keeps 0.5%"],
+            ["Your cut", "95%", "verxl keeps 5%"],
           ].map(([k, v, s]) => (
             <div key={k} className="bg-[#070a0f] p-4">
               <dt className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">{k}</dt>

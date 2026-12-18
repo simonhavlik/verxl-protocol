@@ -19,6 +19,7 @@ import { connectMetaMask } from "../lib/wallet";
 import { isTempDisabled, TEMP_DEMO_MODEL, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 import { Portal } from "./Portal";
 import { CodeAgent } from "./CodeAgent";
+import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
 import {
   Plus,
   MessageSquare,
@@ -41,10 +42,7 @@ import {
   LogOut,
   Mail,
   ShieldCheck,
-  Search,
   Wallet,
-  Clock,
-  Sparkles,
   Server,
   Lock,
   Globe,
@@ -414,7 +412,20 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       .then((j: any) => setMyRoutes([...new Set<string>((j.routes || []).map((x: any) => String(x.name)))]))
       .catch(() => {});
   }, [authToken]);
-  const modelList = useMemo(() => [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)], [myRoutes]);
+  // Models picked from the model browser that aren't built in (shared models, community providers), kept for their names.
+  const [extraModels, setExtraModels] = useState<ModelConfig[]>(() => { try { return JSON.parse(localStorage.getItem("vrxl_extra_models") || "[]"); } catch { return []; } });
+  const rememberModel = (m: CatalogModel) => {
+    if (AVAILABLE_MODELS.some((x) => x.id === m.id) || m.kind === "route") return;
+    const cfg: ModelConfig = {
+      id: m.id, name: m.name, tag: m.kind === "shared" ? "Shared" : m.kind, category: "all", promptRate: m.price_in || 0, cachedPromptRate: m.price_in || 0, completionRate: m.price_out || 0,
+      context: m.context ? `${Math.round(m.context / 1024)}K tokens` : "", contextTokens: m.context || 32768, speed: "", provider: m.maker, isOfficialBridge: m.kind === "official", description: m.blurb || "",
+    };
+    setExtraModels((cur) => { const next = [cfg, ...cur.filter((x) => x.id !== m.id)].slice(0, 20); try { localStorage.setItem("vrxl_extra_models", JSON.stringify(next)); } catch {} return next; });
+  };
+  const modelList = useMemo(() => {
+    const base = [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)];
+    return [...base, ...extraModels.filter((x) => !base.some((b) => b.id === x.id))];
+  }, [myRoutes, extraModels]);
   const thinkFor = (modelId: string) => {
     const levels = thinkLevelsOf(modelId, myRoutes.includes(modelId));
     return { levels, level: nearest(globalThink, levels) as ThinkLevel };
@@ -683,11 +694,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     return () => window.clearTimeout(timer);
   }, [authToken, settingsLoaded, globalThink, searchProvider, searchKey, searchBaseUrl, searchToolEnabled]);
 
-  // Model Selector Search, Category Filter & Recently Used
-  const [modelSearch, setModelSearch] = useState("");
-  const [modelCategory, setModelCategory] = useState<
-    "all" | "1m" | "bulbasaur" | "deepseek" | "xiaomi" | "reasoning" | "bare-metal" | "official-bridge"
-  >("all");
+  // Recently used models (the model browser lists them first)
   const [recentModelIds, setRecentModelIds] = useState<string[]>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -716,27 +723,6 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       return up;
     });
   };
-
-  const filteredModels = modelList.filter((m) => {
-    const matchesCategory =
-      modelCategory === "all" ||
-      (modelCategory === "1m" && m.contextTokens >= 1000000) ||
-      (modelCategory === "bulbasaur" && m.provider.toLowerCase().includes("bulbasaur")) ||
-      (modelCategory === "deepseek" && m.provider.toLowerCase().includes("deepseek")) ||
-      (modelCategory === "xiaomi" && m.provider.toLowerCase().includes("xiaomi")) ||
-      (modelCategory === "reasoning" && m.category === "reasoning") ||
-      (modelCategory === "bare-metal" && m.category === "bare-metal") ||
-      (modelCategory === "official-bridge" && m.isOfficialBridge);
-
-    const matchesSearch =
-      !modelSearch.trim() ||
-      m.name.toLowerCase().includes(modelSearch.toLowerCase()) ||
-      m.provider.toLowerCase().includes(modelSearch.toLowerCase()) ||
-      m.tag.toLowerCase().includes(modelSearch.toLowerCase()) ||
-      m.description.toLowerCase().includes(modelSearch.toLowerCase());
-
-    return matchesCategory && matchesSearch;
-  });
 
   const loadEncryptedConversations = async (key: CryptoKey) => {
     if (!authToken || !user) return;
@@ -2430,182 +2416,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
               {/* Model Dropdown Menu with Search, Filter & Last Used */}
               {showModelDropdown && (
-                <div className="absolute left-0 z-50 mt-2 max-h-[85vh] w-[calc(100vw-1.5rem)] max-w-[24rem] space-y-2 overflow-y-auto border border-white/[0.12] bg-[#0a0f14] p-2.5 font-mono text-xs shadow-2xl sm:w-96">
-                  {/* Search Bar */}
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2.5" />
-                    <input
-                      type="text"
-                      placeholder="Search models, 1M context, providers..."
-                      value={modelSearch}
-                      onChange={(e) => setModelSearch(e.target.value)}
-                      className="w-full bg-[#070a0f] border border-slate-800 rounded-[3px] pl-7 pr-2 py-1.5 text-xs text-white outline-none focus:border-[#b8f6dd] font-mono"
-                      autoFocus
-                    />
-                  </div>
-
-                  {/* Filter Pills */}
-                  <div className="flex flex-wrap gap-1 text-[10px] font-mono">
-                    {[
-                      { id: "all", label: "All Models (3)" },
-                      { id: "bulbasaur", label: "Prague Bulbasaur" },
-                      { id: "deepseek", label: "DeepSeek Flash" },
-                      { id: "xiaomi", label: "Xiaomi MiMo Flash" },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        onClick={() => setModelCategory(tab.id as any)}
-                        className={`px-2 py-0.5 rounded-[2px] border transition ${
-                          modelCategory === tab.id
-                            ? "bg-[#5f8a7a]/30 border-[#b8f6dd] text-[#eafff6] font-bold"
-                            : "bg-[#0b1117] border-slate-800 text-slate-400 hover:text-white"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Recently Used Strip */}
-                  {recentModelIds.length > 0 && !modelSearch.trim() && (
-                    <div className="pt-1 border-t border-slate-800/80">
-                      <div className="text-[9.5px] uppercase tracking-wider text-slate-500 font-bold mb-1 flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-[#b8f6dd]" />
-                        <span>Recently Used:</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {recentModelIds.map((rid) => {
-                          const m = modelList.find((mod) => mod.id === rid);
-                          if (!m) return null;
-                          return (
-                            <button
-                              key={rid}
-                              onClick={() => selectModel(m.id)}
-                              disabled={isTempDisabled(m.id)}
-                              title={isTempDisabled(m.id) ? TEMP_DISABLED_LABEL : undefined}
-                              className="px-2 py-1 rounded-[2px] bg-[#0b1117] border border-slate-800 hover:border-[#b8f6dd]/50 text-[10.5px] text-slate-300 flex items-center gap-1 transition disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <span className="truncate max-w-[120px]">{m.name}</span>
-                              <span className="text-[8.5px] text-[#b8f6dd] font-bold">1M</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Models List */}
-                  <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-                    <div className="px-1 text-[9.5px] uppercase tracking-wider text-slate-400 font-bold flex items-center justify-between">
-                      <span>Available Models ({filteredModels.length})</span>
-                      <span className="text-[#b8f6dd] text-[9px]">50 BPS PROTOCOL FEE</span>
-                    </div>
-
-                    {filteredModels.map((m) => (
-                      <div
-                        key={m.id}
-                        onClick={() => selectModel(m.id)}
-                        aria-disabled={isTempDisabled(m.id) || undefined}
-                        className={`p-2.5 rounded-[3px] transition border ${isTempDisabled(m.id) ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${
-                          activeSession?.model === m.id
-                            ? "bg-[#5f8a7a]/20 border-[#b8f6dd] text-white shadow-md shadow-[#b8f6dd]/10"
-                            : "bg-[#060a12] border-slate-800/90 hover:border-slate-700 text-slate-300"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 font-bold text-xs">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span className="truncate">{m.name}</span>
-                            {isTempDisabled(m.id) && (
-                              <span className="px-1 rounded-[2px] bg-[#d99a9a]/15 border border-[#d99a9a]/40 text-[8.5px] text-[#e8c0c0] shrink-0 font-mono">
-                                {TEMP_DISABLED_LABEL}
-                              </span>
-                            )}
-                            {m.isOfficialBridge && (
-                              <span className="px-1 py-0.2 rounded-[2px] bg-[#8fa39b]/20 border border-[#b8f6dd]/40 text-[8.5px] text-[#d7f8ec] shrink-0 font-mono">
-                                Official Bridge
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-[#b8f6dd] font-semibold shrink-0">{m.speed}</span>
-                        </div>
-
-                        <div className="text-[10px] text-slate-400 mt-1 line-clamp-1">{m.description}</div>
-
-                        {/* Specs & Fee Breakdown */}
-                        <div className="mt-2 pt-1.5 border-t border-slate-800/80 space-y-1.5 text-[9.5px] font-mono">
-                          <div className="flex items-center justify-between text-slate-400">
-                            <span className="text-[#d7f8ec] font-semibold flex items-center gap-1">
-                              <Sparkles className="w-2.5 h-2.5 text-[#b8f6dd]" />
-                              <span>{m.context}</span>
-                            </span>
-                            <span className="text-slate-200">
-                              Prompt: <span className="font-bold text-white">${m.promptRate}</span> • Output: <span className="font-bold text-white">${m.completionRate}</span> / 1M
-                            </span>
-                          </div>
-
-                          {/* Cached Prompt & Output Prefix Fee */}
-                          <div className="flex items-center justify-between text-[#b8f6dd] bg-[#b8f6dd]/10 px-2 py-0.5 rounded-[2px] border border-[#b8f6dd]/15">
-                            <span className="font-semibold flex items-center gap-1">
-                              <span>💾 Cached Prompt Prefix:</span>
-                            </span>
-                            <span className="font-bold">
-                              ${m.cachedPromptRate} / 1M ({Math.round((1 - m.cachedPromptRate / m.promptRate) * 100)}% off)
-                            </span>
-                          </div>
-
-                          {/* Special Hours / Off-Peak Fee (Only for models with off-peak rates like DeepSeek) */}
-                          {m.specialHoursPromptRate ? (
-                            <div className="text-[#e3b8b8] bg-[#d99a9a]/10 px-2 py-1 rounded-[2px] border border-[#d99a9a]/20 space-y-0.5">
-                              <div className="flex items-center justify-between font-bold text-[10px]">
-                                <span>🌙 Off-Peak / Special Hours:</span>
-                                <span className="text-white">${m.specialHoursPromptRate} Prompt / ${m.specialHoursCompletionRate} Output</span>
-                              </div>
-                              {m.specialHoursDesc && (
-                                <div className="text-[8.5px] text-[#e3b8b8]/80 leading-snug">
-                                  {m.specialHoursDesc}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between text-slate-400 bg-slate-800/40 px-2 py-0.5 rounded-[2px] border border-slate-700/50 text-[9.5px]">
-                              <span>⏰ 24/7 Pricing Schedule:</span>
-                              <span className="text-slate-300 font-bold">Flat Rate (Zero Peak Surcharges)</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Provider Node Label & Data Policy */}
-                        <div className="text-[9.5px] text-slate-400 mt-1.5 pt-1 border-t border-slate-800/50 flex items-center justify-between">
-                          <span className="flex items-center gap-1 text-slate-300">
-                            <Server className="w-3 h-3 text-[#8fa39b]" />
-                            <span>Provider: <strong className="text-white">{m.provider}</strong></span>
-                          </span>
-                          {m.isOfficialBridge ? (
-                            <span
-                              className="text-[#d99a9a] font-mono text-[8.5px] bg-[#d99a9a]/10 px-1.5 py-0.5 rounded-[2px] border border-[#d99a9a]/20"
-                              title="Inference queries are forwarded to upstream provider servers (DeepSeek / Xiaomi) and are subject to their respective logging & retention policies."
-                            >
-                              Bridge · Upstream Logged
-                            </span>
-                          ) : (
-                            <span
-                              className="text-[#b8f6dd] font-mono text-[8.5px] bg-[#b8f6dd]/10 px-1.5 py-0.5 rounded-[2px] border border-[#b8f6dd]/15 font-bold"
-                              title="Inference executes on dedicated local bare-metal hardware with volatile RAM streaming and zero disk persistence."
-                            >
-                              Bare-Metal · Zero-Logging
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-
-                    {filteredModels.length === 0 && (
-                      <div className="text-center py-4 text-xs text-slate-500">
-                        No models matching "{modelSearch}".
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <ModelBrowser mode="modal" token={authToken} value={activeSession?.model} recent={recentModelIds}
+                  onClose={() => setShowModelDropdown(false)}
+                  onPick={(m) => { rememberModel(m); selectModel(m.id); }} />
               )}
             </div>
           </div>

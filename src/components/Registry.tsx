@@ -1,3 +1,5 @@
+import { ModelBrowser } from "./ModelBrowser";
+import { useAuth } from "../context/AuthContext";
 import React, { useState } from "react";
 import {
   GpuProvider,
@@ -24,6 +26,7 @@ export const Registry: React.FC<RegistryProps> = ({
   walletAddress,
   onConnectWallet: _onConnectWallet,
 }) => {
+  const { token: authToken } = useAuth();
   const [providers, setProviders] = useState<GpuProvider[]>(INITIAL_PROVIDERS);
   const [searchQuery, setSearchQuery] = useState("");
   const [regionFilter, setRegionFilter] = useState("ALL");
@@ -173,6 +176,17 @@ export const Registry: React.FC<RegistryProps> = ({
         </div>
       </div>
 
+      <section className="px-6 pt-5 font-sans">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="text-[22px] text-white">Every model on Verxl</h1>
+            <p className="mt-1 text-[13px] text-[#8b989e]">Official bridges, Verxl's own hardware, models people share from home and approved providers. Filter by who runs it, size and market; pick one to see its price history.</p>
+          </div>
+          <a href="/share" className="font-mono text-[10.5px] text-[#b8f6dd] hover:underline">Share your own model →</a>
+        </div>
+        <ModelBrowser mode="page" token={authToken} />
+      </section>
+      <div className="px-6 pt-8 font-sans"><h2 className="text-[18px] text-white">Providers</h2><p className="mt-1 text-[13px] text-[#8b989e]">Who serves the official and community models, and how to become one.</p></div>
       <div className="space-y-4 px-6 py-4">
       {/* Filter and Search Bar */}
       <div className="flex flex-col items-center justify-between gap-2 border-b border-white/[0.07] pb-3 md:flex-row">
