@@ -406,7 +406,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   const renderItems = (list: Item[], tintLine?: string) => (<>
     {list.map((it, i) => it.role === "note" ? (
-          <div key={i} className="font-mono text-[10.5px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
+          <div key={i} className="text-[12px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
         ) : (
           <div key={i} className={`flex flex-col ${it.role === "user" ? "items-end" : "items-start"} space-y-1`}>
             <div style={it.role === "user" ? { borderColor: tintLine || "rgba(255,255,255,0.07)" } : undefined} className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full space-y-2 text-[#dfe9e4]"}`}>
@@ -416,11 +416,11 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
                   : <div key={j}>{b.text}</div>
               ) : b.kind === "thinking" ? (
                 <details key={j} className="overflow-hidden rounded-[3px] border border-slate-800/80 bg-[#060a0e]">
-                  <summary className="cursor-pointer px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-slate-400">Reasoning</summary>
-                  <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 font-mono text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
+                  <summary className="cursor-pointer px-3 py-2 text-[11.5px] text-slate-400">Reasoning</summary>
+                  <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
                 </details>
               ) : (
-                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] font-mono text-[11.5px]">
+                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] text-[11.5px]">
                   <summary className="flex cursor-pointer gap-2 px-3 py-2">
                     <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
                     <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
@@ -437,7 +437,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const canLocal = Boolean(native());
 
   const Switch = (
-    <div className="flex shrink-0 border border-white/15 font-mono text-[11px]">
+    <div className="flex shrink-0 border border-white/15 text-[11px]">
       <button type="button" onClick={onChat} className="px-2.5 py-1 text-[#8b989e] hover:text-white">Chat</button>
       <button type="button" className="bg-[#b8f6dd] px-2.5 py-1 text-[#070a0f]">Code</button>
     </div>
@@ -468,12 +468,12 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       {menuOpen && <>
         <button type="button" aria-label="Close" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} />
         <div className="absolute right-0 top-full z-50 mt-1 w-64 border border-white/10 bg-[#0b1015] py-1 shadow-2xl">
-          <div className="px-3 pb-1 pt-1.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[#65737b]">Run Code on</div>
+          <div className="px-3 pb-1 pt-1.5 text-[11px] text-[#65737b]">Run Code on</div>
           {onlineTargets.map((d) => { const t = machineTint(tidFor(d.id)); const on = d.id === curTarget; return (
             <button key={d.id} type="button" onClick={() => { setMenuOpen(false); if (!on || status !== "ready") pickDevice(d.id); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-white hover:bg-white/[0.05]" style={on ? { background: t.soft } : undefined}>
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.accent }} /><span className="truncate">{d.name}</span>{on && <span className="ml-auto font-mono text-[9px]" style={{ color: t.accent }}>running</span>}
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.accent }} /><span className="truncate">{d.name}</span>{on && <span className="ml-auto text-[11px]" style={{ color: t.accent }}>running</span>}
             </button>); })}
-          <p className="border-t border-white/[0.06] px-3 pt-2 pb-1.5 text-[10.5px] leading-snug text-[#65737b]">Switching keeps every chat in the list. Open any chat to jump to its computer, or fork it to another one from its ⋯ menu.</p>
+          <p className="border-t border-white/[0.06] px-3 pt-2 pb-1.5 text-[12px] leading-snug text-[#65737b]">Switching keeps every chat in the list. Open any chat to jump to its computer, or fork it to another one from its ⋯ menu.</p>
         </div>
       </>}
     </div>
@@ -500,7 +500,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-8">
         <div className="rounded-[3px] border p-4" style={{ borderColor: tint.line, background: tint.soft }}>
           <div className="text-[14px] text-white">{c.title || "Code chat"}</div>
-          <div className="mt-1 font-mono text-[10.5px]" style={{ color: tint.accent }}>Ran on {c.device_name || "another machine"} · {c.folder || "folder unknown"} · {ago(Date.parse(c.updated_at))}</div>
+          <div className="mt-1 text-[12px]" style={{ color: tint.accent }}>Ran on {c.device_name || "another machine"} · {c.folder || "folder unknown"} · {ago(Date.parse(c.updated_at))}</div>
           <p className="mt-3 text-[12.5px] text-[#a9b6b2]">{c.device_name || "That machine"} is offline, so pi can't continue there right now. Continue on another machine (pi starts fresh there and gets this conversation as context; files stay on {c.device_name || "the other machine"}), or ask about it below as a chat.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {onlineTargets.length === 0 && <span className="text-[11.5px] text-[#65737b]">None of your other machines is online.</span>}
@@ -508,14 +508,14 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
               const t = machineTint(d.id === "local" ? ownId.current : d.id);
               return <button key={d.id} type="button" onClick={() => continueOn(d.id)} className="border px-3 py-1.5 text-[12px] text-white hover:bg-white/5" style={{ borderColor: t.line }}>Continue on <span style={{ color: t.accent }}>{d.name}</span></button>;
             })}
-            <button type="button" onClick={() => forgetChat(c)} className="px-2 py-1.5 font-mono text-[10px] uppercase text-[#65737b] hover:text-[#d99a9a]">Delete chat</button>
+            <button type="button" onClick={() => forgetChat(c)} className="px-2 py-1.5 font-mono text-[10px] text-[#65737b] hover:text-[#d99a9a]">Delete chat</button>
           </div>
         </div>
         {c.items.length === 0 && <p className="text-[12.5px] text-[#8b989e]">Only the title is saved online so far. The conversation itself is on {c.device_name || "that machine"}; it shows here once you open it there.</p>}
         {renderItems(c.items, tint.line)}
-        {viewing.ask.length > 0 && <div className="border-t pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]" style={{ borderColor: tint.line }}>Asking about it · nothing runs</div>}
+        {viewing.ask.length > 0 && <div className="border-t pt-4 text-[11px] text-[#65737b]" style={{ borderColor: tint.line }}>Asking about it · nothing runs</div>}
         {renderItems(viewing.ask, tint.line)}
-        {asking && <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: tint.accent, borderTopColor: "transparent" }} />thinking</div>}
+        {asking && <div className="flex items-center gap-2 text-[11.5px] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: tint.accent, borderTopColor: "transparent" }} />thinking</div>}
         <div ref={endRef} />
       </div>
     );
@@ -555,11 +555,11 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
         {items.length === 0 && (
           <div className="mt-16 text-center">
             <h2 className="text-[22px] text-white">What should pi do?</h2>
-            <p className="mt-2 font-mono text-[11px] text-[#65737b]">Working in {folder}</p>
+            <p className="mt-2 text-[11px] text-[#65737b]">Working in {folder}</p>
           </div>
         )}
         {renderItems(items)}
-        {busy && <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />pi is working</div>}
+        {busy && <div className="flex items-center gap-2 text-[11.5px] text-[#8b989e]"><span className="h-2 w-2 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent" />pi is working</div>}
         {err && <div className="text-[12px] text-[#d99a9a]">{err} <button type="button" className="underline" onClick={() => connect()}>Reconnect</button></div>}
         <div ref={endRef} />
       </div>
@@ -574,8 +574,8 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
         <aside className={`${showList ? "flex" : "hidden"} z-40 w-[84vw] max-w-[320px] shrink-0 select-none flex-col overflow-hidden border-r border-white/[0.07] bg-[#080c10] max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:shadow-2xl lg:flex lg:w-[248px]`}>
           <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-3">
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8b989e]">Code</span>
-              <span className="font-mono text-[8px] text-[#65737b]">{sideList.length}</span>
+              <span className="text-[11px] text-[#8b989e]">Code</span>
+              <span className="text-[11px] text-[#65737b]">{sideList.length}</span>
             </div>
             <button type="button" onClick={() => setShowList(false)} className="p-1.5 text-[#65737b] transition hover:text-white lg:hidden" aria-label="Hide sessions">×</button>
           </div>
@@ -587,7 +587,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
           {/* machines: each has its colour; tap one to run Code there. Chats from every machine stay listed below. */}
           {(native() || (devices && devices.length > 0) || cloud.length > 0) && (
             <div className="border-b border-white/[0.07] px-2 py-2">
-              <div className="px-1 pb-1.5 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Machines</div>
+              <div className="px-1 pb-1.5 text-[11px] text-[#65737b]">Machines</div>
               <div className="flex flex-wrap gap-1">
                 {[...onlineTargets.map((d) => ({ id: d.id, tid: tidFor(d.id), name: d.name.replace(" (this computer)", ""), online: true })),
                   ...[...new Map(cloud.filter((c) => !deviceOnline(c.device_id) && c.device_id).map((c) => [c.device_id, c])).values()].map((c) => ({ id: c.device_id, tid: c.device_id, name: c.device_name || "machine", online: false }))]
@@ -603,7 +603,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
               </div>
             </div>
           )}
-          <div className="flex-1 overflow-y-auto px-2 py-1 font-mono text-xs">
+          <div className="flex-1 overflow-y-auto px-2 py-1 text-xs">
             <SideList
               storageKey="vrxl_code_side"
               items={sideList.map((c) => {
@@ -614,7 +614,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
                   id: c.id, title: c.title || "Untitled", updatedAt: Date.parse(c.updated_at) || 0, pinned: c.pinned, group: c.group,
                   active: on, busy: on && busy, accent: t.accent, line: t.line, soft: t.soft, tooltip: `${c.title}\n${c.device_name} · ${c.folder}`,
                   sub: (
-                    <span className="flex items-center gap-1.5 text-[9px]" style={{ color: t.accent }}>
+                    <span className="flex items-center gap-1.5 text-[11px]" style={{ color: t.accent }}>
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: online ? t.accent : "transparent", border: `1px solid ${t.accent}` }} />
                       <span className="truncate">{c.device_name || "machine"}</span>
                       <span className="shrink-0 text-[#65737b]">· {ago(Date.parse(c.updated_at))}</span>
@@ -640,8 +640,8 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
           </div>
           <div className="space-y-1 border-t border-white/[0.07] bg-[#070a0f]/90 p-2">
             <div className="flex items-center justify-between gap-2 px-1 py-1">
-              <span className="truncate font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]" title={folder}>{folder || "No folder"}</span>
-              <button type="button" onClick={pickFolder} className="shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-[#8b989e] transition hover:text-white">Folder</button>
+              <span className="truncate text-[11px] text-[#65737b]" title={folder}>{folder || "No folder"}</span>
+              <button type="button" onClick={pickFolder} className="shrink-0 text-[11px] text-[#8b989e] transition hover:text-white">Folder</button>
             </div>
             {opts && (
               <div className="space-y-1 px-1 pb-1 text-[11px] text-[#c9d4d8]">
@@ -666,16 +666,16 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             )}
           </div>
           <div className="flex items-center gap-2">
-            {shownName && <span className="flex items-center gap-1.5 font-mono text-[10px]" style={{ color: tint.accent }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: tint.accent }} />{viewing ? `ran on ${shownName} · offline` : `on ${shownName}`}</span>}
+            {shownName && <span className="flex items-center gap-1.5 text-[11.5px]" style={{ color: tint.accent }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: tint.accent }} />{viewing ? `ran on ${shownName} · offline` : `on ${shownName}`}</span>}
             {runOn}
           </div>
         </header>
         <header className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-white/10 bg-[#070a0f] px-2 lg:hidden">
           {showSide ? <button type="button" onClick={() => setShowList(true)} className="p-2.5 text-[18px] leading-none text-[#d7e2de] active:scale-95" aria-label="Open sessions">☰</button> : <span className="w-2" />}
-          <button type="button" onClick={onChat} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] uppercase text-[#b8f6dd]" aria-label="Switch to Chat">Chat</button>
+          <button type="button" onClick={onChat} className="shrink-0 border border-white/15 px-2 py-2 text-[11.5px] text-[#b8f6dd]" aria-label="Switch to Chat">Chat</button>
           {ready && (
             <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14]">
-              <span className="pointer-events-none shrink-0 pl-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</span>
+              <span className="pointer-events-none shrink-0 pl-2 text-[11px] text-[#65737b]">Model</span>
               {modelSel("h-9 min-w-0 flex-1 appearance-none truncate bg-transparent pl-2 pr-2 font-mono text-[12px] font-semibold text-white outline-none")}
             </label>
           )}
@@ -696,7 +696,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
                 )}
                 <button type="button" onClick={send} disabled={!input.trim() || asking} style={input.trim() ? { background: tint.accent } : undefined} className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${input.trim() ? "text-[#07110d] hover:brightness-110" : "bg-white/[0.04] text-[#65737b]"}`} title="Send" aria-label="Send">↑</button>
               </div>
-              <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
+              <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-[#65737b]">
                 <span className="truncate" title={viewing ? viewing.chat.folder : folder}>{viewing ? viewing.chat.folder : folder}</span>
                 <span style={{ color: tint.accent }}>{viewing ? `ran on ${viewing.chat.device_name} · read only` : runningName()}</span>
               </div>

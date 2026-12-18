@@ -88,7 +88,7 @@ export const PriceChart: React.FC<{ m: Pick<MarketModel, "name" | "history" | "m
         <text x={P.l} y={H - 8} fontSize="9" fill="#65737b" fontFamily="monospace">{new Date(t0).toLocaleDateString()}</text>
         <text x={W - P.r} y={H - 8} textAnchor="end" fontSize="9" fill="#65737b" fontFamily="monospace">{pts.length > 1 ? new Date(t1).toLocaleDateString() : "now"}</text>
       </svg>
-      <div className="mt-1 flex flex-wrap gap-4 font-mono text-[10px] text-[#8b989e]">
+      <div className="mt-1 flex flex-wrap gap-4 text-[11.5px] text-[#8b989e]">
         <span><span className="mr-1 inline-block h-[2px] w-3 align-middle" style={{ background: MINT }} />output / 1M</span>
         <span><span className="mr-1 inline-block h-[2px] w-3 align-middle bg-[#9ab8d9]" />input / 1M</span>
         <span><span className="mr-1 inline-block h-2 w-2 align-middle bg-[#9ab8d9]/30" />people sharing</span>
@@ -196,14 +196,14 @@ export const SharePage: React.FC = () => {
             <span className="flex items-center gap-1.5">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "shared" ? (checkOf(m.id)?.state === "failed" ? "bg-[#d99a9a]" : live && checkOf(m.id)?.ok ? "bg-[#b8f6dd]" : "bg-[#d9c99a]") : st === "downloaded" ? "bg-white/50" : "bg-white/10"}`} />
               <span className="truncate text-[13px] text-white">{m.name}</span>
-              {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 font-mono text-[8.5px] uppercase text-[#b8f6dd]">pick</span>}
-              {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 font-mono text-[8.5px] uppercase text-[#d9c99a]">uncensored</span>}
+              {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 text-[11px] text-[#b8f6dd]">pick</span>}
+              {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 text-[11px] text-[#d9c99a]">uncensored</span>}
             </span>
             {st === "pulling" ? <span className="mt-1 block"><span className="block h-1 bg-white/10"><span className="block h-full bg-[#b8f6dd]" style={{ width: `${p.total ? (p.completed / p.total) * 100 : 6}%` }} /></span></span>
-              : <span className="mt-0.5 block truncate font-mono text-[10px] text-[#65737b]">{st === "shared" ? (checkOf(m.id)?.ok ? "Shared · verified" : checkOf(m.id)?.state === "failed" ? "Not offered · see why" : "Shared · checking") : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
+              : <span className="mt-0.5 block truncate text-[11.5px] text-[#65737b]">{st === "shared" ? (checkOf(m.id)?.ok ? "Shared · verified" : checkOf(m.id)?.state === "failed" ? "Not offered · see why" : "Shared · checking") : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
           </span>
-          <span className="text-right font-mono text-[11px] text-[#a9b6b2]">{gb(m.size)}</span>
-          <span className="text-right font-mono text-[11.5px] text-white">{usd(m.best_out ?? m.market_out)}</span>
+          <span className="text-right text-[11px] text-[#a9b6b2]">{gb(m.size)}</span>
+          <span className="text-right text-[11.5px] text-white">{usd(m.best_out ?? m.market_out)}</span>
         </button>
       );
     };
@@ -213,9 +213,9 @@ export const SharePage: React.FC = () => {
       <div className="grid h-full min-h-[560px] grid-cols-[280px_minmax(0,1fr)_380px] overflow-hidden bg-[#070a0f] max-xl:grid-cols-[260px_minmax(0,1fr)_320px]">
         {/* left: this computer */}
         <aside className="flex min-h-0 flex-col overflow-y-auto border-r border-white/[0.07] p-4">
-          <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">This computer</div>
+          <div className="text-[11px] text-[#65737b]">This computer</div>
           <div className="mt-1 text-[15px] leading-snug text-white">{hw ? (hw.kind === "apple" ? `${hw.gpu}` : hw.kind === "none" ? "No suitable graphics card" : hw.gpu) : "Checking…"}</div>
-          <div className="font-mono text-[10.5px] text-[#8b989e]">{hw ? (hw.kind === "apple" ? `${hw.ram} GB unified memory` : hw.kind === "none" ? `${hw.ram} GB RAM` : `${hw.memGB} GB video memory`) : ""}</div>
+          <div className="text-[12px] text-[#8b989e]">{hw ? (hw.kind === "apple" ? `${hw.ram} GB unified memory` : hw.kind === "none" ? `${hw.ram} GB RAM` : `${hw.memGB} GB video memory`) : ""}</div>
           {hw && eligible && <div className={`mt-2 text-[12px] leading-5 ${eligible.ok ? "text-[#b8f6dd]" : "text-[#d9c99a]"}`}>{eligible.ok ? `About ${gb(usableMem(hw))} free for models.` : eligible.why}</div>}
 
           {info && eligible?.ok && (
@@ -232,7 +232,7 @@ export const SharePage: React.FC = () => {
             <div className="mt-3 flex items-center gap-2 rounded-[4px] border border-white/10 px-3 py-2">
               <span className={`h-2 w-2 rounded-full ${info.ollama.running ? "bg-[#b8f6dd]" : info.ollama.installed ? "bg-[#d9c99a]" : "bg-[#d99a9a]"}`} />
               <span className="text-[12.5px] text-white">Ollama</span>
-              <span className="truncate font-mono text-[10px] text-[#8b989e]">{info.ollama.running ? `v${info.ollama.version}` : info.ollama.installed ? "stopped" : "not installed"}</span>
+              <span className="truncate text-[11.5px] text-[#8b989e]">{info.ollama.running ? `v${info.ollama.version}` : info.ollama.installed ? "stopped" : "not installed"}</span>
               {!info.ollama.installed && <button type="button" disabled={Boolean(busy)} onClick={() => run("install", () => prov().install())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "install" ? "Installing…" : "Install"}</button>}
               {info.ollama.installed && !info.ollama.running && <button type="button" disabled={Boolean(busy)} onClick={() => run("start", () => prov().start())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "start" ? "Starting…" : "Start"}</button>}
             </div>
@@ -240,8 +240,8 @@ export const SharePage: React.FC = () => {
           {info?.ollama.running && comp && (
             <div className={`mt-2 rounded-[4px] border px-3 py-2 ${comp.build.ok ? "border-white/10" : "border-[#d99a9a]/40 bg-[#d99a9a]/[0.05]"}`}>
               <div className="flex items-center gap-2">
-                <span className={`font-mono text-[9px] uppercase tracking-[0.14em] ${comp.build.ok ? "text-[#b8f6dd]" : comp.build.state === "checking" ? "text-[#d9c99a]" : "text-[#d99a9a]"}`}>{comp.build.ok ? "Official build" : comp.build.state === "checking" ? "Checking build" : "Not the official build"}</span>
-                <button type="button" disabled={Boolean(busy)} onClick={recheck} className="ml-auto font-mono text-[10px] text-[#65737b] hover:text-white disabled:opacity-50">{busy === "recheck" ? "checking…" : "check again"}</button>
+                <span className={` text-[11px] ${comp.build.ok ? "text-[#b8f6dd]" : comp.build.state === "checking" ? "text-[#d9c99a]" : "text-[#d99a9a]"}`}>{comp.build.ok ? "Official build" : comp.build.state === "checking" ? "Checking build" : "Not the official build"}</span>
+                <button type="button" disabled={Boolean(busy)} onClick={recheck} className="ml-auto text-[11.5px] text-[#65737b] hover:text-white disabled:opacity-50">{busy === "recheck" ? "checking…" : "check again"}</button>
               </div>
               <div className="mt-1 text-[11px] leading-[1.45] text-[#8b989e]">
                 {comp.build.ok ? (comp.build.method === "signature" ? `Signed by Ollama, checked on this computer${comp.build.kv === "q8_0" ? " · 8-bit KV cache" : ""}.` : "Official install path and a released version. Linux builds carry no signature, so this is a lighter check.") : comp.build.reason}
@@ -249,7 +249,7 @@ export const SharePage: React.FC = () => {
             </div>
           )}
           {install?.stage === "download" && install.total ? <div className="mt-2"><Bar done={install.completed || 0} total={install.total} label="Downloading Ollama" /></div> : null}
-          {install?.manual && <pre className="mt-2 select-all whitespace-pre-wrap break-all rounded-[3px] border border-white/10 bg-[#05070b] p-2 font-mono text-[10.5px] text-white">{install.manual}</pre>}
+          {install?.manual && <pre className="mt-2 select-all whitespace-pre-wrap break-all rounded-[3px] border border-white/10 bg-[#05070b] p-2 font-mono text-[12px] text-white">{install.manual}</pre>}
 
           {info && eligible?.ok && (
             <div className="mt-4 space-y-3">
@@ -262,11 +262,11 @@ export const SharePage: React.FC = () => {
             {mine ? (
               <div className="grid grid-cols-2 gap-px overflow-hidden border border-white/10 bg-white/10">
                 {[["Today", usd(mine.earnings.earned_24h, 4)], ["All time", usd(mine.earnings.earned, 4)], ["Calls today", String(mine.earnings.calls_24h)], ["Tokens", mine.earnings.tokens.toLocaleString()]].map(([k, v]) => (
-                  <div key={k} className="bg-[#070a0f] px-2.5 py-2"><div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#65737b]">{k}</div><div className="mt-0.5 font-mono text-[13px] text-white">{v}</div></div>
+                  <div key={k} className="bg-[#070a0f] px-2.5 py-2"><div className="text-[11px] text-[#65737b]">{k}</div><div className="mt-0.5 text-[13px] text-white">{v}</div></div>
                 ))}
               </div>
             ) : !token ? <p className="text-[12px] text-[#d9c99a]">Sign in so your earnings go to your Verxl account.</p> : null}
-            <div className="mt-2 font-mono text-[10px] text-[#65737b]">You keep 95% · verxl keeps 5%</div>
+            <div className="mt-2 text-[11.5px] text-[#65737b]">You keep 95% · verxl keeps 5%</div>
           </div>
         </aside>
 
@@ -277,7 +277,7 @@ export const SharePage: React.FC = () => {
               <button key={f.id} type="button" onClick={() => setFilter(f.id)} className={`px-2 py-0.5 font-mono text-[10.5px] ${filter === f.id ? "bg-[#b8f6dd] text-[#070a0f]" : "text-[#8b989e] hover:text-white"}`}>{f.label}</button>
             ))}
           </div>
-          <div className="grid grid-cols-[1fr_70px_74px] gap-3 border-b border-white/[0.05] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-[#4c585e]"><span>{list.length} models</span><span className="text-right">Download</span><span className="text-right">Out / 1M</span></div>
+          <div className="grid grid-cols-[1fr_70px_74px] gap-3 border-b border-white/[0.05] px-3 py-1.5 text-[11px] text-[#4c585e]"><span>{list.length} models</span><span className="text-right">Download</span><span className="text-right">Out / 1M</span></div>
           <div className="min-h-0 flex-1 overflow-y-auto">{list.map((m) => <Row key={m.id} m={m} />)}</div>
           {err && <div className="border-t border-white/[0.07] px-3 py-2 text-[12px] text-[#d99a9a]">{err}</div>}
         </section>
@@ -287,19 +287,19 @@ export const SharePage: React.FC = () => {
           <aside className="flex min-h-0 flex-col border-l border-white/[0.07]">
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <div className="text-[17px] leading-tight text-white">{cur.name}</div>
-              <div className="mt-1 font-mono text-[10.5px] text-[#65737b]">{cur.maker} · {cur.tag}</div>
+              <div className="mt-1 text-[12px] text-[#65737b]">{cur.maker} · {cur.tag}</div>
               <p className="mt-2 text-[12.5px] leading-5 text-[#8b989e]">{cur.blurb}</p>
               <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden border border-white/[0.07] bg-white/[0.07]">
                 {[["Download", gb(cur.size)], ["Needs", gb(cur.mem)], ["Context here", hw ? kctx(contextFor(cur, hw)) : "—"], ["Market", usd(cur.market_out)], ["Cheapest", usd(cur.best_out)], ["Sharing", String(cur.available)]].map(([k, v]) => (
-                  <div key={k} className="bg-[#080b10] px-2.5 py-2"><div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#4c585e]">{k}</div><div className="mt-0.5 font-mono text-[12.5px] text-white">{v}</div></div>
+                  <div key={k} className="bg-[#080b10] px-2.5 py-2"><div className="text-[11px] text-[#4c585e]">{k}</div><div className="mt-0.5 text-[12.5px] text-white">{v}</div></div>
                 ))}
               </div>
-              <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Price · 30 days</div>
+              <div className="mb-1 mt-4 text-[11px] text-[#65737b]">Price · 30 days</div>
               <PriceChart m={cur} />
               {cur.sellers.length > 0 && (
                 <>
-                  <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Sharing now</div>
-                  {cur.sellers.slice(0, 6).map((x, i) => <div key={i} className="flex justify-between py-0.5 font-mono text-[11px]"><span className={x.available ? "text-white" : "text-[#65737b]"}>{x.name}{x.spec?.quant ? <span className="ml-1.5 text-[#65737b]">{x.spec.quant}</span> : null}</span><span className="text-[#8b989e]">{usd(x.price_out)}</span></div>)}
+                  <div className="mb-1 mt-4 text-[11px] text-[#65737b]">Sharing now</div>
+                  {cur.sellers.slice(0, 6).map((x, i) => <div key={i} className="flex justify-between py-0.5 text-[11px]"><span className={x.available ? "text-white" : "text-[#65737b]"}>{x.name}{x.spec?.quant ? <span className="ml-1.5 text-[#65737b]">{x.spec.quant}</span> : null}</span><span className="text-[#8b989e]">{usd(x.price_out)}</span></div>)}
                 </>
               )}
             </div>
@@ -323,12 +323,12 @@ export const SharePage: React.FC = () => {
                       if (!c || c.state === "checking") return <div className="rounded-[3px] border border-white/10 px-3 py-2 text-[11.5px] text-[#d9c99a]">Checking this model against ollama.com…</div>;
                       return c.ok ? (
                         <div className="rounded-[3px] border border-[#b8f6dd]/30 bg-[#b8f6dd]/[0.04] px-3 py-2">
-                          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#b8f6dd]">Verified</div>
+                          <div className="text-[11px] text-[#b8f6dd]">Verified</div>
                           <div className="mt-0.5 text-[11.5px] leading-[1.45] text-[#a9b6b2]">Same files ollama.com publishes for {cur.tag}. {[c.params, c.quant, `${kctx(c.ctx)} context`].filter(Boolean).join(" · ")}.</div>
                         </div>
                       ) : (
                         <div className="rounded-[3px] border border-[#d99a9a]/40 bg-[#d99a9a]/[0.05] px-3 py-2">
-                          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#d99a9a]">Not offered to anyone</div>
+                          <div className="text-[11px] text-[#d99a9a]">Not offered to anyone</div>
                           <div className="mt-0.5 text-[11.5px] leading-[1.45] text-[#a9b6b2]">{c.reason}</div>
                         </div>
                       );
@@ -360,7 +360,7 @@ export const SharePage: React.FC = () => {
     <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-8 sm:px-6">
       {/* ---------------- hero */}
       <section className="relative overflow-hidden rounded-[4px] border border-white/10 bg-[radial-gradient(900px_320px_at_20%_-80px,rgba(184,246,221,0.12),transparent_70%),radial-gradient(700px_300px_at_90%_0,rgba(154,184,217,0.08),transparent_70%)] p-6 sm:p-10">
-        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#b8f6dd]/80">Verxl Share</div>
+        <div className="text-[11.5px] text-[#b8f6dd]/80">Verxl Share</div>
         <h1 className="mt-3 max-w-3xl text-[34px] font-medium leading-[1.08] text-white sm:text-[52px]">Your computer is an AI provider.<span className="block text-[#8b989e]">It just didn't know yet.</span></h1>
         <p className="mt-5 max-w-2xl text-[15px] leading-7 text-[#a9b6b2]">
           Share the models on your own Mac or PC with everyone on Verxl. Ollama runs them, the Verxl app carries the calls, and you keep
@@ -379,7 +379,7 @@ export const SharePage: React.FC = () => {
             ["Your cut", "95%", "verxl keeps 5%"],
           ].map(([k, v, s]) => (
             <div key={k} className="bg-[#070a0f] p-4">
-              <dt className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">{k}</dt>
+              <dt className="text-[11px] text-[#65737b]">{k}</dt>
               <dd className="mt-1 text-[24px] text-white">{v}</dd>
               <dd className="text-[11px] text-[#65737b]">{s}</dd>
             </div>
@@ -395,7 +395,7 @@ export const SharePage: React.FC = () => {
           ["3", "Get paid per token", "Callers use local/<model> with their Verxl key. The cheapest available computer answers; your earnings land in your Verxl balance."],
         ].map(([n, t, d]) => (
           <div key={n} className="rounded-[3px] border border-white/10 bg-[#0a0f14] p-5">
-            <div className="font-mono text-[11px] text-[#b8f6dd]">{n}</div>
+            <div className="text-[11px] text-[#b8f6dd]">{n}</div>
             <div className="mt-2 text-[16px] text-white">{t}</div>
             <p className="mt-2 text-[13px] leading-6 text-[#8b989e]">{d}</p>
           </div>
@@ -407,7 +407,7 @@ export const SharePage: React.FC = () => {
         <section id="this-computer" className="mt-6 rounded-[4px] border border-white/10 bg-[#0a0f14] p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">This computer</div>
+              <div className="text-[11px] text-[#65737b]">This computer</div>
               <div className="mt-1 text-[20px] text-white">{hw ? (hw.kind === "apple" ? `${hw.gpu} · ${hw.ram} GB unified memory` : hw.kind === "none" ? `No suitable graphics card · ${hw.ram} GB RAM` : `${hw.gpu} · ${hw.memGB} GB`) : "Checking…"}</div>
               {hw && eligible && (
                 <div className={`mt-1 text-[12.5px] ${eligible.ok ? "text-[#b8f6dd]" : "text-[#d9c99a]"}`}>
@@ -462,7 +462,7 @@ export const SharePage: React.FC = () => {
           {mine && (
             <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden border border-white/10 bg-white/10 sm:grid-cols-4">
               {[["Earned today", usd(mine.earnings.earned_24h, 4)], ["Earned in total", usd(mine.earnings.earned, 4)], ["Calls today", String(mine.earnings.calls_24h)], ["Tokens served", mine.earnings.tokens.toLocaleString()]].map(([k, v]) => (
-                <div key={k} className="bg-[#070a0f] px-4 py-3"><div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">{k}</div><div className="mt-1 text-[18px] text-white">{v}</div></div>
+                <div key={k} className="bg-[#070a0f] px-4 py-3"><div className="text-[11px] text-[#65737b]">{k}</div><div className="mt-1 text-[18px] text-white">{v}</div></div>
               ))}
             </div>
           )}
@@ -500,21 +500,21 @@ export const SharePage: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[15px] text-white">{m.name}</span>
-                        {m.pick && <span className="bg-[#b8f6dd]/15 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#b8f6dd]">Pick</span>}
-                        {m.uncensored ? <span className="bg-[#d9c99a]/15 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#d9c99a]">Uncensored</span>
-                          : <span className="bg-white/5 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#8b989e]">Standard</span>}
+                        {m.pick && <span className="bg-[#b8f6dd]/15 px-1.5 py-0.5 text-[11px] text-[#b8f6dd]">Pick</span>}
+                        {m.uncensored ? <span className="bg-[#d9c99a]/15 px-1.5 py-0.5 text-[11px] text-[#d9c99a]">Uncensored</span>
+                          : <span className="bg-white/5 px-1.5 py-0.5 text-[11px] text-[#8b989e]">Standard</span>}
                       </div>
-                      <div className="mt-0.5 font-mono text-[10.5px] text-[#65737b]">{m.maker} · {gb(m.size)} download · needs {gb(m.mem)}</div>
+                      <div className="mt-0.5 text-[12px] text-[#65737b]">{m.maker} · {gb(m.size)} download · needs {gb(m.mem)}</div>
                     </div>
                     <div className="text-right">
-                      <div className="font-mono text-[13px] text-white">{usd(m.best_out ?? m.market_out)}</div>
-                      <div className="font-mono text-[9px] text-[#65737b]">per 1M out</div>
+                      <div className="text-[13px] text-white">{usd(m.best_out ?? m.market_out)}</div>
+                      <div className="text-[11px] text-[#65737b]">per 1M out</div>
                     </div>
                   </div>
                   <p className="mt-2 text-[12.5px] leading-5 text-[#8b989e]">{m.blurb}</p>
                   <div className="mt-3 flex items-end gap-3">
                     <div className="flex-1"><Spark pts={m.history} now={m.market_out} /></div>
-                    <div className="shrink-0 font-mono text-[10px] text-[#8b989e]">
+                    <div className="shrink-0 text-[11.5px] text-[#8b989e]">
                       <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${m.available ? "bg-[#b8f6dd]" : "bg-white/20"}`} />
                       {m.available ? `${m.available} sharing` : m.online ? `${m.online} paused` : "nobody yet"}
                     </div>
@@ -541,7 +541,7 @@ export const SharePage: React.FC = () => {
                         <div className="flex items-center gap-3">
                           <Switch on={isShared} onChange={(v) => toggleModel(m, v)} label={`Share ${m.name}`} disabled={!eligible?.ok || !ok} />
                           <span className="text-[12.5px] text-white">{isShared ? "Shared" : "Downloaded"}</span>
-                          <span className="font-mono text-[10.5px] text-[#65737b]">{hw ? `${kctx(contextFor(m, hw))} context` : ""}</span>
+                          <span className="text-[12px] text-[#65737b]">{hw ? `${kctx(contextFor(m, hw))} context` : ""}</span>
                           {!isShared && <button type="button" onClick={async () => { await prov().remove(m.tag); void loadInfo(); }} className="ml-auto font-mono text-[10px] text-[#65737b] hover:text-[#d99a9a]">delete</button>}
                         </div>
                         {isShared && token && (
@@ -556,7 +556,7 @@ export const SharePage: React.FC = () => {
                               <>
                                 <PriceInput label="in" value={offer.price_in} onSave={(v) => saveOffer({ ...offer, price_in: v })} />
                                 <PriceInput label="out" value={offer.price_out} onSave={(v) => saveOffer({ ...offer, price_out: v })} />
-                                <span className="font-mono text-[10px] text-[#65737b]">$ per 1M</span>
+                                <span className="text-[11.5px] text-[#65737b]">$ per 1M</span>
                               </>
                             )}
                           </div>
@@ -569,27 +569,27 @@ export const SharePage: React.FC = () => {
                 {expanded && (
                   <div className="grid gap-5 border-t border-white/10 p-4 lg:grid-cols-[2fr_1fr]">
                     <div>
-                      <div className="mb-2 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Price history · 30 days</div>
+                      <div className="mb-2 text-[11px] text-[#65737b]">Price history · 30 days</div>
                       <PriceChart m={m} />
                     </div>
                     <div className="space-y-3">
                       <div>
-                        <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Market price</div>
+                        <div className="text-[11px] text-[#65737b]">Market price</div>
                         <div className="mt-1 text-[13px] text-white">{usd(m.market_in)} in · {usd(m.market_out)} out <span className="text-[#65737b]">per 1M</span></div>
                       </div>
                       <div>
-                        <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Sharing now</div>
+                        <div className="text-[11px] text-[#65737b]">Sharing now</div>
                         {m.sellers.length === 0 ? <div className="mt-1 text-[12px] text-[#8b989e]">Nobody yet. Be the first: the first sharer sets the pace.</div> : (
                           <ul className="mt-1 space-y-1">{m.sellers.slice(0, 8).map((s, i) => (
-                            <li key={i} className="flex justify-between font-mono text-[11px]"><span className={s.available ? "text-white" : "text-[#65737b]"}>{s.name}{s.available ? "" : " · paused"}</span><span className="text-[#8b989e]">{usd(s.price_out)}</span></li>
+                            <li key={i} className="flex justify-between text-[11px]"><span className={s.available ? "text-white" : "text-[#65737b]"}>{s.name}{s.available ? "" : " · paused"}</span><span className="text-[#8b989e]">{usd(s.price_out)}</span></li>
                           ))}</ul>
                         )}
                       </div>
                       <div>
-                        <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Use it</div>
-                        <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-[2px] border border-white/10 bg-[#070a0f] p-2 font-mono text-[10.5px] text-[#c9d3d1]">{`curl https://verxl.com/v1/chat/completions \\\n -H "Authorization: Bearer $VERXL_API_KEY" \\\n -d '{"model":"local/${m.id}","messages":[{"role":"user","content":"hi"}]}'`}</pre>
+                        <div className="text-[11px] text-[#65737b]">Use it</div>
+                        <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-[2px] border border-white/10 bg-[#070a0f] p-2 font-mono text-[12px] text-[#c9d3d1]">{`curl https://verxl.com/v1/chat/completions \\\n -H "Authorization: Bearer $VERXL_API_KEY" \\\n -d '{"model":"local/${m.id}","messages":[{"role":"user","content":"hi"}]}'`}</pre>
                       </div>
-                      <div className="font-mono text-[10px] text-[#65737b]">Ollama: {m.tag}</div>
+                      <div className="text-[11.5px] text-[#65737b]">Ollama: {m.tag}</div>
                     </div>
                   </div>
                 )}
@@ -613,7 +613,7 @@ const Bar: React.FC<{ done: number; total: number; label: string }> = ({ done, t
   const pct = total ? Math.min(100, (done / total) * 100) : 0;
   return (
     <div>
-      <div className="flex justify-between font-mono text-[10px] text-[#8b989e]"><span>{label}</span><span>{total ? `${gb(done / 1e9)} / ${gb(total / 1e9)} · ${pct.toFixed(0)}%` : ""}</span></div>
+      <div className="flex justify-between text-[11.5px] text-[#8b989e]"><span>{label}</span><span>{total ? `${gb(done / 1e9)} / ${gb(total / 1e9)} · ${pct.toFixed(0)}%` : ""}</span></div>
       <div className="mt-1 h-1.5 overflow-hidden bg-white/10"><div className="h-full bg-[#b8f6dd] transition-[width] duration-300" style={{ width: `${total ? pct : 8}%` }} /></div>
     </div>
   );
@@ -624,7 +624,7 @@ const PriceInput: React.FC<{ label: string; value: number; onSave: (v: number) =
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } setV(String(value || "")); }, [value]);
   return (
-    <label className="flex items-center gap-1 font-mono text-[11px] text-[#8b989e]">{label}
+    <label className="flex items-center gap-1 text-[11px] text-[#8b989e]">{label}
       <input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = Number(v); if (Number.isFinite(n) && n >= 0) onSave(n); }}
         inputMode="decimal" className="w-16 border border-white/15 bg-[#070a0f] px-1.5 py-1 text-white outline-none focus:border-[#b8f6dd]/60" />
     </label>

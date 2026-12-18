@@ -25,9 +25,9 @@ export const WhitepaperContent: React.FC = () => {
   return (
     <div className="mobile-compact max-w-4xl w-full min-w-0 mx-auto space-y-4 overflow-x-hidden">
       {/* Minimal Utility Bar — Satoshi Cleanliness */}
-      <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shadow-sm">
+      <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
         <div className="flex items-center gap-2 text-slate-300">
-          <FileText className="w-3.5 h-3.5 text-blue-400" />
+          <FileText className="w-3.5 h-3.5 text-[#b8f6dd]" />
           <span className="font-semibold text-white">docs/WHITEPAPER.md</span>
           <span className="text-slate-500">·</span>
           <span className="text-slate-400 text-[11px]">Academic Specification (446 lines)</span>
@@ -40,7 +40,7 @@ export const WhitepaperContent: React.FC = () => {
             className="hero-btn hero-btn--ghost !py-1 !px-2.5 !text-[10.5px]"
             title="Download pure Markdown document"
           >
-            <Download className="w-3 h-3 text-blue-400" />
+            <Download className="w-3 h-3 text-[#b8f6dd]" />
             <span>Download .MD</span>
           </a>
 
@@ -51,8 +51,8 @@ export const WhitepaperContent: React.FC = () => {
           >
             {copied ? (
               <>
-                <Check className="w-3 h-3 text-emerald-400" />
-                <span className="text-emerald-400">Copied</span>
+                <Check className="w-3 h-3 text-[#b8f6dd]" />
+                <span className="text-[#b8f6dd]">Copied</span>
               </>
             ) : (
               <>
@@ -76,7 +76,7 @@ export const WhitepaperContent: React.FC = () => {
       <button
         type="button"
         onClick={() => setMobileExpanded((v) => !v)}
-        className="lg:hidden flex w-full items-center justify-between border border-[#b8f6dd]/25 bg-[#0b1117] px-3 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#b8f6dd]"
+        className="lg:hidden flex w-full items-center justify-between border border-[#b8f6dd]/25 bg-[#0b1117] px-3 py-2.5 font-mono text-[10px] tracking-[0.14em] text-[#b8f6dd]"
       >
         <span>{mobileExpanded ? "Collapse specification" : "Read the full specification"}</span>
         <span className="text-base leading-none">{mobileExpanded ? "−" : "+"}</span>
@@ -84,30 +84,30 @@ export const WhitepaperContent: React.FC = () => {
       <div className={mobileExpanded ? "space-y-4" : "max-lg:hidden space-y-4"}>
 
       {/* Main Document Body — Pure Whitepaper Article */}
-      <article className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-6 sm:p-12 shadow-2xl space-y-7 text-slate-200 leading-[1.8] font-sans">
+      <article className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-6 sm:p-12 shadow-2xl space-y-7 text-slate-200 leading-[1.8] font-sans">
         {/* Document Header */}
-        <div className="space-y-3 border-b border-slate-800/80 pb-6 text-left">
-          <div className="text-[11px] font-mono text-blue-400 tracking-wider uppercase font-semibold">
+        <div className="space-y-3 border-b border-white/[0.07] pb-6 text-left">
+          <div className="text-[11px] font-mono text-[#b8f6dd] font-semibold">
             Technical Whitepaper — Version 1.0 · Started as an Academic University Project at VŠE Praha
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+          <h1 className="text-2xl sm:text-4xl font-medium text-white tracking-tight">
             Verxl Protocol
           </h1>
           <h2 className="text-sm sm:text-lg font-medium text-slate-300">
             Decentralized AI Inference Routing & Compute Clearinghouse
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-mono text-slate-400 pt-2 border-t border-slate-800/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-mono text-slate-400 pt-2 border-t border-white/[0.07]">
             <div><span className="text-slate-500">Author:</span> Šimon Havlík (Project Lead & Head Developer)</div>
             <div><span className="text-slate-500">Date:</span> October 2026 · Prague, Czech Republic</div>
-            <div><span className="text-slate-500">DAO Vault:</span> <code className="text-blue-300">0xf0e51fB0FFBD8ef36281b6f643E0f7953BD5111a</code></div>
+            <div><span className="text-slate-500">DAO Vault:</span> <code className="text-[#b8f6dd]">0xf0e51fB0FFBD8ef36281b6f643E0f7953BD5111a</code></div>
             <div><span className="text-slate-500">Governance:</span> $VRXL (Fixed Genesis: 1,000,000)</div>
-            <div><span className="text-slate-500">Settlement:</span> Arbitrum USDC <code className="text-blue-300">0x14f10A86...742b</code></div>
+            <div><span className="text-slate-500">Settlement:</span> Arbitrum USDC <code className="text-[#b8f6dd]">0x14f10A86...742b</code></div>
             <div><span className="text-slate-500">PostgreSQL:</span> managed telemetry via Cloudflare Hyperdrive (verxl)</div>
           </div>
 
           {/* ASCII Banner */}
-          <pre className="font-mono text-[9px] sm:text-[11px] leading-tight text-blue-400/90 py-3 overflow-x-auto block max-w-full text-left border border-slate-800/90 bg-[#05070b] p-3.5 rounded-[2px] mt-2 w-full">
+          <pre className="font-mono text-[9px] sm:text-[11px] leading-tight text-[#b8f6dd]/90 py-3 overflow-x-auto block max-w-full text-left border border-white/[0.07] bg-black/30 p-3.5 rounded-lg mt-2 w-full">
 {`__      ________ _____  __   __ _      
 \\ \\    / /  ____|  __ \\ \\ \\ / /| |     
  \\ \\  / /| |__  | |__) | \\ V / | |     
@@ -119,15 +119,15 @@ export const WhitepaperContent: React.FC = () => {
         </div>
 
         {/* Abstract */}
-        <div className="bg-[#05070b] border-l-2 border-blue-500 p-4 sm:p-6 rounded-[2px] space-y-2">
-          <h3 className="text-xs font-mono font-bold text-blue-400 uppercase tracking-wider">
+        <div className="bg-black/30 border-l-2 border-white/[0.1] p-4 sm:p-6 rounded-lg space-y-2">
+          <h3 className="text-xs font-mono font-medium text-[#b8f6dd]">
             Abstract
           </h3>
           <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
             Artificial Intelligence (AI) inference workloads represent the fastest-growing computational demand in modern computing. However, developers and enterprise builders face severe economic friction imposed by centralized API aggregators. Incumbent platforms charge a 5.5% platform take-rate, compounded by credit card processing fees (2.9% + $0.30) and foreign exchange markups, imposing an effective 8% to 10% fee drag on developers while demanding unsegregated custodial fiat pre-funding and offering zero recourse against arbitrary account termination. Concurrently, regional GPU data centers and transitioning cryptocurrency mining facilities across Europe possess significant idle compute capacity but lack a permissionless liquidity rail due to developer distrust and the pervasive risk of Model Spoofing (advertising premium unquantized weights while serving quantized, degraded models).
           </p>
           <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
-            Verxl Protocol (<code className="text-blue-300 not-italic font-mono">verxl.com</code>) is a decentralized AI inference router and compute marketplace governed by the Verxl Aragon DAO on Ethereum Sepolia. Verxl replaces rent-seeking fiat intermediaries with a fixed 0.5% protocol routing fee (50 bps)—compressing intermediary fee drag by over 94%. By pairing a globally distributed Cloudflare Edge Worker with an Autonomous AI Quality Oracle executing seed-locked deterministic probe queries, Verxl continuously benchmarks Time to First Token (TTFT), tokens-per-second (TPS), and output perplexity. Dishonest providers forfeit their staked $VRXL collateral through automated smart contract slashing, while routing fees are received into the protocol settlement account.
+            Verxl Protocol (<code className="text-[#b8f6dd] not-italic font-mono">verxl.com</code>) is a decentralized AI inference router and compute marketplace governed by the Verxl Aragon DAO on Ethereum Sepolia. Verxl replaces rent-seeking fiat intermediaries with a fixed 0.5% protocol routing fee (50 bps)—compressing intermediary fee drag by over 94%. By pairing a globally distributed Cloudflare Edge Worker with an Autonomous AI Quality Oracle executing seed-locked deterministic probe queries, Verxl continuously benchmarks Time to First Token (TTFT), tokens-per-second (TPS), and output perplexity. Dishonest providers forfeit their staked $VRXL collateral through automated smart contract slashing, while routing fees are received into the protocol settlement account.
           </p>
           <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
             Beyond professional providers, Verxl lets any member share open-weight models from a personal computer on a peer market priced against its own median (Section 10), ships native applications with an on-device coding agent and device nodes (Section 11), and routes members' own subscriptions and keys behind a single key with ordered fallback (Section 12). Shared models stay honest through a compliance check in the app itself (Section 13).
@@ -136,7 +136,7 @@ export const WhitepaperContent: React.FC = () => {
 
         {/* Section 1 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             1. Market Inefficiencies & Economic Model
           </h3>
           <h4 className="text-sm font-semibold text-slate-200 font-mono">
@@ -146,7 +146,7 @@ export const WhitepaperContent: React.FC = () => {
             Modern AI applications consume billions of prompt and completion tokens per month. Because deploying dedicated GPU clusters is capital-intensive, developers predominantly route inference through aggregators. The incumbent aggregation model relies on custodial fiat balances and traditional card payment rails:
           </p>
 
-          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-slate-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-slate-300 bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`+------------------------------------------------------------------------------------+
 |                         INCUMBENT AGGREGATOR FEE COMPOSITION                       |
 |                                                                                    |
@@ -180,15 +180,15 @@ export const WhitepaperContent: React.FC = () => {
             Verxl bypasses centralized fiat rails by settling usage in USDC on Arbitrum. Settlement funds are received into a protocol settlement account and credited to an internal balance; direct non-custodial settlement is the target design, not the current one:
           </p>
 
-          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 text-center space-y-1">
+          <div className="bg-black/30 border border-white/[0.07] p-3 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] text-center space-y-1">
             <div>{"Fee_Total = C_compute × (1 + f_protocol)"}</div>
             <div className="text-slate-400 text-xs">{"Where f_protocol = 0.005 (0.50% / 50 basis points)"}</div>
-            <div className="text-emerald-400 font-bold text-xs pt-1">
+            <div className="text-[#b8f6dd] font-medium text-xs pt-1">
               {"Δ Savings = (0.085 - 0.005) / 0.085 ≈ 94.1% Cost Compression"}
             </div>
           </div>
 
-          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-slate-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-slate-300 bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`+------------------------------------------------------------------------------------+
 |                          VERXL PROTOCOL FEE COMPOSITION                            |
 |                                                                                    |
@@ -201,7 +201,7 @@ export const WhitepaperContent: React.FC = () => {
 
         {/* Section 2 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             2. Network Topology & OpenAI Edge Proxy Specifications
           </h3>
           <h4 className="text-sm font-semibold text-slate-200 font-mono">
@@ -211,7 +211,7 @@ export const WhitepaperContent: React.FC = () => {
             Verxl implements a hybrid architecture: latency-critical request routing and streaming take place at the global network edge via Cloudflare Workers, while trust, identity, collateral, and governance are anchored immutably on Ethereum Sepolia and Arbitrum One.
           </p>
 
-          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-blue-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`[ Developer Client Application ]
        │
        │ (1) HTTPS POST /v1/chat/completions (Bearer vrxl_live_...)
@@ -255,10 +255,10 @@ export const WhitepaperContent: React.FC = () => {
             2.2 Drop-In OpenAI SDK Compatibility
           </h4>
           <p className="text-[13.5px] text-slate-300">
-            Developers integrate Verxl by changing exactly two parameters in their existing OpenAI client configuration (<code className="text-blue-300">baseURL</code> and <code className="text-blue-300">apiKey</code>):
+            Developers integrate Verxl by changing exactly two parameters in their existing OpenAI client configuration (<code className="text-[#b8f6dd]">baseURL</code> and <code className="text-[#b8f6dd]">apiKey</code>):
           </p>
 
-          <pre className="font-mono text-[10.5px] sm:text-[11.5px] leading-tight text-emerald-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[10.5px] sm:text-[11.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`from openai import OpenAI
 
 client = OpenAI(
@@ -282,7 +282,7 @@ for chunk in response:
           <p className="text-[13.5px] text-slate-300">
             The Cloudflare Worker executes provider selection using a weighted cost-latency objective:
           </p>
-          <div className="bg-[#05070b] border border-slate-800 p-2.5 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 text-center">
+          <div className="bg-black/30 border border-white/[0.07] p-2.5 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] text-center">
             {"J(i) = w_lat · (TTFT_i / TTFT_max) + w_price · (P_i / P_max)"}
           </div>
           <p className="text-[13px] text-slate-400">
@@ -292,7 +292,7 @@ for chunk in response:
 
         {/* Section 3 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             3. Automated Verification & Perplexity Audit Engine
           </h3>
           <h4 className="text-sm font-semibold text-slate-200 font-mono">
@@ -302,7 +302,7 @@ for chunk in response:
             In decentralized networks without quality auditing, malicious GPU operators face a lucrative arbitrage opportunity: advertising an unquantized FP16 model (charging $0.70/1M tokens) while secretly routing requests to a 4-bit quantized version or distilled 8B model (cost: $0.08/1M tokens). Verxl eliminates this through seed-locked canary probing.
           </p>
 
-          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-blue-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`[ Scheduled Oracle Worker ]
             │
             │ Dispatches Seed-Locked Probe:
@@ -327,7 +327,7 @@ for chunk in response:
           <h4 className="text-sm font-semibold text-slate-200 font-mono pt-2">
             3.2 Normalized Levenshtein Fidelity Metric
           </h4>
-          <div className="bg-[#05070b] border border-slate-800 p-2.5 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 text-center">
+          <div className="bg-black/30 border border-white/[0.07] p-2.5 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] text-center">
             {"Fidelity(R_probe, R_ref) = 1 - (Levenshtein(R_probe, R_ref) / max(|R_probe|, |R_ref|))"}
           </div>
           <p className="text-[13px] text-slate-400">
@@ -337,14 +337,14 @@ for chunk in response:
 
         {/* Section 4 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             4. Staking & Slashing Mechanics
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            The staking lifecycle is codified on-chain in <code className="text-blue-300">VerxlStakingRegistry.sol</code>:
+            The staking lifecycle is codified on-chain in <code className="text-[#b8f6dd]">VerxlStakingRegistry.sol</code>:
           </p>
 
-          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-amber-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[10px] sm:text-[11px] leading-tight text-[#e9c98a] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`   [ Provider Deposits Collateral ]
      (Min. 1,000 $VRXL or SepoliaETH)
                   │
@@ -372,21 +372,21 @@ for chunk in response:
           <div className="space-y-2 text-[13px] text-slate-300">
             <div>• <strong>Minimum Collateral:</strong> 1,000 $VRXL required for active routing eligibility.</div>
             <div>• <strong>Slashing Penalty:</strong> 10% collateral slash upon verified consecutive failure.</div>
-            <div>• <strong>Penalty Routing:</strong> 50% to Aragon DAO Treasury Vault (<code className="text-blue-300">0xf0e5...111a</code>), 50% permanently burned.</div>
-            <div>• <strong>Unbonding Delay:</strong> Mandatory 24-hour unbonding cooldown (<code className="text-blue-300">Δt = 86,400s</code>) preventing exit fraud.</div>
+            <div>• <strong>Penalty Routing:</strong> 50% to Aragon DAO Treasury Vault (<code className="text-[#b8f6dd]">0xf0e5...111a</code>), 50% permanently burned.</div>
+            <div>• <strong>Unbonding Delay:</strong> Mandatory 24-hour unbonding cooldown (<code className="text-[#b8f6dd]">Δt = 86,400s</code>) preventing exit fraud.</div>
           </div>
         </section>
 
         {/* Section 5 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             5. Aragon OSx Governance Architecture
           </h3>
           <p className="text-[13.5px] text-slate-300">
             Verxl DAO is structured using the Aragon OSx protocol standard on Ethereum Sepolia, with on-chain asset custody controlled by token-weighted voting rather than by any single keyholder, programmatic access controls, and transparent voting records.
           </p>
 
-          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-blue-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`+───────────────────────────────────────────────────────────────────────────+
 |                           ARAGON OSx DAO CORE                             |
 |                                                                           |
@@ -416,17 +416,17 @@ for chunk in response:
 
         {/* Section 6 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             6. Tokenomics & Genesis Allocation ($VRXL)
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            The native utility and governance asset, <code className="text-blue-300">$VRXL</code>, features a fixed genesis supply of exactly 1,000,000 ERC-20 tokens with 0.0% uncollateralized inflation mechanisms.
+            The native utility and governance asset, <code className="text-[#b8f6dd]">$VRXL</code>, features a fixed genesis supply of exactly 1,000,000 ERC-20 tokens with 0.0% uncollateralized inflation mechanisms.
           </p>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono border border-slate-800">
-              <thead className="bg-[#05070b] text-slate-400">
-                <tr className="border-b border-slate-800 text-left">
+            <table className="w-full text-xs font-mono border border-white/[0.07]">
+              <thead className="bg-black/30 text-slate-400">
+                <tr className="border-b border-white/[0.07] text-left">
                   <th className="p-2">Recipient / Pillar</th>
                   <th className="p-2">Role</th>
                   <th className="p-2">Wallet Address</th>
@@ -434,32 +434,32 @@ for chunk in response:
                   <th className="p-2">Share</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 text-slate-300">
+              <tbody className="divide-y divide-white/[0.05] text-slate-300">
                 <tr>
                   <td className="p-2 font-semibold text-white">Šimon Havlík</td>
                   <td className="p-2">Project Lead & Head Developer</td>
-                  <td className="p-2 text-blue-400">0x14f1...742b</td>
+                  <td className="p-2 text-[#b8f6dd]">0x14f1...742b</td>
                   <td className="p-2">250,000 $VRXL</td>
                   <td className="p-2">25.0%</td>
                 </tr>
                 <tr>
                   <td className="p-2 font-semibold text-white">Founding Member 2</td>
                   <td className="p-2">Edge & Proxy Lead</td>
-                  <td className="p-2 text-blue-400">0x4E5e...05Ab</td>
+                  <td className="p-2 text-[#b8f6dd]">0x4E5e...05Ab</td>
                   <td className="p-2">250,000 $VRXL</td>
                   <td className="p-2">25.0%</td>
                 </tr>
                 <tr>
                   <td className="p-2 font-semibold text-white">Founding Member 3</td>
                   <td className="p-2">Clearing & Governance</td>
-                  <td className="p-2 text-blue-400">0xE4a1...272F</td>
+                  <td className="p-2 text-[#b8f6dd]">0xE4a1...272F</td>
                   <td className="p-2">250,000 $VRXL</td>
                   <td className="p-2">25.0%</td>
                 </tr>
                 <tr>
                   <td className="p-2 font-semibold text-white">Aragon DAO Vault</td>
                   <td className="p-2">Treasury & Staking Reserve</td>
-                  <td className="p-2 text-blue-400">0xf0e5...111a</td>
+                  <td className="p-2 text-[#b8f6dd]">0xf0e5...111a</td>
                   <td className="p-2">250,000 $VRXL</td>
                   <td className="p-2">25.0%</td>
                 </tr>
@@ -470,7 +470,7 @@ for chunk in response:
 
         {/* Section 7 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             7. Technical Implementation Details
           </h3>
           <h4 className="text-sm font-semibold text-slate-200 font-mono">
@@ -480,7 +480,7 @@ for chunk in response:
             The off-chain routing engine persists balances, audits, proposals, and DAO statistics to PostgreSQL 17 on managed PostgreSQL:
           </p>
 
-          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-blue-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`CREATE SCHEMA IF NOT EXISTS verxl;
 
 CREATE TABLE verxl.dao_stats (
@@ -516,11 +516,11 @@ CREATE TABLE verxl.proposals (
 
         {/* Section 8 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             8. Technical Roadmap (Q4 2026 – Q1 2027)
           </h3>
 
-          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-blue-300 bg-[#05070b] border border-slate-800 p-3 rounded-[2px] overflow-x-auto">
+          <pre className="font-mono text-[9.5px] sm:text-[10.5px] leading-tight text-[#b8f6dd] bg-black/30 border border-white/[0.07] p-3 rounded-lg overflow-x-auto">
 {`2026                                                       2027
 OCTOBER             NOVEMBER            DECEMBER           JANUARY
   │                    │                    │                 │
@@ -543,18 +543,18 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
 
         {/* Section 9 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             9. Game Theoretic Proof of Honest Inference
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            Consider a compute provider choosing whether to serve authentic FP16 weights (<code className="text-blue-300">a = Honest</code>) or quantized AWQ-4bit weights (<code className="text-blue-300">a = Spoof</code>).
+            Consider a compute provider choosing whether to serve authentic FP16 weights (<code className="text-[#b8f6dd]">a = Honest</code>) or quantized AWQ-4bit weights (<code className="text-[#b8f6dd]">a = Spoof</code>).
           </p>
 
-          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 space-y-1">
+          <div className="bg-black/30 border border-white/[0.07] p-3 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] space-y-1">
             <div>{"E[Π_Honest] = R - C"}</div>
             <div>{"E[Π_Spoof] = R - γ · C - p_audit · (ρ_slash · S + L_reputation)"}</div>
             <div className="text-slate-400 text-xs">{"For honest execution to be a strictly dominant Nash strategy: S > (1 - γ)C / ρ_slash"}</div>
-            <div className="text-emerald-400 font-bold text-xs pt-1">
+            <div className="text-[#b8f6dd] font-medium text-xs pt-1">
               {"Given ρ_slash = 0.10 and γ = 0.30: S > 7 · C"}
             </div>
           </div>
@@ -566,17 +566,17 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
 
         {/* Section 10 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             10. Peer-Shared Inference Market
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            Any member can turn a personal computer into a provider. The Verxl desktop app detects the GPU or Apple unified memory, recommends open-weight models that fit, downloads them through Ollama and announces them to the relay. Callers address these models as <code className="text-blue-300">local/&lt;model&gt;</code> on the same OpenAI-compatible endpoint.
+            Any member can turn a personal computer into a provider. The Verxl desktop app detects the GPU or Apple unified memory, recommends open-weight models that fit, downloads them through Ollama and announces them to the relay. Callers address these models as <code className="text-[#b8f6dd]">local/&lt;model&gt;</code> on the same OpenAI-compatible endpoint.
           </p>
-          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 space-y-1">
+          <div className="bg-black/30 border border-white/[0.07] p-3 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] space-y-1">
             <div>{"price_under  = 0.95 · P_market"}</div>
             <div>{"P_market     = median(fixed offers) | last recorded | reference"}</div>
             <div>{"seller       = argmin price over available devices"}</div>
-            <div className="text-emerald-400 text-xs pt-1">{"sharer receives 95% · protocol fee 5% · own device free"}</div>
+            <div className="text-[#b8f6dd] text-xs pt-1">{"sharer receives 95% · protocol fee 5% · own device free"}</div>
           </div>
           <p className="text-[13.5px] text-slate-300">
             Each sharer picks one of three pricing modes: 5% under the market (default), at the market, or a fixed price. The market price is the median of fixed offers, so sellers who undercut set the reference. Prices are snapshotted hourly and published as a 30-day history. A request goes to the cheapest device that is online and idle; sharers can restrict serving to periods when they are away from the keyboard (three minutes of inactivity). Device identifiers are hashed before they leave the relay. The 5% fee on peer-shared inference funds relay capacity and settlement; providers on the professional network keep the 50 bps rate of Section 1.
@@ -586,27 +586,27 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
 
         {/* Section 11 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             11. Native Applications & Device Nodes
           </h3>
           <p className="text-[13.5px] text-slate-300">
             The same workspace ships for macOS, Windows, Linux (Electron) and Android, built and checksummed by GitHub Actions. Desktop builds include Code: the pi agent loop running in a folder on the user's machine, with read, edit and shell tools. A phone or browser can drive Code on any of the user's connected computers through the relay, which forwards messages between a member's own devices and executes nothing itself.
           </p>
           <p className="text-[13.5px] text-slate-300">
-            Code sessions are stored encrypted and tinted by machine, so a conversation started on one computer can be resumed on another. A headless node (<code className="text-blue-300">verxl-node</code>) offers the same device role for servers: it signs in with an API key and carries the member's route calls from that machine's own connection.
+            Code sessions are stored encrypted and tinted by machine, so a conversation started on one computer can be resumed on another. A headless node (<code className="text-[#b8f6dd]">verxl-node</code>) offers the same device role for servers: it signs in with an API key and carries the member's route calls from that machine's own connection.
           </p>
 
         </section>
 
         {/* Section 12 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             12. Routing Profiles (Bring Your Own Keys)
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            A route is an ordered list of steps, each a provider the member connected (a subscription sign-in, an API key, any OpenAI-compatible server, a Verxl model or a peer-shared model). Per step the member chooses whether a busy upstream is skipped or waited for. The route's name is used as the model id; the response carries <code className="text-blue-300">X-Verxl-Served-By</code>.
+            A route is an ordered list of steps, each a provider the member connected (a subscription sign-in, an API key, any OpenAI-compatible server, a Verxl model or a peer-shared model). Per step the member chooses whether a busy upstream is skipped or waited for. The route's name is used as the model id; the response carries <code className="text-[#b8f6dd]">X-Verxl-Served-By</code>.
           </p>
-          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 space-y-1">
+          <div className="bg-black/30 border border-white/[0.07] p-3 rounded-lg font-mono text-xs sm:text-sm text-[#b8f6dd] space-y-1">
             <div>{"for step in route: r = call(step); if r.ok: return r; if r.busy and step.wait: queue"}</div>
             <div className="text-slate-400 text-xs">{"egress: sticky (one device) | ordered (first online device) | cloud fallback"}</div>
           </div>
@@ -618,7 +618,7 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
 
         {/* Section 13 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             13. Shared-Model Compliance (Current Implementation)
           </h3>
           <p className="text-[13.5px] text-slate-300">
@@ -629,7 +629,7 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
 
         {/* Section 14 */}
         <section className="space-y-3 pt-2">
-          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+          <h3 className="text-base sm:text-lg font-medium text-white tracking-wide border-b border-white/[0.07] pb-1.5 font-mono">
             14. Conclusion
           </h3>
           <p className="text-[13.5px] text-slate-300 leading-relaxed">
@@ -638,8 +638,8 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
         </section>
 
         {/* References */}
-        <section className="space-y-2 pt-2 border-t border-slate-800/80">
-          <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wide font-mono">
+        <section className="space-y-2 pt-2 border-t border-white/[0.07]">
+          <h3 className="text-sm font-medium text-slate-400 tracking-wide font-mono">
             References
           </h3>
           <ol className="list-decimal list-inside text-xs font-mono text-slate-400 space-y-1">
@@ -652,9 +652,9 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
         </section>
 
         {/* Subdued Academic Attribution Footer */}
-        <div className="border-t border-slate-800/80 pt-6 text-center text-[11px] font-mono text-slate-400 space-y-1">
+        <div className="border-t border-white/[0.07] pt-6 text-center text-[11px] font-mono text-slate-400 space-y-1">
           <div>Started as an academic university project at Prague University of Economics and Business (VŠE Praha)</div>
-          <div>Project Verxl Protocol • October 2026 • Published to <code className="text-blue-400">verxl.com/whitepaper</code></div>
+          <div>Project Verxl Protocol • October 2026 • Published to <code className="text-[#b8f6dd]">verxl.com/whitepaper</code></div>
         </div>
       </article>
       </div>

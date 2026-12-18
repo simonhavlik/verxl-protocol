@@ -5,19 +5,14 @@ import { useAuth } from "../context/AuthContext";
 import {
   Key,
   Wallet,
-  DollarSign,
   ArrowUpRight,
-  ShieldCheck,
   Mail,
   Copy,
   Check,
   RefreshCw,
   AlertTriangle,
-  Code2,
   Lock,
-  Activity,
   Send,
-  LogOut,
   Smartphone,
   Shield,
   Download,
@@ -28,6 +23,7 @@ import {
   KeyRound,
   Server,
   ArrowRight,
+  Plus,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Portal } from "./Portal";
@@ -153,7 +149,7 @@ export const Console: React.FC = () => {
   const [disablePasswordConfirm, setDisablePasswordConfirm] = useState("");
 
   // Key Creation Modal
-  const [newKeyName, setNewKeyName] = useState("Production Key");
+  const [newKeyName, setNewKeyName] = useState("");
   const renamedKeyNames = useRef<Record<string, string>>({});
   const [generatedKeySecret, setGeneratedKeySecret] = useState<string | null>(null);
   const [creatingKey, setCreatingKey] = useState(false);
@@ -173,8 +169,14 @@ export const Console: React.FC = () => {
   // Compute Provider Fleet & Model Routing State
   const [providerNodes, setProviderNodes] = useState<ProviderNode[]>([]);
   const [isAdminUser, setIsAdminUser] = useState(false);
-  const [tab, setTab] = useState<"overview" | "keys" | "usage" | "provide" | "admin">(() => { try { const h = window.location.hash.slice(1); return (["overview", "keys", "usage", "provide", "admin"].includes(h) ? h : "overview") as any; } catch { return "overview"; } });
+  const [tab, setTab] = useState<"overview" | "keys" | "usage" | "billing" | "provide" | "security" | "admin">(() => { try { const h = window.location.hash.slice(1); return (["overview", "keys", "usage", "billing", "provide", "security", "admin"].includes(h) ? h : "overview") as any; } catch { return "overview"; } });
   useEffect(() => { if (!user) return; try { history.replaceState(null, "", `#${tab}`); } catch {} }, [tab, user]);
+  // search (⌘K) and links can jump straight to a section
+  useEffect(() => {
+    const onHash = () => { const h = window.location.hash.slice(1); if (["overview", "keys", "usage", "billing", "provide", "security", "admin"].includes(h)) setTab(h as any); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   // until the admin check answers (or for non-admins) an #admin link shows the overview instead of an empty page
   const tabShown = tab === "admin" && !isAdminUser ? "overview" : tab;
   const [loadingProviders, setLoadingProviders] = useState(false);
@@ -762,7 +764,7 @@ export const Console: React.FC = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name: newKeyName }),
+        body: JSON.stringify({ name: newKeyName.trim() || `Key ${keys.length + 1}` }),
       });
       const data = (await res.json()) as any;
       if (res.ok) {
@@ -890,7 +892,7 @@ export const Console: React.FC = () => {
               ? "deepseek-v4.1-flash"
               : nodeForm.name.toLowerCase().includes("mimo")
               ? "mimo-v2.6-flash"
-              : "qwen3.5-4b-uncensored-64k",
+              : "bonsai-2.5-27b",
             name: nodeForm.name,
             context_window: nodeForm.name.toLowerCase().includes("deepseek") || nodeForm.name.toLowerCase().includes("mimo") ? 1000000 : 65536,
             price_prompt_usd: nodeForm.name.toLowerCase().includes("deepseek")
@@ -1252,7 +1254,7 @@ export const Console: React.FC = () => {
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer ${activeKeyDisplay}" \\
   -d '{
-    "model": "qwen3.5-4b-uncensored-64k",
+    "model": "bonsai-2.5-27b",
     "messages": [{"role": "user", "content": "Hello"}],
     "temperature": 0.7
   }'`,
@@ -1264,8 +1266,8 @@ client = OpenAI(
 )
 
 response = client.chat.completions.create(
-    model="qwen3.5-4b-uncensored-64k",
-    messages=[{"role": "user", "content": "Compute clearing proof"}],
+    model="bonsai-2.5-27b",
+    messages=[{"role": "user", "content": "Hello"}],
 )
 print(response.choices[0].message.content)`,
     typescript: `import OpenAI from "openai";
@@ -1277,7 +1279,7 @@ const client = new OpenAI({
 
 async function main() {
   const completion = await client.chat.completions.create({
-    model: "qwen3.5-4b-uncensored-64k",
+    model: "bonsai-2.5-27b",
     messages: [{ role: "user", content: "Deterministic seed=42 verification" }],
   });
   console.log(completion.choices[0].message.content);
@@ -1306,54 +1308,75 @@ main();`,
     );
   }
 
-  return (
-    <div className="flex min-h-0 flex-col font-mono text-slate-200">
-      <div className="sticky top-0 z-30 flex h-[52px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#070a0f]/90 px-6 backdrop-blur-xl">
-        <div className="flex items-baseline gap-3">
-          <span className="font-mono text-[8px] uppercase tracking-[0.16em] text-[#8b989e]">API</span>
-          <span className="hidden font-mono text-[9px] text-[#65737b] sm:inline">Developer console</span>
-        </div>
-        <div className="flex items-center gap-4 font-mono text-[9px] uppercase tracking-[0.1em] text-[#8b989e]">
-          <span className="hidden sm:inline">Arbitrum USDC</span>
-          <span className="text-[#3a4441]">·</span>
-          <span><strong className="font-medium text-[#d7e2de]">50 bps</strong></span>
-          <span className="text-[#3a4441]">·</span>
-          <span className="hidden md:inline">min $0.10 · payout $1.00</span>
-        </div>
-      </div>
+  // one look for every section: quiet surfaces, one accent, red only for things you can't undo
+  const ui = {
+    card: "rounded-xl border border-white/[0.08] bg-white/[0.015]",
+    h1: "text-[22px] font-semibold tracking-[-0.015em] text-white",
+    sub: "mt-1 text-[13.5px] leading-relaxed text-white/50",
+    h2: "text-[15px] font-semibold text-white",
+    primary: "inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#b8f6dd] px-3.5 py-2 text-[13px] font-medium text-[#07110d] transition hover:bg-[#cefbe9] disabled:cursor-not-allowed disabled:opacity-40",
+    secondary: "inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] px-3.5 py-2 text-[13px] text-white/85 transition hover:bg-white/[0.05] hover:text-white disabled:opacity-40",
+    link: "text-[13px] text-[#b8f6dd] hover:underline",
+    input: "rounded-lg border border-white/[0.12] bg-black/30 px-3 py-2 text-[13px] text-white outline-none placeholder:text-white/30 focus:border-[#b8f6dd]/60",
+    th: "px-4 py-2.5 text-[12px] font-medium text-white/45",
+    td: "px-4 py-3 text-[13px]",
+  };
+  const money = (v: number) => `$${v.toFixed(v >= 1 || v === 0 ? 2 : 4)}`;
+  const shortWallet = (w?: string) => (w && w.length > 10 ? `${w.slice(0, 6)}…${w.slice(-4)}` : w || "");
+  const pageHead = (title: string, sub: string, action?: React.ReactNode) => (
+    <div className="flex flex-wrap items-end justify-between gap-3 pb-1">
+      <div><h1 className={ui.h1}>{title}</h1><p className={ui.sub}>{sub}</p></div>
+      {action}
+    </div>
+  );
+  const activeKeys = keys.filter((k: any) => k.is_active === 1 || k.is_active === true);
+  const spent = usage.reduce((a, u) => a + Number(u.total_cost_usd || 0), 0);
 
-      <div className="space-y-5 px-6 py-4">
+  return (
+    <div className="flex min-h-0 flex-col font-sans text-[#e6ecea]">
+      <div className={user ? "mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:gap-10 lg:py-10" : "space-y-5 px-6 py-4"}>
+      {user && (
+        <aside className="shrink-0 lg:sticky lg:top-8 lg:h-[calc(100vh-4rem)] lg:w-[220px]">
+          <div className="hidden px-3 pb-4 lg:block">
+            <div className="text-[19px] font-semibold tracking-[-0.01em] text-white">API</div>
+            <div className="mt-0.5 text-[12.5px] text-white/45">Keys, usage and billing</div>
+          </div>
+          <nav aria-label="API sections" className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible">
+            {([["overview", "Overview"], ["keys", "API keys"], ["usage", "Usage"], ["billing", "Billing"], ["provide", "Sharing"], ["security", "Security"], ...(isAdminUser ? [["admin", "Admin"]] : [])] as [string, string][]).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setTab(id as any)} aria-current={tabShown === id ? "page" : undefined}
+                className={`flex shrink-0 items-center justify-between rounded-lg px-3 py-2 text-left text-[13.5px] transition ${tabShown === id ? "bg-white/[0.07] font-medium text-white" : "text-white/55 hover:bg-white/[0.04] hover:text-white"}`}>
+                <span>{label}</span>
+                {id === "security" && (!user.two_factor_enabled || !user.has_password) && <span className="ml-2 h-1.5 w-1.5 rounded-full bg-[#e9c98a]" title="Not fully set up" />}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-6 hidden space-y-0.5 border-t border-white/[0.07] pt-4 lg:block">
+            <a href="/routes" className="block rounded-lg px-3 py-1.5 text-[13px] text-white/55 hover:bg-white/[0.04] hover:text-white">Routes ↗</a>
+            <a href="/playground" className="block rounded-lg px-3 py-1.5 text-[13px] text-white/55 hover:bg-white/[0.04] hover:text-white">Playground ↗</a>
+            <a href="/whitepaper" className="block rounded-lg px-3 py-1.5 text-[13px] text-white/55 hover:bg-white/[0.04] hover:text-white">Docs ↗</a>
+          </div>
+          <div className="mt-6 hidden rounded-xl border border-white/[0.07] p-3 lg:block">
+            <div className="truncate text-[12.5px] text-white" title={user.wallet_address || user.email}>{user.email && !user.email.endsWith("@web3.verxl.user") ? user.email : user.wallet_address ? `${user.wallet_address.slice(0, 6)}…${user.wallet_address.slice(-4)}` : "Signed in"}</div>
+            <div className="mt-0.5 text-[11.5px] text-white/40">{user.wallet_address ? "Wallet linked" : "No wallet linked"}{isAdminUser ? " · admin" : ""}</div>
+            <button type="button" onClick={handleLogout} className="mt-2.5 w-full rounded-lg border border-white/[0.1] px-3 py-1.5 text-[12.5px] text-white/70 transition hover:bg-white/[0.05] hover:text-white">Sign out</button>
+          </div>
+        </aside>
+      )}
+      <div className={user ? "min-w-0 flex-1 space-y-6" : "space-y-5"}>
       {/* Global Status Notification Banner */}
       {statusMsg && (
-        <div
-          className={`p-3 rounded-[2px] text-xs flex items-center justify-between border ${
-            statusMsg.type === "success"
-              ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-200"
-              : statusMsg.type === "error"
-              ? "bg-red-950/30 border-red-500/40 text-red-200"
-              : "bg-blue-950/30 border-blue-500/40 text-blue-200"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {statusMsg.type === "success" && <Check className="w-3.5 h-3.5 text-emerald-400" />}
-            {statusMsg.type === "error" && <AlertTriangle className="w-3.5 h-3.5 text-red-400" />}
-            <span>{statusMsg.text}</span>
-          </div>
-          <button
-            onClick={() => setStatusMsg(null)}
-            className="text-[10px] uppercase tracking-wider text-slate-400 hover:text-white"
-          >
-            Dismiss
-          </button>
+        <div role="status" className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] ${statusMsg.type === "error" ? "border-[#e3a3a3]/30 bg-[#e3a3a3]/[0.06] text-[#f0c4c4]" : "border-white/[0.1] bg-white/[0.03] text-white/85"}`}>
+          <span className="flex items-center gap-2">{statusMsg.type === "success" ? <Check className="h-4 w-4 text-[#b8f6dd]" /> : statusMsg.type === "error" ? <AlertTriangle className="h-4 w-4" /> : null}{statusMsg.text}</span>
+          <button onClick={() => setStatusMsg(null)} className="text-[12.5px] text-white/50 hover:text-white">Dismiss</button>
         </div>
       )}
 
       {/* SECTION 1: AUTHENTICATION / HEADER */}
       {!user ? (
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[4px] p-6 shadow-xl relative overflow-hidden">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-6 relative overflow-hidden">
           <div className="max-w-xl mx-auto space-y-4">
             <div className="space-y-1.5 text-center">
-              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-blue-500/10 border border-blue-500/30 text-[10px] text-blue-400 uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white/[0.04] text-[#c9d4d1] border border-white/[0.1] text-[11.5px] text-[#b8f6dd]">
                 <Lock className="w-3 h-3" />
                 <span>Non-Custodial Developer Authentication</span>
               </div>
@@ -1366,13 +1389,13 @@ main();`,
             </div>
 
             {/* Primary Authentication: 1-Click MetaMask Web3 Wallet */}
-            <div className="bg-[#05070b] border-2 border-emerald-500/40 rounded-[3px] p-4 space-y-3 shadow-lg shadow-emerald-500/5">
+            <div className="bg-black/30 border-2 border-white/[0.1] rounded-lg p-4 space-y-3 shadow-emerald-500/5">
               <div className="flex items-center justify-between text-[11px] text-slate-300">
-                <span className="font-bold flex items-center gap-1.5 text-white">
-                  <Wallet className="w-4 h-4 text-emerald-400" />
+                <span className="font-medium flex items-center gap-1.5 text-white">
+                  <Wallet className="w-4 h-4 text-[#b8f6dd]" />
                   <span>Primary Authentication: MetaMask</span>
                 </span>
-                <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[9px] uppercase tracking-wider">
+                <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[#b8f6dd] font-medium text-[11px]">
                   Web3 Direct
                 </span>
               </div>
@@ -1403,34 +1426,34 @@ main();`,
                     setStatusMsg({ type: "error", text: err.message || "MetaMask connect cancelled." });
                   }
                 }}
-                className="w-full py-2.5 bg-[#b8f6dd] hover:bg-[#d7f8ec] text-[#07110d] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99]"
+                className="w-full py-2.5 bg-[#b8f6dd] hover:bg-[#d7f8ec] text-[#07110d] font-medium text-xs flex items-center justify-center gap-2 transition cursor-pointer active:scale-[0.99]"
               >
                 <Wallet className="w-4 h-4" />
                 <span>Connect MetaMask Wallet</span>
               </button>
-              <p className="text-[9.5px] text-slate-500 text-center font-mono md:hidden">
+              <p className="text-[11.5px] text-slate-500 text-center md:hidden">
                 On a phone this opens Verxl inside MetaMask, where the wallet is available.
               </p>
             </div>
 
             <div className="relative flex py-1 items-center">
-              <div className="flex-grow border-t border-slate-800"></div>
-              <span className="flex-shrink mx-2 text-[10px] text-slate-400 uppercase tracking-wider">
+              <div className="flex-grow border-t border-white/[0.07]"></div>
+              <span className="flex-shrink mx-2 text-[11.5px] text-slate-400">
                 Or Continue With Email (OTP / 2FA)
               </span>
-              <div className="flex-grow border-t border-slate-800"></div>
+              <div className="flex-grow border-t border-white/[0.07]"></div>
             </div>
 
             {/* Auth Mode Toggle Tabs */}
-            <div className="flex border-b border-slate-800 text-xs font-bold uppercase tracking-wider">
+            <div className="flex border-b border-white/[0.07] text-xs font-medium">
               <button
                 type="button"
                 onClick={() => { setAuthMode("otp"); setLoginRequires2fa(false); }}
                 className={`flex-1 py-2 text-center border-b-2 transition ${
-                  authMode === "otp"
-                    ? "border-blue-500 text-blue-400 bg-blue-500/5"
-                    : "border-transparent text-slate-400 hover:text-white"
-                }`}
+ authMode === "otp"
+ ? "border-white/[0.1] text-[#b8f6dd] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 Email OTP
               </button>
@@ -1438,10 +1461,10 @@ main();`,
                 type="button"
                 onClick={() => { setAuthMode("password"); }}
                 className={`flex-1 py-2 text-center border-b-2 transition ${
-                  authMode === "password"
-                    ? "border-blue-500 text-blue-400 bg-blue-500/5"
-                    : "border-transparent text-slate-400 hover:text-white"
-                }`}
+ authMode === "password"
+ ? "border-white/[0.1] text-[#b8f6dd] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 Password + 2FA
               </button>
@@ -1451,7 +1474,7 @@ main();`,
               !otpSent ? (
                 <form onSubmit={handleSendOtp} className="space-y-3 pt-1">
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Institutional Email Address
                     </label>
                     <div className="relative">
@@ -1462,12 +1485,12 @@ main();`,
                         placeholder="developer@acme.com"
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] pl-9 pr-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500"
+                        className="w-full bg-black/30 border border-white/[0.12] rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Account Password (if set)
                     </label>
                     <input
@@ -1476,16 +1499,16 @@ main();`,
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="Required when email protection is on"
-                      className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 font-mono"
+                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#b8f6dd]/60 font-mono"
                     />
-                    <p className="mt-1 text-[9.5px] text-slate-500 leading-relaxed">
+                    <p className="mt-1 text-[11.5px] text-slate-500 leading-relaxed">
                       Required if this account has a password and “Require password with email” is on in Security settings.
                     </p>
                   </div>
                   <button
                     type="submit"
                     disabled={otpSending}
-                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                    className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                   >
                     {otpSending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                     <span>{otpSending ? "Dispatching Code via SMTP..." : "Send Verification Code"}</span>
@@ -1494,12 +1517,12 @@ main();`,
               ) : (
                 <form onSubmit={handleVerifyOtp} className="space-y-3 pt-1">
                   <div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                       <span>Enter 6-Digit Code sent to {emailInput}</span>
                       <button
                         type="button"
                         onClick={() => setOtpSent(false)}
-                        className="text-blue-400 hover:underline text-[10px]"
+                        className="text-[#b8f6dd] hover:underline text-[10px]"
                       >
                         Change Email
                       </button>
@@ -1511,13 +1534,13 @@ main();`,
                       placeholder="123456"
                       value={otpInput}
                       onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))}
-                      className="w-full bg-[#05070b] border border-blue-500/50 rounded-[2px] px-3 py-2.5 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-blue-400"
+                      className="w-full bg-black/30 border border-white/[0.1] rounded-lg px-3 py-2.5 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                    className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                   >
                     {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                     <span>Verify Code & Login</span>
@@ -1529,7 +1552,7 @@ main();`,
               !loginRequires2fa ? (
                 <form onSubmit={handlePasswordLogin} className="space-y-3 pt-1">
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Email Address
                     </label>
                     <div className="relative">
@@ -1540,12 +1563,12 @@ main();`,
                         placeholder="developer@acme.com"
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
-                        className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] pl-9 pr-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500"
+                        className="w-full bg-black/30 border border-white/[0.12] rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Cryptographic Password
                     </label>
                     <div className="relative">
@@ -1556,7 +1579,7 @@ main();`,
                         placeholder="••••••••••••"
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
-                        className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] pl-9 pr-10 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500 font-mono"
+                        className="w-full bg-black/30 border border-white/[0.12] rounded-lg pl-9 pr-10 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-[#b8f6dd]/60 font-mono"
                       />
                       <button
                         type="button"
@@ -1570,21 +1593,21 @@ main();`,
                   <button
                     type="submit"
                     disabled={loginSubmitting}
-                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                    className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                   >
                     {loginSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>Sign In with Password</span>
                   </button>
-                  <p className="text-[10px] text-slate-400 text-center">
-                    Forgot password or not configured? Use the <strong className="text-blue-400 cursor-pointer" onClick={() => setAuthMode("otp")}>Email OTP</strong> tab to log in passwordlessly.
+                  <p className="text-[11.5px] text-slate-400 text-center">
+                    Forgot password or not configured? Use the <strong className="text-[#b8f6dd] cursor-pointer" onClick={() => setAuthMode("otp")}>Email OTP</strong> tab to log in passwordlessly.
                   </p>
                 </form>
               ) : (
                 /* 2FA Challenge Prompt */
                 <form onSubmit={handleVerifyLogin2fa} className="space-y-3 pt-1">
-                  <div className="bg-[#05070b] border border-blue-500/40 rounded-[2px] p-3 text-center space-y-1">
-                    <Smartphone className="w-5 h-5 text-blue-400 mx-auto" />
-                    <div className="text-xs font-bold text-white uppercase tracking-wider">
+                  <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 text-center space-y-1">
+                    <Smartphone className="w-5 h-5 text-[#b8f6dd] mx-auto" />
+                    <div className="text-xs font-medium text-white">
                       Two-Factor Authentication Required
                     </div>
                     <p className="text-[11px] text-slate-300">
@@ -1604,7 +1627,7 @@ main();`,
                         placeholder="123456"
                         value={loginTotpInput}
                         onChange={(e) => setLoginTotpInput(e.target.value.replace(/\D/g, ""))}
-                        className="w-full bg-[#05070b] border border-blue-500/50 rounded-[2px] px-3 py-2.5 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-blue-400"
+                        className="w-full bg-black/30 border border-white/[0.1] rounded-lg px-3 py-2.5 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   ) : (
@@ -1616,7 +1639,7 @@ main();`,
                         placeholder="xxxx-xxxx"
                         value={loginRecoveryInput}
                         onChange={(e) => setLoginRecoveryInput(e.target.value)}
-                        className="w-full bg-[#05070b] border border-blue-500/50 rounded-[2px] px-3 py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-blue-400"
+                        className="w-full bg-black/30 border border-white/[0.1] rounded-lg px-3 py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   )}
@@ -1624,17 +1647,17 @@ main();`,
                   <button
                     type="submit"
                     disabled={loginSubmitting}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                    className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                   >
                     {loginSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                     <span>Verify 2FA & Access Console</span>
                   </button>
 
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+                  <div className="flex items-center justify-between text-[11.5px] text-slate-400 pt-1">
                     <button
                       type="button"
                       onClick={() => setUseRecoveryLogin(!useRecoveryLogin)}
-                      className="text-blue-400 hover:underline"
+                      className="text-[#b8f6dd] hover:underline"
                     >
                       {useRecoveryLogin ? "Use 6-digit TOTP code instead" : "Use emergency recovery code"}
                     </button>
@@ -1652,448 +1675,170 @@ main();`,
           </div>
         </div>
       ) : (
-        /* Logged In User Profile Bar */
-        <div className="bg-[#0a0e17] border border-blue-500/30 rounded-[3px] p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[2px] bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {user.wallet_address ? (
-                  <div
-                    className="flex items-center gap-1.5 font-mono text-xs font-bold text-white bg-blue-500/10 border border-blue-500/30 px-2 py-0.5 rounded-[2px]"
-                    title={`MetaMask Connected: ${user.wallet_address}`}
-                  >
-                    <Wallet className="w-3.5 h-3.5 text-blue-400" />
-                    <span>
-                      {typeof user.wallet_address === "string" && user.wallet_address.length >= 10
-                        ? `${user.wallet_address.slice(0, 6)}...${user.wallet_address.slice(-4)}`
-                        : user.wallet_address}
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const accounts = await connectMetaMask();
-                        if (accounts?.[0]) await loginWithWallet(accounts[0]);
-                      } catch (err) {
-                        console.warn("Wallet connect error:", err);
-                      }
-                    }}
-                    className="flex items-center gap-1 font-mono text-[10.5px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-[2px] hover:bg-emerald-500/20 transition cursor-pointer"
-                    title="Connect MetaMask to link your Web3 wallet to this account"
-                  >
-                    <Wallet className="w-3 h-3" />
-                    <span>Connect MetaMask</span>
-                  </button>
-                )}
-
-                {/* Email Display or Link Email Button */}
-                {user.email && !user.email.endsWith("@web3.verxl.user") ? (
-                  <span className="text-xs text-slate-300 font-sans flex items-center gap-1.5 bg-[#05070b] border border-slate-800 px-2 py-0.5 rounded-[2px]">
-                    <Mail className="w-3 h-3 text-slate-400" />
-                    <span>{user.email}</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLinkEmailError(null);
-                      setLinkEmailSuccess(null);
-                      setLinkEmailStep("email");
-                      setShowLinkEmailModal(true);
-                    }}
-                    className="px-2 py-0.5 rounded-[2px] bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 hover:text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 transition cursor-pointer"
-                    title="Add an optional email for OTP login, recovery, or 2FA backups"
-                  >
-                    <Mail className="w-3 h-3 text-blue-400" />
-                    <span>+ Add Email (Optional)</span>
-                  </button>
-                )}
-
-                {(user.email?.toLowerCase() === "me@simonhavlik.com" ||
-                  user.wallet_address?.toLowerCase() === "0x9b64203878f24eb0cdf55c8c6fa7d08ba0cf77e5" ||
-                  user.is_admin) && (
-                  <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
-                    <Sparkles className="w-2.5 h-2.5 text-purple-400" />
-                    <span>ADMIN</span>
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] font-sans text-[#8b989e]">
-                Signed in · Bonsai is free for now
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => fetchSessionData(token!)}
-              className="px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border border-slate-700 hover:border-slate-500 text-[11px] text-slate-300 flex items-center gap-1.5 transition"
-              title="Reload balance and keys"
-            >
-              <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <button
-              onClick={() => {
-                setShowSecurityModal(true);
-                setTotpStep("view");
-              }}
-              className={`px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border ${
-                user.two_factor_enabled && user.has_password
-                  ? "border-emerald-500/40 hover:border-emerald-400 text-emerald-300"
-                  : "border-amber-500/50 hover:border-amber-400 text-amber-300"
-              } text-[11px] flex items-center gap-1.5 transition`}
-              title="Password and two-factor sign-in"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Security{user.two_factor_enabled && user.has_password ? "" : " · not set up"}</span>
-            </button>
-            {(providerNodes.length > 0 || isAdminUser) && (
-            <button
-              onClick={() => setShowPayoutModal(true)}
-              className="px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border border-slate-700 hover:border-slate-500 text-slate-300 text-[11px] flex items-center gap-1.5 transition"
-              title="Withdraw what your shared models earned"
-            >
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>Payouts</span>
-            </button>
-            )}
-            <button
-              onClick={handleLogout}
-              className="px-2.5 py-1.5 rounded-[2px] bg-red-950/20 border border-red-500/30 hover:border-red-500 text-[11px] text-red-300 flex items-center gap-1.5 transition"
-            >
-              <LogOut className="w-3 h-3" />
-              <span>Sign out</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {user && (
-        <nav className="sticky top-[52px] z-20 -mx-1 flex gap-1 overflow-x-auto border-b border-white/[0.08] bg-[#070a0f]/90 px-1 py-2 backdrop-blur" aria-label="API sections">
-          {([["overview", "Overview"], ["keys", "Keys"], ["usage", "Usage"], ["provide", "Provide"], ...(isAdminUser ? [["admin", "Admin"]] : [])] as [string, string][]).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id as any)}
-              className={`shrink-0 px-3 py-1.5 text-[13px] transition ${tabShown === id ? "bg-white/[0.08] text-white" : "text-[#8b989e] hover:text-white"} ${id === "admin" ? "ml-auto text-[#c9b8f6]" : ""}`}>{label}</button>
-          ))}
-        </nav>
-      )}
-      {/* SECURITY RECOMMENDATION CARD */}
-      {user && tabShown === "overview" && (!user.two_factor_enabled || !user.has_password) && (
-        <div className="bg-[#0a0e17] border border-amber-500/30 rounded-[3px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-[2px] text-amber-400 shrink-0">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <span>Protect your account</span>
-              </div>
-              <p className="text-[11px] text-slate-300">
-                {!user.two_factor_enabled && !user.has_password
-                  ? "Right now anyone who can read your email can sign in. Add a password and a code from an authenticator app (Google Authenticator, 1Password)."
-                  : !user.two_factor_enabled
-                  ? "Add a code from an authenticator app (Google Authenticator, 1Password), so new keys and withdrawals need your phone too."
-                  : "Add a password so you can sign in without waiting for an email code."}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              setShowSecurityModal(true);
-              setSecurityTab(!user.two_factor_enabled ? "2fa" : "password");
-            }}
-            className="shrink-0 px-3 py-1.5 border border-amber-500/60 text-amber-200 hover:bg-amber-500/10 text-xs rounded-[2px] transition flex items-center gap-1.5"
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Set it up</span>
-          </button>
-        </div>
+null
       )}
 
       {tabShown === "overview" && (<>
-      {/* SECTION 2: BALANCE & DEPOSIT CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        {/* Card 1: Available Balance */}
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 relative shadow-sm">
-          <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Balance</span>
-            <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+        {pageHead("Overview", "Everything you need to call any model with one key.", <button type="button" onClick={() => setTab("keys")} className={ui.primary}><Plus className="h-4 w-4" />Create API key</button>)}
+        {(!user.two_factor_enabled || !user.has_password) && (
+          <div className={`${ui.card} flex flex-wrap items-center justify-between gap-3 px-5 py-4`}>
+            <div className="flex items-start gap-3">
+              <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#e9c98a]" />
+              <div><div className="text-[13.5px] font-medium text-white">Protect your account</div><div className="text-[13px] text-white/50">Add two-factor sign-in so new keys and withdrawals need your phone too.</div></div>
+            </div>
+            <button type="button" onClick={() => setTab("security")} className={ui.secondary}>Set up</button>
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-white">
-            ${user ? (v => v.toFixed(v >= 1 || v === 0 ? 2 : 4))(Number(user.balance_usd || 0)) : "0.00"}{" "}
-            <span className="text-xs font-normal text-emerald-400">USDC</span>
+        )}
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            ["Balance", money(Number(user.balance_usd || 0)), "USDC your calls draw from", <button key="a" type="button" onClick={() => setShowDepositModal(true)} className={ui.link}>Add funds</button>],
+            ["Active keys", String(activeKeys.length), activeKeys.length ? "Each app can have its own" : "Create one to start", <button key="b" type="button" onClick={() => setTab("keys")} className={ui.link}>Manage</button>],
+            ["Spent recently", money(spent), `${usage.length} calls in your recent history`, <button key="c" type="button" onClick={() => setTab("usage")} className={ui.link}>See usage</button>],
+          ].map(([label, value, hint, act]) => (
+            <div key={label as string} className={`${ui.card} p-5`}>
+              <div className="text-[12.5px] text-white/50">{label}</div>
+              <div className="mt-1.5 text-[28px] font-semibold tracking-[-0.02em] text-white tabular-nums">{value}</div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[12.5px] text-white/40"><span>{hint}</span>{act}</div>
+            </div>
+          ))}
+        </div>
+        <div className={`${ui.card} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-4">
+            <div><h2 className={ui.h2}>Quickstart</h2><p className="mt-0.5 text-[13px] text-white/50">Any OpenAI library works. Point it at <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-white/85">https://verxl.com/v1</code> and use your key.</p></div>
+            <div className="flex rounded-lg bg-white/[0.04] p-0.5">
+              {(["curl", "python", "typescript"] as const).map((lang) => (
+                <button key={lang} type="button" onClick={() => setCodeLang(lang)} className={`rounded-md px-3 py-1 text-[12.5px] transition ${codeLang === lang ? "bg-white/[0.1] text-white" : "text-white/50 hover:text-white"}`}>{lang === "curl" ? "cURL" : lang === "python" ? "Python" : "TypeScript"}</button>
+              ))}
+            </div>
           </div>
-          <div className="text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-800/80 pt-2">
-            <span>What your calls draw from</span>
-            <button
-              onClick={() => setShowDepositModal(true)}
-              className="text-blue-400 hover:text-blue-300 font-bold flex items-center gap-1 uppercase tracking-wider text-[10px]"
-            >
-              <span>+ Add funds</span>
-              <ArrowUpRight className="w-3 h-3" />
+          <div className="relative">
+            <pre className="overflow-x-auto bg-black/30 px-5 py-4 font-mono text-[12.5px] leading-relaxed text-white/80">{snippets[codeLang]}</pre>
+            <button type="button" onClick={() => copyToClipboard(snippets[codeLang], setCopiedKey)} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#0b0f13] px-2.5 py-1 text-[12px] text-white/70 hover:text-white">
+              {copiedKey ? <Check className="h-3.5 w-3.5 text-[#b8f6dd]" /> : <Copy className="h-3.5 w-3.5" />}{copiedKey ? "Copied" : "Copy"}
             </button>
           </div>
         </div>
-
-        {/* Card 2: Cumulative Deposits */}
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Added so far</span>
-            <Wallet className="w-3.5 h-3.5 text-blue-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-100">
-            ${user ? Number(user.total_deposited_usd || 0).toFixed(2) : "0.00"}{" "}
-            <span className="text-xs font-normal text-slate-400">USD</span>
-          </div>
-          <div className="text-[10px] text-slate-400 border-t border-slate-800/80 pt-2 flex items-center justify-between">
-            <span>USDC on Arbitrum, under $0.01 per transfer</span>
-            <span className={user && Number(user.total_deposited_usd || 0) >= 1.0 ? "text-emerald-400 font-bold" : "text-amber-400 font-bold"}>
-              {user && Number(user.total_deposited_usd || 0) >= 1.0 ? "Ready for paid models" : "Not needed for Bonsai or your own models"}
-            </span>
-          </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            ["Routes", "Put your ChatGPT plan and other keys behind one Verxl key, with fallbacks.", "/routes"],
+            ["Playground", "Try any model and copy the exact request for your app.", "/playground"],
+            ["Share your computer", "Run models on your own machine and use them through the API.", "/share"],
+          ].map(([t, d, h]) => (
+            <a key={h} href={h} className={`${ui.card} group block p-5 transition hover:border-white/[0.16] hover:bg-white/[0.03]`}>
+              <div className="flex items-center justify-between text-[14px] font-medium text-white">{t}<span className="text-white/30 transition group-hover:text-white/70">→</span></div>
+              <p className="mt-1 text-[13px] leading-relaxed text-white/50">{d}</p>
+            </a>
+          ))}
         </div>
-
-        {/* Card 3: Cumulative Compute Cleared */}
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Spent</span>
-            <Activity className="w-3.5 h-3.5 text-purple-400" />
-          </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-100">
-            ${user ? (v => v.toFixed(v >= 1 || v === 0 ? 2 : 4))(Number(user.total_spent_usd || 0)) : "0.00"}{" "}
-            <span className="text-xs font-normal text-slate-400">USD</span>
-          </div>
-          <div className="text-[10px] text-slate-400 border-t border-slate-800/80 pt-2 flex items-center justify-between">
-            <span>99.5% went to the model providers</span>
-            <span className="text-purple-400 font-mono">0.5% verxl fee</span>
-          </div>
-        </div>
-      </div>
-
       </>)}
       {tabShown === "keys" && (<>
-      {/* SECTION 3: API KEYS MANAGEMENT */}
-      <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-          <div className="space-y-0.5">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Key className="w-4 h-4 text-blue-400" />
-              <span>API keys</span>
-            </h3>
-            <p className="text-[11px] text-slate-400 font-sans">
-              One key works in any app that speaks the OpenAI API. Give each app its own key, so you can see what it spends and revoke it alone. Keys are free: use them with Bonsai (free for now), your own routes, or models on your own computer.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <input
-              type="text"
-              value={newKeyName}
-              onChange={(e) => setNewKeyName(e.target.value)}
-              placeholder="Key Name"
-              className="bg-[#05070b] border border-slate-700 rounded-[2px] px-2.5 py-1.5 text-xs text-white w-28 sm:w-36 focus:outline-none focus:border-blue-500"
-            />
-            <button
-              onClick={handleCreateKey}
-              disabled={!user || creatingKey}
-              className="px-3 py-1.5 rounded-[2px] bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition"
-              title="Create a new API key"
-            >
-              {creatingKey ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Key className="w-3.5 h-3.5" />}
-              <span>+ Create Key</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Revealed Secret Banner */}
+        {pageHead("API keys", "Give each app its own key, so you can see what it spends and revoke it on its own.")}
+        <form onSubmit={(e) => { e.preventDefault(); void handleCreateKey(); }} className={`${ui.card} flex flex-wrap items-center gap-2 p-4`}>
+          <input type="text" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} placeholder="Name it after the app, e.g. MacBook" className={`${ui.input} min-w-[220px] flex-1`} aria-label="Key name" />
+          <button type="submit" disabled={creatingKey} className={ui.primary}>{creatingKey ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Create key</button>
+        </form>
         {generatedKeySecret && (
-          <div className="bg-[#05070b] border-2 border-emerald-500/60 rounded-[3px] p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-emerald-400 uppercase tracking-wider">
-              <span className="flex items-center gap-1.5">
-                <Check className="w-4 h-4" />
-                <span>New Production API Key Generated</span>
-              </span>
-              <button
-                onClick={() => setGeneratedKeySecret(null)}
-                className="text-[10px] text-slate-400 hover:text-white uppercase tracking-wider"
-              >
-                Close
-              </button>
+          <div className="rounded-xl border border-[#b8f6dd]/40 bg-[#b8f6dd] text-[#07110d]/[0.05] p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div><div className="text-[14px] font-medium text-white">Copy your new key now</div><p className="mt-0.5 text-[13px] text-white/55">For your security it won't be shown again. If you lose it, create a new one.</p></div>
+              <button type="button" onClick={() => setGeneratedKeySecret(null)} className="text-[12.5px] text-white/50 hover:text-white">Done</button>
             </div>
-            <p className="text-[11px] text-slate-300 font-sans">
-              Copy and store this secret safely. In compliance with institutional zero-knowledge covenants, it will never be revealed again.
-            </p>
-            <div className="flex items-center gap-2 bg-[#080c14] border border-slate-700 rounded-[2px] p-2 text-xs font-mono text-emerald-300">
-              <span className="truncate select-all">{generatedKeySecret}</span>
-              <button
-                onClick={() => copyToClipboard(generatedKeySecret, setCopiedKey)}
-                className="ml-auto px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-[2px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0"
-              >
-                {copiedKey ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                <span>{copiedKey ? "Copied" : "Copy"}</span>
-              </button>
+            <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.1] bg-black/40 p-2 pl-3">
+              <code className="min-w-0 flex-1 select-all truncate font-mono text-[13px] text-white">{generatedKeySecret}</code>
+              <button type="button" onClick={() => copyToClipboard(generatedKeySecret, setCopiedKey)} className={ui.primary}>{copiedKey ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copiedKey ? "Copied" : "Copy"}</button>
             </div>
           </div>
         )}
-
-        {/* Keys Table */}
-        {!user ? (
-          <div className="text-center py-6 text-xs text-slate-400">
-            Authenticate with institutional email above to view and manage API keys.
-          </div>
-        ) : false ? (
-          <div className="bg-[#05070b] border border-amber-500/30 rounded-[2px] p-4 text-center space-y-2">
-            <AlertTriangle className="w-5 h-5 text-amber-400 mx-auto" />
-            <div className="text-xs font-bold text-white uppercase tracking-wider">
-              Deposit Required to Activate API Key
+        <div className={`${ui.card} overflow-hidden`}>
+          {keys.length === 0 ? (
+            <div className="px-5 py-12 text-center"><div className="text-[14px] text-white">No keys yet</div><p className="mt-1 text-[13px] text-white/45">Name your first key above. It works in any app that speaks the OpenAI API.</p></div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b border-white/[0.07]"><tr>
+                  <th className={ui.th}>Name</th><th className={ui.th}>Key</th><th className={`${ui.th} text-right`}>Requests</th><th className={`${ui.th} text-right`}>Spent</th><th className={ui.th}>Created</th><th className={ui.th}><span className="sr-only">Actions</span></th>
+                </tr></thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {keys.map((k: any) => { const on = k.is_active === 1 || k.is_active === true; return (
+                    <tr key={k.id} className={`transition hover:bg-white/[0.02] ${on ? "" : "opacity-50"}`}>
+                      <td className={`${ui.td} font-medium text-white`}>{k.name}{!on && <span className="ml-2 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-normal text-white/50">Revoked</span>}</td>
+                      <td className={`${ui.td} text-[12.5px] text-white/60`}>{k.key_prefix}…</td>
+                      <td className={`${ui.td} text-right tabular-nums text-white/70`}>{(k.request_count || 0).toLocaleString()}</td>
+                      <td className={`${ui.td} text-right tabular-nums text-white/70`}>{money(Number(k.total_spent_usd || 0))}</td>
+                      <td className={`${ui.td} text-white/50`}>{new Date(k.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</td>
+                      <td className={`${ui.td} whitespace-nowrap text-right`}>
+                        {on && <><button type="button" onClick={() => handleRenameKey(k.id, k.name)} className="mr-4 text-[13px] text-white/60 hover:text-white">Rename</button>
+                        <button type="button" onClick={() => handleRevokeKey(k.id)} className="text-[13px] text-[#e3a3a3] hover:text-[#f0c4c4]">Revoke</button></>}
+                      </td>
+                    </tr>); })}
+                </tbody>
+              </table>
             </div>
-            <p className="text-[11px] text-slate-300 max-w-md mx-auto font-sans">
-              To prevent bot spam and reserve bare-metal GPU compute, Verxl requires an initial deposit of at least{" "}
-              <strong className="text-amber-300">$1.00 USD (USDC on Arbitrum)</strong>. 100% of your deposit is credited directly to your inference balance.
-            </p>
-            <button
-              onClick={() => setShowDepositModal(true)}
-              className="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider rounded-[2px] transition inline-flex items-center gap-1.5"
-            >
-              <Wallet className="w-3.5 h-3.5" />
-              <span>Deposit $1.00 USDC to Activate</span>
-            </button>
-          </div>
-        ) : keys.length === 0 ? (
-          <div className="text-center py-6 text-xs text-slate-400 space-y-2">
-            <p>You have met the $1.00 deposit threshold. Click "+ Create New Key" above to generate your first API key.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#05070b] text-[10px] text-slate-400 uppercase tracking-wider border-b border-slate-800">
-                <tr>
-                  <th className="py-2 px-3">Name</th>
-                  <th className="py-2 px-3">Key Prefix</th>
-                  <th className="py-2 px-3 text-right">Requests</th>
-                  <th className="py-2 px-3 text-right">Tokens</th>
-                  <th className="py-2 px-3 text-right">Spent</th>
-                  <th className="py-2 px-3">Created</th>
-                  <th className="py-2 px-3">Status</th>
-                  <th className="py-2 px-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
-                {keys.map((k) => (
-                  <tr key={k.id} className="hover:bg-slate-900/40">
-                    <td className="py-2.5 px-3 font-semibold text-white">{k.name}</td>
-                    <td className="py-2.5 px-3 text-blue-400">{k.key_prefix}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-300">{(k.request_count || 0).toLocaleString()}</td>
-                    <td className="py-2.5 px-3 text-right text-slate-300">{(k.total_tokens || 0).toLocaleString()}</td>
-                    <td className="py-2.5 px-3 text-right text-emerald-400">${Number(k.total_spent_usd || 0).toFixed(4)}</td>
-                    <td className="py-2.5 px-3 text-slate-400 text-[11px]">
-                      {new Date(k.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      {k.is_active === 1 ? (
-                        <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold">
-                          ACTIVE
-                        </span>
-                      ) : (
-                        <span className="px-1.5 py-0.2 rounded-[2px] bg-red-500/10 text-red-400 border border-red-500/30 text-[9px] font-bold">
-                          REVOKED
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                      {k.is_active === 1 && (
-                        <>
-                          <button
-                            onClick={() => handleRenameKey(k.id, k.name)}
-                            className="text-[10px] text-slate-300 hover:text-white font-bold uppercase tracking-wider hover:underline mr-3"
-                          >
-                            Rename
-                          </button>
-                          <button
-                            onClick={() => handleRevokeKey(k.id)}
-                            className="text-[10px] text-red-400 hover:text-red-300 font-bold uppercase tracking-wider hover:underline"
-                          >
-                            Revoke
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
+          )}
+        </div>
       </>)}
       {tab === "admin" && isAdminUser && <AdminConsole keysPanel={<>
       {/* SECTION 3.5: ADMIN CONTROL — PUBLIC DEMO & GRANT KEYS */}
       {(user?.email?.toLowerCase() === "me@simonhavlik.com" || user?.is_admin) && (
-        <div className="bg-[#0a0e17] border-2 border-purple-500/40 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-xl relative overflow-hidden">
+        <div className="bg-[#0d1116] border-2 border-white/[0.1] rounded-lg p-4 sm:p-5 space-y-4 relative overflow-hidden">
           {/* Subtle Accent Glow */}
-          <div className="absolute top-0 right-0 w-48 h-48 bg-purple-600/10 rounded-full blur-2xl pointer-events-none" />
+          <div className="absolute top-0 right-0 w-48 h-48 bg-white/[0.04] text-[#c9d4d1] rounded-full blur-2xl pointer-events-none" />
 
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-500/30 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.1] pb-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-mono font-bold tracking-wider uppercase">
+                <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] text-[11px] font-medium">
                   Admin Authority · me@simonhavlik.com
                 </span>
-                <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
+                <span className="text-[11.5px] text-[#b8f6dd] flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   Grant Hub Active
                 </span>
               </div>
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2 pt-0.5">
-                <KeyRound className="w-4 h-4 text-purple-400" />
+              <h3 className="text-xs font-medium text-white flex items-center gap-2 pt-0.5">
+                <KeyRound className="w-4 h-4 text-[#b8f6dd]" />
                 <span>Public Demo & Presentation Free Keys</span>
               </h3>
               <p className="text-[11px] text-slate-300 font-sans leading-relaxed">
-                Generate zero-deposit <strong>Free Grant Keys</strong> (<code className="text-purple-300 font-mono">vrxl_grant_...</code>) for live stage presentations, hackathon jury reviews, and investor demos. Usage cost is tracked per key without deducting user balance. When a key is deactivated, it stays locked permanently with an immutable audit record.
+                Generate zero-deposit <strong>Free Grant Keys</strong> (<code className="text-[#b8f6dd] font-mono">vrxl_grant_...</code>) for live stage presentations, hackathon jury reviews, and investor demos. Usage cost is tracked per key without deducting user balance. When a key is deactivated, it stays locked permanently with an immutable audit record.
               </p>
             </div>
 
             <button
               onClick={() => fetchGrantKeys()}
               disabled={loadingGrantKeys}
-              className="self-start sm:self-auto px-2.5 py-1 rounded-[2px] bg-[#05070b] border border-slate-700 text-slate-300 hover:text-white text-[10px] font-mono flex items-center gap-1.5 transition"
+              className="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-black/30 border border-white/[0.12] text-slate-300 hover:text-white text-[10px] font-mono flex items-center gap-1.5 transition"
               title="Refresh grant keys audit list"
             >
-              <RefreshCw className={`w-3 h-3 ${loadingGrantKeys ? "animate-spin text-purple-400" : ""}`} />
+              <RefreshCw className={`w-3 h-3 ${loadingGrantKeys ? "animate-spin text-[#b8f6dd]" : ""}`} />
               <span>Sync Ledger</span>
             </button>
           </div>
 
           {/* Metric Summary Ticker */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
-            <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800 space-y-0.5">
-              <div className="text-[9.5px] text-slate-400 uppercase">Active Grant Keys</div>
-              <div className="text-base font-bold text-emerald-400">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07] space-y-0.5">
+              <div className="text-[11.5px] text-slate-400">Active Grant Keys</div>
+              <div className="text-base font-medium text-[#b8f6dd]">
                 {grantKeys.filter((k) => k.is_active).length}{" "}
-                <span className="text-[10px] text-slate-400 font-normal">
+                <span className="text-[11.5px] text-slate-400 font-normal">
                   / {grantKeys.length} Total
                 </span>
               </div>
             </div>
-            <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800 space-y-0.5">
-              <div className="text-[9.5px] text-slate-400 uppercase">Cumulative Demo Compute Used</div>
-              <div className="text-base font-bold text-purple-300">
+            <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07] space-y-0.5">
+              <div className="text-[11.5px] text-slate-400">Cumulative Demo Compute Used</div>
+              <div className="text-base font-medium text-[#b8f6dd]">
                 ${grantKeys.reduce((acc, k) => acc + (Number(k.total_spent_usd) || 0), 0).toFixed(4)}{" "}
-                <span className="text-[10px] text-slate-400 font-normal">USD</span>
+                <span className="text-[11.5px] text-slate-400 font-normal">USD</span>
               </div>
             </div>
-            <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800 space-y-0.5">
-              <div className="text-[9.5px] text-slate-400 uppercase">Total Tokens Cleared</div>
-              <div className="text-base font-bold text-blue-300">
+            <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07] space-y-0.5">
+              <div className="text-[11.5px] text-slate-400">Total Tokens Cleared</div>
+              <div className="text-base font-medium text-[#b8f6dd]">
                 {grantKeys.reduce((acc, k) => acc + (Number(k.total_tokens) || 0), 0).toLocaleString()}{" "}
-                <span className="text-[10px] text-slate-400 font-normal">Tokens</span>
+                <span className="text-[11.5px] text-slate-400 font-normal">Tokens</span>
               </div>
             </div>
           </div>
@@ -2101,15 +1846,15 @@ main();`,
           {/* Key Creation Form */}
           <form
             onSubmit={handleCreateGrantKey}
-            className="bg-[#05070b] border border-purple-500/30 rounded-[2px] p-3 space-y-2.5"
+            className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-2.5"
           >
-            <div className="text-[10.5px] font-bold text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+            <div className="text-[12px] font-medium text-[#b8f6dd] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#b8f6dd]" />
               <span>Generate New Free Demo Grant Key</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs font-mono">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
               <div className="sm:col-span-6 space-y-1">
-                <label className="text-[10px] text-slate-400 block">
+                <label className="text-[11.5px] text-slate-400 block">
                   Key Purpose / Presentation Label
                 </label>
                 <input
@@ -2117,12 +1862,12 @@ main();`,
                   value={newGrantName}
                   onChange={(e) => setNewGrantName(e.target.value)}
                   placeholder="e.g. Prague VŠE Seminar Live Demo"
-                  className="w-full bg-[#080c14] border border-slate-700 rounded-[2px] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-mono"
+                  className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#b8f6dd]/60 font-mono"
                   required
                 />
               </div>
               <div className="sm:col-span-3 space-y-1">
-                <label className="text-[10px] text-slate-400 block">
+                <label className="text-[11.5px] text-slate-400 block">
                   Spend Cap USD (0 = Unlimited)
                 </label>
                 <input
@@ -2132,14 +1877,14 @@ main();`,
                   value={newGrantLimit}
                   onChange={(e) => setNewGrantLimit(e.target.value)}
                   placeholder="0 (Unlimited)"
-                  className="w-full bg-[#080c14] border border-slate-700 rounded-[2px] px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-mono"
+                  className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#b8f6dd]/60 font-mono"
                 />
               </div>
               <div className="sm:col-span-3 flex items-end">
                 <button
                   type="submit"
                   disabled={creatingGrantKey || !newGrantName.trim()}
-                  className="w-full px-3 py-1.5 rounded-[2px] bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition"
+                  className="w-full px-3 py-1.5 rounded-lg bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-40 text-[#07110d] text-xs font-medium flex items-center justify-center gap-1.5 transition"
                 >
                   {creatingGrantKey ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
                   <span>+ Generate Key</span>
@@ -2150,15 +1895,15 @@ main();`,
 
           {/* Revealed Secret Banner for Created Grant Key */}
           {createdGrantSecret && (
-            <div className="bg-[#05070b] border-2 border-purple-500/70 rounded-[3px] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-purple-300 uppercase tracking-wider">
+            <div className="bg-black/30 border-2 border-white/[0.1] rounded-lg p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-[#b8f6dd]">
                 <span className="flex items-center gap-1.5">
-                  <Check className="w-4 h-4 text-emerald-400" />
+                  <Check className="w-4 h-4 text-[#b8f6dd]" />
                   <span>New Free Demo Grant Key Generated</span>
                 </span>
                 <button
                   onClick={() => setCreatedGrantSecret(null)}
-                  className="text-[10px] text-slate-400 hover:text-white uppercase tracking-wider"
+                  className="text-[10px] text-slate-400 hover:text-white"
                 >
                   Dismiss
                 </button>
@@ -2166,11 +1911,11 @@ main();`,
               <p className="text-[11px] text-slate-300 font-sans">
                 Copy this key now. It bypasses prepaid deposit checks and tracks usage per-key against the compute host.
               </p>
-              <div className="flex items-center gap-2 bg-[#080c14] border border-purple-500/40 rounded-[2px] p-2 text-xs font-mono text-purple-200">
-                <span className="truncate select-all font-bold">{createdGrantSecret}</span>
+              <div className="flex items-center gap-2 bg-black/30 border border-white/[0.1] rounded-lg p-2 text-xs text-[#b8f6dd]">
+                <span className="truncate select-all font-medium">{createdGrantSecret}</span>
                 <button
                   onClick={() => copyToClipboard(createdGrantSecret, setCopiedGrantSecret)}
-                  className="ml-auto px-2 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-[2px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0"
+                  className="ml-auto px-2 py-1 bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] rounded-lg text-[10px] font-medium flex items-center gap-1 shrink-0"
                 >
                   {copiedGrantSecret ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   <span>{copiedGrantSecret ? "Copied" : "Copy Secret"}</span>
@@ -2181,13 +1926,13 @@ main();`,
 
           {/* Grant Keys Table */}
           {grantKeys.length === 0 ? (
-            <div className="text-center py-5 text-xs text-slate-400 bg-[#05070b] border border-slate-800 rounded-[2px]">
+            <div className="text-center py-5 text-xs text-slate-400 bg-black/30 border border-white/[0.07] rounded-lg">
               No free demo grant keys generated yet. Use the form above to create your first presentation key.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#05070b] text-[10px] text-slate-400 uppercase tracking-wider border-b border-slate-800">
+                <thead className="bg-black/30 text-[11.5px] text-slate-400 border-b border-white/[0.07]">
                   <tr>
                     <th className="py-2 px-3">Purpose / Label</th>
                     <th className="py-2 px-3">Prefix</th>
@@ -2198,41 +1943,41 @@ main();`,
                     <th className="py-2 px-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
+                <tbody className="divide-y divide-white/[0.05]">
                   {grantKeys.map((k) => (
-                    <tr key={k.id} className="hover:bg-slate-900/40">
+                    <tr key={k.id} className="hover:bg-white/[0.02]">
                       <td className="py-2.5 px-3 font-semibold text-white">
                         <div className="flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />
                           <span>{k.name}</span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-purple-300">{k.key_prefix}</td>
+                      <td className="py-2.5 px-3 text-[#b8f6dd]">{k.key_prefix}</td>
                       <td className="py-2.5 px-3 text-slate-400 text-[11px]">
                         {new Date(k.created_at).toLocaleDateString()}
                       </td>
                       <td className="py-2.5 px-3 text-slate-200">
                         ${Number(k.total_spent_usd || 0).toFixed(4)}{" "}
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[11.5px] text-slate-400">
                           {Number(k.spend_limit_usd || 0) > 0 ? `/ $${Number(k.spend_limit_usd || 0).toFixed(2)}` : "(Unlimited)"}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-blue-300">
+                      <td className="py-2.5 px-3 text-[#b8f6dd]">
                         {Number(k.total_tokens || 0).toLocaleString()}{" "}
-                        <span className="text-[10px] text-slate-400">({Number(k.request_count || 0)} reqs)</span>
+                        <span className="text-[11.5px] text-slate-400">({Number(k.request_count || 0)} reqs)</span>
                       </td>
                       <td className="py-2.5 px-3">
                         {k.is_active ? (
-                          <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold uppercase">
+                          <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] text-[11px] font-medium">
                             Active Grant
                           </span>
                         ) : (
                           <div className="space-y-0.5">
-                            <span className="px-1.5 py-0.2 rounded-[2px] bg-rose-500/10 text-rose-400 border border-rose-500/30 text-[9px] font-bold uppercase">
+                            <span className="px-1.5 py-0.2 rounded-lg bg-[#e3a3a3]/[0.06] text-[#e3a3a3] border border-[#e3a3a3]/30 text-[11px] font-medium">
                               Deactivated
                             </span>
                             {k.deactivated_at && (
-                              <div className="text-[8.5px] text-slate-400">
+                              <div className="text-[11px] text-slate-400">
                                 {new Date(k.deactivated_at).toLocaleDateString()}
                               </div>
                             )}
@@ -2244,13 +1989,13 @@ main();`,
                           <button
                             onClick={() => handleDeactivateGrantKey(k.id)}
                             disabled={deactivatingGrantId === k.id}
-                            className="text-[10px] text-rose-400 hover:text-rose-300 font-bold uppercase tracking-wider hover:underline transition"
+                            className="text-[10px] text-[#e3a3a3] hover:text-[#e3a3a3] font-medium hover:underline transition"
                             title="Deactivate this demo key permanently (usage records remain preserved)"
                           >
                             {deactivatingGrantId === k.id ? "Deactivating..." : "Deactivate Key"}
                           </button>
                         ) : (
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">
+                          <span className="text-[11.5px] text-slate-400">
                             Permanent Record
                           </span>
                         )}
@@ -2266,25 +2011,25 @@ main();`,
 
       </>} />}
       {tabShown === "provide" && (<>
-      {/* SECTION 3.5: COMPUTE PROVIDER FLEET & MODEL ROUTING */}
+      {pageHead("Sharing", "Serve models to other Verxl users from your own server or an OpenAI-compatible URL, and earn per token.", <a href="/share" className={ui.secondary}>Share from a Mac or PC instead</a>)}
       {user && (
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-md">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                  <Server className="w-4 h-4 text-purple-400" />
-                  <span>Share your own hardware or API</span>
+                <h3 className="text-xs font-medium text-white flex items-center gap-2">
+                  <Server className="w-4 h-4 text-[#b8f6dd]" />
+                  <span>Your provider endpoints</span>
                 </h3>
                 {isAdminUser && (
-                  <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
-                    <Sparkles className="w-2.5 h-2.5 text-purple-400" />
+                  <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] text-[11px] font-medium flex items-center gap-1">
+                    <Sparkles className="w-2.5 h-2.5 text-[#b8f6dd]" />
                     <span>Bridge Master</span>
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-slate-400 font-sans">
-                Register a machine or an OpenAI-compatible URL that serves models to others. You earn 99.5% of what its calls cost. Your own model chains live in Routes.
+                Add a server or any OpenAI-compatible URL. You keep 99.5% of what its calls cost. For a home computer, the Verxl app on the Share page is easier.
               </p>
             </div>
 
@@ -2315,21 +2060,21 @@ main();`,
                   });
                   setShowNodeModal(true);
                 }}
-                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-[2px] font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition"
+                className="px-3 py-1.5 bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] rounded-lg font-medium text-xs flex items-center gap-1.5 transition"
               >
-                <span>+ Register Provider Node</span>
+                Add endpoint
               </button>
             </div>
           </div>
 
           {loadingProviders ? (
-            <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2 font-mono">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-purple-400" />
-              <span>Hydrating registered GPU nodes from PostgreSQL cluster...</span>
+            <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#b8f6dd]" />
+              <span>Loading your endpoints…</span>
             </div>
           ) : providerNodes.length === 0 ? (
-            <div className="text-center py-6 text-xs text-slate-400 bg-[#05070b] border border-slate-800 rounded-[2px]">
-              No compute provider nodes registered under this account yet. Click "+ Register Provider Node" above to connect your bare-metal GPU or API bridge.
+            <div className="text-center py-6 text-xs text-slate-400 bg-black/30 border border-white/[0.07] rounded-lg">
+              Nothing shared yet. Add an endpoint to start earning, or share your Mac or PC from the Share page.
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3.5">
@@ -2363,29 +2108,29 @@ main();`,
                 return (
                   <div
                     key={node.id}
-                    className="bg-[#05070b] border border-slate-800 hover:border-purple-500/40 rounded-[3px] p-3.5 sm:p-4 space-y-3 transition"
+                    className="bg-black/30 border border-white/[0.07] hover:border-white/[0.2] rounded-lg p-3.5 sm:p-4 space-y-3 transition"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-white text-xs">{node.name}</span>
-                        <code className="text-[10px] text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded-[2px] font-mono">
+                        <span className="font-medium text-white text-xs">{node.name}</span>
+                        <code className="text-[11.5px] text-[#b8f6dd] bg-white/[0.04] px-1.5 py-0.5 rounded-lg font-mono">
                           {node.id}
                         </code>
-                        <span className={`px-1.5 py-0.2 rounded-[2px] text-[9px] font-bold uppercase tracking-wider ${
-                          node.status === "ACTIVE"
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                            : "bg-slate-800 text-slate-400"
-                        }`}>
+                        <span className={`px-1.5 py-0.2 rounded-lg text-[11px] font-medium ${
+ node.status === "ACTIVE"
+ ? "bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1]"
+ : "bg-slate-800 text-[#c9d4d1]"
+ }`}>
                           {node.status}
                         </span>
 
                         {node.is_official_bridge ? (
-                          <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
-                            <Sparkles className="w-2.5 h-2.5 text-purple-400" />
+                          <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] text-[11px] font-medium flex items-center gap-1">
+                            <Sparkles className="w-2.5 h-2.5 text-[#b8f6dd]" />
                             <span>Official Bridge</span>
                           </span>
                         ) : (
-                          <span className="px-1.5 py-0.2 rounded-[2px] bg-slate-800 text-slate-400 border border-slate-700 text-[9px] font-bold uppercase tracking-wider">
+                          <span className="px-1.5 py-0.2 rounded-lg bg-slate-800 text-slate-400 border border-white/[0.12] text-[11px] font-medium">
                             Community Node
                           </span>
                         )}
@@ -2397,19 +2142,19 @@ main();`,
                           <button
                             type="button"
                             onClick={() => handleToggleOfficialBridge(node)}
-                            className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-[2px] transition flex items-center gap-1 border ${
-                              node.is_official_bridge
-                                ? "bg-purple-600/30 border-purple-400 text-purple-200 hover:bg-purple-600/50"
-                                : "bg-[#0a0e17] border-slate-700 text-slate-400 hover:border-purple-400 hover:text-white"
-                            }`}
+                            className={`px-2 py-1 text-[10px] font-medium rounded-lg transition flex items-center gap-1 border ${
+ node.is_official_bridge
+ ? "bg-white/[0.04] border-white/[0.1] text-[#b8f6dd] hover:bg-white/[0.07]"
+ : "bg-[#0d1116] border-white/[0.12] text-[#c9d4d1] hover:border-white/[0.2] "
+ }`}
                             title="Admin privilege: designate this node as the official protocol bridge model"
                           >
-                            <Sparkles className="w-3 h-3 text-purple-400" />
+                            <Sparkles className="w-3 h-3 text-[#b8f6dd]" />
                             <span>Official Bridge: {node.is_official_bridge ? "ON" : "OFF"}</span>
                           </button>
                         ) : (
                           <span
-                            className="text-[9.5px] text-slate-400 font-mono flex items-center gap-1 bg-slate-900 px-2 py-0.5 rounded-[2px] border border-slate-800"
+                            className="text-[11.5px] text-slate-400 flex items-center gap-1 bg-slate-900 px-2 py-0.5 rounded-lg border border-white/[0.07]"
                             title="Official Bridge designation requires admin credentials (me@simonhavlik.com)"
                           >
                             <Lock className="w-2.5 h-2.5 text-slate-400" />
@@ -2420,7 +2165,7 @@ main();`,
                         <button
                           type="button"
                           onClick={() => handleOpenEditNode(node)}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-[2px] text-[10px] font-bold uppercase tracking-wider transition"
+                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-[10px] font-medium transition"
                         >
                           Configure
                         </button>
@@ -2430,10 +2175,10 @@ main();`,
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                       {/* Connection Details */}
                       <div className="space-y-1.5">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        <div className="text-[11.5px] text-slate-400 font-semibold">
                           Inference Connection
                         </div>
-                        <div className="bg-[#0a0e17] border border-slate-800 rounded-[2px] p-2 space-y-1 text-[11px] font-mono">
+                        <div className="bg-[#0d1116] border border-white/[0.07] rounded-lg p-2 space-y-1 text-[11px]">
                           <div className="flex items-center justify-between text-slate-400">
                             <span>Base URL:</span>
                             <span className="text-white truncate max-w-[280px]">
@@ -2443,7 +2188,7 @@ main();`,
                           <div className="flex items-center justify-between text-slate-400">
                             <span>API Key:</span>
                             <div className="flex items-center gap-1.5">
-                              <span className="text-purple-300">
+                              <span className="text-[#b8f6dd]">
                                 {node.api_key
                                   ? (isKeyRevealed ? node.api_key : "••••••••••••••••")
                                   : "Verxl Protocol Sovereign Vault"}
@@ -2475,10 +2220,10 @@ main();`,
 
                       {/* Routing Fallbacks */}
                       <div className="space-y-1.5">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        <div className="text-[11.5px] text-slate-400 font-semibold">
                           Routing Fallbacks ({falls.length})
                         </div>
-                        <div className="bg-[#0a0e17] border border-slate-800 rounded-[2px] p-2 space-y-1 text-[10.5px] font-mono">
+                        <div className="bg-[#0d1116] border border-white/[0.07] rounded-lg p-2 space-y-1 text-[12px]">
                           {falls.length === 0 ? (
                             <div className="text-slate-400 italic">No secondary failover endpoints configured.</div>
                           ) : (
@@ -2488,8 +2233,8 @@ main();`,
                                   ? f
                                   : f?.base_url || f?.url || f?.name || JSON.stringify(f);
                               return (
-                                <div key={i} className="text-blue-300 truncate flex items-center gap-1.5">
-                                  <span className="text-slate-400 text-[9px]">{i + 1}.</span>
+                                <div key={i} className="text-[#b8f6dd] truncate flex items-center gap-1.5">
+                                  <span className="text-slate-400 text-[11px]">{i + 1}.</span>
                                   <span className="truncate" title={fallbackText}>{fallbackText}</span>
                                 </div>
                               );
@@ -2501,8 +2246,8 @@ main();`,
 
                     {/* Models Configuration & 1M Context Window */}
                     {models.length > 0 && (
-                      <div className="pt-2 border-t border-slate-800/60">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+                      <div className="pt-2 border-t border-white/[0.07]">
+                        <div className="text-[11.5px] text-slate-400 font-semibold mb-1.5">
                           Hosted Models & 1M Context Pricing
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2535,33 +2280,33 @@ main();`,
                             return (
                               <div
                                 key={idx}
-                                className="bg-[#0a0e17] border border-slate-800 rounded-[2px] p-2 text-[11px] font-mono space-y-1"
+                                className="bg-[#0d1116] border border-white/[0.07] rounded-lg p-2 text-[11px] space-y-1"
                               >
                                 <div className="flex items-center justify-between">
-                                  <span className="text-white font-bold truncate max-w-[200px]" title={modelName}>
+                                  <span className="text-white font-medium truncate max-w-[200px]" title={modelName}>
                                     {modelName}
                                   </span>
-                                  <span className="text-emerald-400 text-[10px] font-semibold flex items-center gap-1 shrink-0">
+                                  <span className="text-[#b8f6dd] text-[11.5px] font-semibold flex items-center gap-1 shrink-0">
                                     <Sparkles className="w-2.5 h-2.5" />
                                     {ctxWindow >= 1000000 ? "1M Context" : `${ctxWindow / 1024}k`}
                                   </span>
                                 </div>
-                                <div className="flex items-center justify-between text-slate-400 text-[10px]">
+                                <div className="flex items-center justify-between text-slate-400 text-[11.5px]">
                                   <span>Prompt / Compl:</span>
                                   <span className="text-slate-200">
                                     ${promptPrice} / ${complPrice} per 1M
                                   </span>
                                 </div>
                                 {cachedPrice !== undefined && cachedPrice !== null && (
-                                  <div className="flex items-center justify-between text-slate-400 text-[10px]">
+                                  <div className="flex items-center justify-between text-slate-400 text-[11.5px]">
                                     <span>Prompt Cache Hit:</span>
-                                    <span className="text-emerald-400 font-semibold">
+                                    <span className="text-[#b8f6dd] font-semibold">
                                       ${cachedPrice} / 1M
                                     </span>
                                   </div>
                                 )}
                                 {specialDiscount && (
-                                  <div className="text-[9.5px] text-purple-300 font-sans border-t border-slate-800/80 pt-1">
+                                  <div className="text-[11.5px] text-[#b8f6dd] font-sans border-t border-white/[0.07] pt-1">
                                     {specialDiscount}
                                   </div>
                                 )}
@@ -2580,109 +2325,74 @@ main();`,
       )}
 
       </>)}
-      {tabShown === "overview" && (<>
-      {/* Routing lives on its own page now */}
-      <a href="/routes" className="block border border-white/10 px-4 py-3 text-[13px] text-[#C9D3D1] hover:border-[#b8f6dd]/50">
-        Chain models, add your own keys or your ChatGPT plan in <span className="text-[#b8f6dd]">Routes</span> →
-      </a>
-
-      </>)}
-      {tabShown === "overview" && (<>
-      {/* SECTION 4: INTEGRATION CODE SNIPPETS */}
-      <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-3 shadow-md">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-          <div className="space-y-0.5">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Code2 className="w-4 h-4 text-blue-400" />
-              <span>Use it from your code</span>
-            </h3>
-            <p className="text-[11px] text-slate-400 font-sans">
-              Any OpenAI library works. Set <span className="text-blue-400 font-mono">base_url="https://verxl.com/v1"</span>, use your verxl key, and pick a model or one of your routes.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1 bg-[#05070b] p-0.5 rounded-[2px] border border-slate-800 self-start sm:self-auto">
-            {(["curl", "python", "typescript"] as const).map((lang) => (
-              <button
-                key={lang}
-                onClick={() => setCodeLang(lang)}
-                className={`px-2 py-0.5 text-[10px] uppercase tracking-wider font-bold rounded-[2px] transition ${
-                  codeLang === lang
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {lang}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative">
-          <pre className="bg-[#05070b] border border-slate-800 rounded-[2px] p-3 text-[11px] leading-relaxed text-blue-300 overflow-x-auto font-mono">
-            {snippets[codeLang]}
-          </pre>
-          <button
-            onClick={() => copyToClipboard(snippets[codeLang], setCopiedKey)}
-            className="absolute top-2.5 right-2.5 px-2 py-1 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white rounded-[2px] text-[10px] uppercase tracking-wider flex items-center gap-1"
-          >
-            {copiedKey ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-            <span>{copiedKey ? "Copied" : "Copy Code"}</span>
-          </button>
-        </div>
-      </div>
-
-      </>)}
       {tabShown === "usage" && (<>
-      {/* SECTION 5: RECENT INFERENCE AUDIT LOG */}
-      {user && usage.length > 0 && (
-        <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-3 shadow-md">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Activity className="w-4 h-4 text-emerald-400" />
-              <span>Recent Inference Clearing Log</span>
-            </h3>
-            <span className="text-[10px] text-slate-400">Deterministic Real-Time Settlement</span>
+        {pageHead("Usage", "Your recent calls: which model answered, how many tokens, and what it cost.")}
+        <div className={`${ui.card} overflow-hidden`}>
+          {usage.length === 0 ? (
+            <div className="px-5 py-12 text-center"><div className="text-[14px] text-white">No calls yet</div><p className="mt-1 text-[13px] text-white/45">Calls made with your keys show up here within seconds.</p></div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b border-white/[0.07]"><tr>
+                  <th className={ui.th}>Time</th><th className={ui.th}>Model</th><th className={`${ui.th} text-right`}>Input</th><th className={`${ui.th} text-right`}>Output</th><th className={`${ui.th} text-right`}>Cost</th>
+                </tr></thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {usage.map((u) => (
+                    <tr key={u.id} className="transition hover:bg-white/[0.02]">
+                      <td className={`${ui.td} whitespace-nowrap text-white/50`}>{new Date(u.created_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                      <td className={`${ui.td} text-white`}>{u.model}</td>
+                      <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.prompt_tokens || 0).toLocaleString()}</td>
+                      <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.completion_tokens || 0).toLocaleString()}</td>
+                      <td className={`${ui.td} text-right tabular-nums text-white/80`} title={`Includes the 0.5% Verxl fee ($${Number(u.protocol_fee_usd || 0).toFixed(6)})`}>${Number(u.total_cost_usd || 0).toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </>)}
+      {tabShown === "billing" && (<>
+        {pageHead("Billing", "Your balance is USDC on Arbitrum. Calls draw from it; providers get 99.5% and Verxl keeps 0.5%.", <button type="button" onClick={() => setShowDepositModal(true)} className={ui.primary}><Plus className="h-4 w-4" />Add funds</button>)}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className={`${ui.card} p-5`}>
+            <div className="text-[12.5px] text-white/50">Balance</div>
+            <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">{money(Number(user.balance_usd || 0))}</div>
+            <div className="mt-1 text-[12.5px] text-white/40">Transfers on Arbitrum cost under $0.01</div>
           </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#05070b] text-[10px] text-slate-400 uppercase tracking-wider border-b border-slate-800">
-                <tr>
-                  <th className="py-2 px-3">Model</th>
-                  <th className="py-2 px-3">Prompt</th>
-                  <th className="py-2 px-3">Completion</th>
-                  <th className="py-2 px-3">Cost ($)</th>
-                  <th className="py-2 px-3">Fee (50 bps)</th>
-                  <th className="py-2 px-3">Timestamp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
-                {usage.map((u) => (
-                  <tr key={u.id} className="hover:bg-slate-900/40 text-[11px]">
-                    <td className="py-2 px-3 text-white">{u.model}</td>
-                    <td className="py-2 px-3 text-slate-400">{Number(u.prompt_tokens || 0)} tok</td>
-                    <td className="py-2 px-3 text-slate-400">{Number(u.completion_tokens || 0)} tok</td>
-                    <td className="py-2 px-3 text-emerald-400 font-bold">${Number(u.total_cost_usd || 0).toFixed(6)}</td>
-                    <td className="py-2 px-3 text-blue-400">${Number(u.protocol_fee_usd || 0).toFixed(6)}</td>
-                    <td className="py-2 px-3 text-slate-400">{new Date(u.created_at).toLocaleTimeString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className={`${ui.card} p-5`}>
+            <div className="text-[12.5px] text-white/50">Earnings from sharing</div>
+            <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">{providerNodes.length ? "Ready" : "None yet"}</div>
+            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40"><span>{providerNodes.length ? "Withdraw to your wallet from $1" : "Share a model to earn 95% of every token"}</span>
+              {providerNodes.length ? <button type="button" onClick={() => setShowPayoutModal(true)} className={ui.link}>Withdraw</button> : <a href="/share" className={ui.link}>Start sharing</a>}</div>
           </div>
         </div>
-      )}
-
+      </>)}
+      {tabShown === "security" && (<>
+        {pageHead("Security", "How you sign in, and what protects your keys and withdrawals.")}
+        <div className={`${ui.card} divide-y divide-white/[0.06]`}>
+          {[
+            ["Wallet", user.wallet_address ? shortWallet(user.wallet_address) : "Not linked", user.wallet_address ? null : <button key="w" type="button" className={ui.secondary} onClick={async () => { try { const a = await connectMetaMask(); if (a?.[0]) await loginWithWallet(a[0]); } catch {} }}>Link wallet</button>],
+            ["Email", user.email && !user.email.endsWith("@web3.verxl.user") ? user.email : "Not added", user.email && !user.email.endsWith("@web3.verxl.user") ? null : <button key="e" type="button" className={ui.secondary} onClick={() => { setLinkEmailError(null); setLinkEmailSuccess(null); setLinkEmailStep("email"); setShowLinkEmailModal(true); }}>Add email</button>],
+            ["Password", user.has_password ? "Set" : "Not set", <button key="p" type="button" className={ui.secondary} onClick={() => { setSecurityTab("password"); setTotpStep("view"); setShowSecurityModal(true); }}>{user.has_password ? "Change" : "Set password"}</button>],
+            ["Two-factor sign-in", user.two_factor_enabled ? "On" : "Off", <button key="t" type="button" className={user.two_factor_enabled ? ui.secondary : ui.primary} onClick={() => { setSecurityTab("2fa"); setTotpStep("view"); setShowSecurityModal(true); }}>{user.two_factor_enabled ? "Manage" : "Turn on"}</button>],
+          ].map(([label, value, act]) => (
+            <div key={label as string} className="flex items-center justify-between gap-4 px-5 py-4">
+              <div><div className="text-[13.5px] font-medium text-white">{label}</div><div className="mt-0.5 text-[13px] text-white/50">{value}</div></div>
+              {act}
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={handleLogout} className={`${ui.secondary} lg:hidden`}>Sign out</button>
       </>)}
       {/* MODAL 1: DEPOSIT USDC ON ARBITRUM (1-CLICK METAMASK & ANTI-SNATCHING PROOF) */}
       {showDepositModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#0a0e17] border border-blue-500/40 rounded-[3px] p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#0d1116] border border-white/[0.1] rounded-lg p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <Wallet className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <Wallet className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-sm font-medium text-white">
                   Deposit USDC on Arbitrum One
                 </h3>
               </div>
@@ -2691,14 +2401,14 @@ main();`,
                   setShowDepositModal(false);
                   setDepositStatus(null);
                 }}
-                className="text-slate-400 hover:text-white text-xs uppercase"
+                className="text-slate-400 hover:text-white text-xs"
               >
                 ✕ Close
               </button>
             </div>
 
             {/* Dual Tabs: 1-Click MetaMask vs Manual Tx Hash */}
-            <div className="flex border-b border-slate-800">
+            <div className="flex border-b border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => {
@@ -2706,10 +2416,10 @@ main();`,
                   setDepositStatus(null);
                 }}
                 className={`flex-1 py-2 text-center text-xs font-semibold flex items-center justify-center gap-1.5 transition border-b-2 ${
-                  depositTab === "1click"
-                    ? "border-emerald-400 text-emerald-300 bg-emerald-500/10"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+ depositTab === "1click"
+ ? "border-white/[0.1] text-[#b8f6dd] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 <Wallet className="w-3.5 h-3.5" />
                 <span>1-Click MetaMask (Instant)</span>
@@ -2721,10 +2431,10 @@ main();`,
                   setDepositStatus(null);
                 }}
                 className={`flex-1 py-2 text-center text-xs font-semibold flex items-center justify-center gap-1.5 transition border-b-2 ${
-                  depositTab === "manual"
-                    ? "border-blue-500 text-blue-400 bg-blue-500/10"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+ depositTab === "manual"
+ ? "border-white/[0.1] text-[#b8f6dd] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Manual Tx Hash</span>
@@ -2735,21 +2445,21 @@ main();`,
               {/* TAB 1: 1-CLICK METAMASK */}
               {depositTab === "1click" && (
                 <div className="space-y-3.5">
-                  <div className="bg-[#05070b] border border-emerald-500/30 rounded-[2px] p-3 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
+                  <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11.5px] text-slate-400">
                       <span>Anti-Snatching Settlement Rail</span>
-                      <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold text-[9px]">
+                      <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] font-medium text-[11px]">
                         PROTECTED
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
-                      Transfers native USDC directly on <span className="text-blue-300 font-semibold">Arbitrum One</span> and signs a zero-gas cryptographic proof so <span className="text-emerald-300 font-semibold">no front-running bot can snatch your deposit</span>.
+                      Transfers native USDC directly on <span className="text-[#b8f6dd] font-semibold">Arbitrum One</span> and signs a zero-gas cryptographic proof so <span className="text-[#b8f6dd] font-semibold">no front-running bot can snatch your deposit</span>.
                     </p>
                   </div>
 
                   {/* Amount Presets */}
                   <div className="space-y-1.5">
-                    <label className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                    <label className="text-[11.5px] text-slate-400 font-semibold">
                       Select Preset Amount (USDC):
                     </label>
                     <div className="grid grid-cols-4 gap-1.5">
@@ -2761,11 +2471,11 @@ main();`,
                             setDepositAmountPreset(amt);
                             setCustomDepositAmount("");
                           }}
-                          className={`py-1.5 rounded-[2px] font-mono text-xs font-bold transition border ${
-                            depositAmountPreset === amt && !customDepositAmount
-                              ? "bg-emerald-600/30 border-emerald-400 text-emerald-300 shadow-sm"
-                              : "bg-[#05070b] border-slate-800 text-slate-300 hover:border-slate-600"
-                          }`}
+                          className={`py-1.5 rounded-lg font-mono text-xs font-medium transition border ${
+ depositAmountPreset === amt && !customDepositAmount
+ ? "bg-white/[0.04] border-white/[0.1] text-[#b8f6dd] "
+ : "bg-black/30 border-white/[0.07] text-[#c9d4d1] hover:border-white/[0.12]"
+ }`}
                         >
                           ${amt}
                         </button>
@@ -2779,7 +2489,7 @@ main();`,
                         placeholder="Or enter custom amount in USD (min $0.10)..."
                         value={customDepositAmount}
                         onChange={(e) => setCustomDepositAmount(e.target.value)}
-                        className="w-full bg-[#05070b] border border-slate-800 rounded-[2px] p-2 text-xs text-white outline-none focus:border-emerald-500 font-mono"
+                        className="w-full bg-black/30 border border-white/[0.07] rounded-lg p-2 text-xs text-white outline-none focus:border-[#b8f6dd]/60 font-mono"
                       />
                     </div>
                   </div>
@@ -2789,7 +2499,7 @@ main();`,
                     type="button"
                     onClick={handle1ClickWeb3Deposit}
                     disabled={isDepositingWeb3}
-                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold tracking-wider uppercase text-xs rounded-[2px] transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.98]"
+                    className="w-full py-2.5 bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs rounded-lg transition flex items-center justify-center gap-2 shadow-emerald-500/20 active:scale-[0.98]"
                   >
                     {isDepositingWeb3 ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -2809,25 +2519,25 @@ main();`,
               {depositTab === "manual" && (
                 <div className="space-y-3">
                   {/* Settlement Network & Token Badge */}
-                  <div className="bg-[#05070b] border border-blue-500/30 rounded-[2px] p-3 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
+                  <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11.5px] text-slate-400">
                       <span>Settlement Rail</span>
-                      <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold text-[9px]">
+                      <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] font-medium text-[11px]">
                         MAINNET ONLY
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <div className="font-bold text-white text-xs">Arbitrum One Mainnet</div>
-                      <div className="font-mono text-[10px] text-slate-400">Chain ID: 42161 · Gas: &lt;$0.01</div>
+                      <div className="font-medium text-white text-xs">Arbitrum One Mainnet</div>
+                      <div className="text-[11.5px] text-slate-400">Chain ID: 42161 · Gas: &lt;$0.01</div>
                     </div>
-                    <div className="text-[11px] text-slate-300 font-sans border-t border-slate-800/80 pt-2 space-y-1">
+                    <div className="text-[11px] text-slate-300 font-sans border-t border-white/[0.07] pt-2 space-y-1">
                       <div>Accepted Asset: <strong className="text-white">USDC</strong> (6 Decimals · Arbitrum One)</div>
-                      <div className="text-[10px] text-slate-400 font-mono flex items-center justify-between">
-                        <span>Native: <code className="text-blue-300">0xaf88d065e77c8cC2239327C5EDb3A432268e5831</code></span>
+                      <div className="text-[11.5px] text-slate-400 flex items-center justify-between">
+                        <span>Native: <code className="text-[#b8f6dd]">0xaf88d065e77c8cC2239327C5EDb3A432268e5831</code></span>
                         <button
                           type="button"
                           onClick={() => copyToClipboard("0xaf88d065e77c8cC2239327C5EDb3A432268e5831", setCopiedContract)}
-                          className="text-blue-400 hover:text-blue-300 uppercase text-[9px] font-bold"
+                          className="text-[#b8f6dd] hover:text-[#b8f6dd] text-[9px] font-medium"
                         >
                           {copiedContract ? "Copied" : "Copy"}
                         </button>
@@ -2836,17 +2546,17 @@ main();`,
                   </div>
 
                   {/* Official Verxl Treasury Address */}
-                  <div className="bg-[#05070b] border border-blue-500/30 rounded-[2px] p-3 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
+                  <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11.5px] text-slate-400">
                       <span>Verxl Treasury Settlement Address (Arbitrum One)</span>
-                      <span className="text-emerald-400 font-bold">Min $0.10 USDC</span>
+                      <span className="text-[#b8f6dd] font-medium">Min $0.10 USDC</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-white truncate select-all">{TREASURY_WALLET}</span>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(TREASURY_WALLET, setCopiedTreasury)}
-                        className="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-[2px] text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0"
+                        className="px-2 py-1 bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] rounded-lg text-[10px] font-medium flex items-center gap-1 shrink-0"
                       >
                         {copiedTreasury ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                         <span>{copiedTreasury ? "Copied" : "Copy"}</span>
@@ -2857,7 +2567,7 @@ main();`,
                   {/* Transaction Hash Input for Verification */}
                   <form onSubmit={handleVerifyDeposit} className="space-y-3 pt-1">
                     <div>
-                      <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] text-slate-400 mb-1">
                         Arbitrum Transaction Hash (TxHash)
                       </label>
                       <input
@@ -2866,9 +2576,9 @@ main();`,
                         placeholder="0x3a8f9c1e... (Arbitrum One 66-character tx hash)"
                         value={depositTxHash}
                         onChange={(e) => setDepositTxHash(e.target.value)}
-                        className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-blue-500"
+                        className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-[#b8f6dd]/60"
                       />
-                      <p className="text-[10px] text-slate-400 mt-1">
+                      <p className="text-[11.5px] text-slate-400 mt-1">
                         Send at least $0.10 USDC to the treasury address, then paste the tx hash. You may be prompted to sign a zero-gas ownership proof to prevent front-running.
                       </p>
                     </div>
@@ -2876,7 +2586,7 @@ main();`,
                     <button
                       type="submit"
                       disabled={verifyingDeposit || !depositTxHash}
-                      className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                      className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                     >
                       {verifyingDeposit ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                       <span>{verifyingDeposit ? "Verifying On-Chain..." : "Verify & Credit Deposit"}</span>
@@ -2887,7 +2597,7 @@ main();`,
 
               {/* Status Message */}
               {depositStatus && (
-                <div className="text-[10.5px] text-amber-300 bg-amber-500/10 border border-amber-500/30 p-2.5 rounded-[2px] leading-relaxed">
+                <div className="text-[12px] text-[#e9c98a] bg-white/[0.04] border border-white/[0.1] p-2.5 rounded-lg leading-relaxed">
                   {depositStatus}
                 </div>
               )}
@@ -2899,11 +2609,11 @@ main();`,
       {/* MODAL 2: PROVIDER PAYOUT REQUEST DRAWER */}
       {showPayoutModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#0a0e17] border border-purple-500/40 rounded-[3px] p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-[#0d1116] border border-white/[0.1] rounded-lg p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <ArrowUpRight className="w-4 h-4 text-purple-400" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <ArrowUpRight className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-sm font-medium text-white">
                   Node Provider Payout Settlement
                 </h3>
               </div>
@@ -2912,51 +2622,51 @@ main();`,
                   setShowPayoutModal(false);
                   setPayoutReceipt(null);
                 }}
-                className="text-slate-400 hover:text-white text-xs uppercase"
+                className="text-slate-400 hover:text-white text-xs"
               >
                 ✕ Close
               </button>
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="bg-[#05070b] border border-purple-500/20 rounded-[2px] p-3 space-y-2">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
+              <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between text-[11.5px] text-slate-400">
                   <span>Select Registered Cluster</span>
-                  <span className="text-emerald-400 font-bold">
+                  <span className="text-[#b8f6dd] font-medium">
                     Pending: ${Number(payoutPendingBalance || 0).toFixed(4)} USD
                   </span>
                 </div>
                 <select
                   value={payoutProviderId}
                   onChange={(e) => setPayoutProviderId(e.target.value)}
-                  className="w-full bg-[#0a0e17] border border-slate-700 rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                  className="w-full bg-[#0d1116] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                 >
                   <option value="bulbasaur-prague-01">bulbasaur-prague-01 (Prague Bare-Metal Qwen 3.5)</option>
                   <option value="xiao-mimo-bridge-01">xiao-mimo-bridge-01 (Xiaomi Mi MIMO 2.6 Bridge)</option>
                   <option value="deepseek-v4-bridge-01">deepseek-v4-bridge-01 (DeepSeek v4.1 Flash Bridge)</option>
                 </select>
-                <div className="text-[10px] text-slate-400">
-                  Minimum payout: <strong className="text-white">$1.00 USD (1 USDC)</strong> · Protocol take: <strong className="text-purple-400">50 bps (0.5%)</strong>
+                <div className="text-[11.5px] text-slate-400">
+                  Minimum payout: <strong className="text-white">$1.00 USD (1 USDC)</strong> · Protocol take: <strong className="text-[#b8f6dd]">50 bps (0.5%)</strong>
                 </div>
               </div>
 
               {payoutReceipt ? (
-                <div className="bg-emerald-950/20 border border-emerald-500/40 rounded-[2px] p-4 space-y-2">
-                  <div className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 uppercase">
+                <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-4 space-y-2">
+                  <div className="text-xs font-medium text-[#b8f6dd] flex items-center gap-1.5">
                     <Check className="w-4 h-4" />
                     <span>Payout Queued for Settlement</span>
                   </div>
-                  <div className="text-[11px] text-slate-300 space-y-1 font-mono">
+                  <div className="text-[11px] text-slate-300 space-y-1">
                     <div>Receipt ID: <span className="text-white">{payoutReceipt.payout_id}</span></div>
                     <div>Gross Requested: <span className="text-white">${Number(payoutReceipt.amount_usd || 0).toFixed(2)} USD</span></div>
-                    <div>Protocol Fee (50 bps): <span className="text-purple-400">-${Number(payoutReceipt.protocol_fee_usd || 0).toFixed(4)} USD</span></div>
-                    <div>Net Settlement: <span className="text-emerald-400 font-bold">${Number(payoutReceipt.net_payout_usd || 0).toFixed(2)} USD</span></div>
+                    <div>Protocol Fee (50 bps): <span className="text-[#b8f6dd]">-${Number(payoutReceipt.protocol_fee_usd || 0).toFixed(4)} USD</span></div>
+                    <div>Net Settlement: <span className="text-[#b8f6dd] font-medium">${Number(payoutReceipt.net_payout_usd || 0).toFixed(2)} USD</span></div>
                     <div>Destination: <span className="text-slate-400">{payoutReceipt.payout_address}</span></div>
-                    <div>Arbitrum Ref: <span className="text-blue-400">{typeof payoutReceipt.arbitrum_tx_ref === "string" ? `${payoutReceipt.arbitrum_tx_ref.slice(0, 18)}...` : "Settled"}</span></div>
+                    <div>Arbitrum Ref: <span className="text-[#b8f6dd]">{typeof payoutReceipt.arbitrum_tx_ref === "string" ? `${payoutReceipt.arbitrum_tx_ref.slice(0, 18)}...` : "Settled"}</span></div>
                   </div>
                   <button
                     onClick={() => setPayoutReceipt(null)}
-                    className="w-full mt-2 py-1.5 bg-[#05070b] border border-slate-700 hover:border-slate-500 text-xs text-white font-bold uppercase tracking-wider rounded-[2px]"
+                    className="w-full mt-2 py-1.5 bg-black/30 border border-white/[0.12] hover:border-slate-500 text-xs text-white font-medium rounded-lg"
                   >
                     Submit Another Request
                   </button>
@@ -2964,7 +2674,7 @@ main();`,
               ) : (
                 <form onSubmit={handleRequestPayout} className="space-y-3">
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Payout Destination Address (Arbitrum L2)
                     </label>
                     <input
@@ -2973,12 +2683,12 @@ main();`,
                       value={payoutAddress}
                       onChange={(e) => setPayoutAddress(e.target.value)}
                       placeholder="0x..."
-                      className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] text-slate-400 mb-1">
                       Amount to Settle (USD / USDC)
                     </label>
                     <input
@@ -2989,9 +2699,9 @@ main();`,
                       required
                       value={payoutAmount}
                       onChange={(e) => setPayoutAmount(parseFloat(e.target.value) || 0)}
-                      className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                    <div className="flex justify-between text-[11.5px] text-slate-400 mt-1">
                       <span>Min: $1.00 USD</span>
                       <span>Net: ~${Math.max(0, Number(payoutAmount || 0) * 0.995).toFixed(4)} USDC after 50 bps</span>
                     </div>
@@ -3000,7 +2710,7 @@ main();`,
                   <button
                     type="submit"
                     disabled={submittingPayout || Number(payoutAmount || 0) < 1.0 || Number(payoutAmount || 0) > Number(payoutPendingBalance || 0)}
-                    className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                    className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                   >
                     {submittingPayout ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
                     <span>Request Payout ({Number(payoutAmount || 0) >= 1.0 ? `$${Number(payoutAmount || 0).toFixed(2)} USD` : "Min $1"})</span>
@@ -3016,18 +2726,18 @@ main();`,
       {showNodeModal && (
         
         <Portal><div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-[#0a0e17] border border-purple-500/40 rounded-[3px] p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-[#0d1116] border border-white/[0.1] rounded-lg p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-purple-400" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <Server className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-sm font-medium text-white">
                   {nodeForm.id ? "Configure Provider Node" : "Register New Provider Node"}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNodeModal(false)}
-                className="text-slate-400 hover:text-white text-xs uppercase"
+                className="text-slate-400 hover:text-white text-xs"
               >
                 ✕ Close
               </button>
@@ -3036,7 +2746,7 @@ main();`,
             <form onSubmit={handleSaveNode} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] text-slate-400 mb-1">
                     Node ID / Slug
                   </label>
                   <input
@@ -3044,12 +2754,12 @@ main();`,
                     placeholder="e.g. bulbasaur-prague-01"
                     value={nodeForm.id}
                     onChange={(e) => setNodeForm({ ...nodeForm, id: e.target.value })}
-                    className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] text-slate-400 mb-1">
                     Display Name
                   </label>
                   <input
@@ -3058,12 +2768,12 @@ main();`,
                     placeholder="e.g. Prague Bare-Metal Cluster 01 (Bulbasaur)"
                     value={nodeForm.name}
                     onChange={(e) => setNodeForm({ ...nodeForm, name: e.target.value })}
-                    className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#b8f6dd]/60"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] text-slate-400 mb-1">
                     Inference Base URL (OpenAI Wire Compatible)
                   </label>
                   <input
@@ -3071,12 +2781,12 @@ main();`,
                     placeholder="https://node1.verxl.com/v1"
                     value={nodeForm.base_url}
                     onChange={(e) => setNodeForm({ ...nodeForm, base_url: e.target.value })}
-                    className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] text-slate-400 mb-1">
                     Provider Upstream API Key (Optional)
                   </label>
                   <input
@@ -3084,12 +2794,12 @@ main();`,
                     placeholder="sk-... (Leave empty for direct unauthenticated bare-metal engine)"
                     value={nodeForm.api_key}
                     onChange={(e) => setNodeForm({ ...nodeForm, api_key: e.target.value })}
-                    className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                  <label className="block text-[12px] text-slate-400 mb-1">
                     USDC Settlement Payout Address
                   </label>
                   <input
@@ -3097,24 +2807,24 @@ main();`,
                     placeholder="0x... (Arbitrum One address for 50 bps fee disbursements)"
                     value={nodeForm.payout_address}
                     onChange={(e) => setNodeForm({ ...nodeForm, payout_address: e.target.value })}
-                    className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-purple-500"
+                    className="w-full bg-black/30 border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                   />
                 </div>
               </div>
 
               {/* ADMIN OFFICIAL BRIDGE TOGGLE */}
-              <div className={`p-3 rounded-[2px] border ${
-                isAdminUser 
-                  ? "bg-purple-950/20 border-purple-500/40" 
-                  : "bg-slate-900/40 border-slate-800 opacity-75"
-              }`}>
+              <div className={`p-3 rounded-lg border ${
+ isAdminUser 
+ ? "bg-white/[0.04] border-white/[0.1]" 
+ : "bg-slate-900/40 border-white/[0.07] opacity-75"
+ }`}>
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-white">
-                      <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                    <div className="flex items-center gap-1.5 font-medium text-xs text-white">
+                      <Sparkles className="w-3.5 h-3.5 text-[#b8f6dd]" />
                       <span>Official Protocol Bridge Designation</span>
                     </div>
-                    <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                    <p className="text-[12px] text-slate-400 leading-relaxed">
                       {isAdminUser 
                         ? "Designates this node as an official protocol bridge with verified priority routing across Chat & Playground."
                         : "Admin Exclusive: Only protocol administrators (me@simonhavlik.com) can mark a provider node as an Official Bridge."}
@@ -3129,7 +2839,7 @@ main();`,
                       onChange={(e) => setNodeForm({ ...nodeForm, is_official_bridge: e.target.checked })}
                       className="sr-only peer"
                     />
-                    <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600 disabled:opacity-40"></div>
+                    <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#b8f6dd] text-[#07110d] hover:bg-[#cefbe9] disabled:opacity-40"></div>
                   </label>
                 </div>
               </div>
@@ -3137,7 +2847,7 @@ main();`,
               {/* Models JSON Configuration */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider">
+                  <label className="block text-[12px] text-slate-400">
                     Models Configuration JSON (1M Context & Rates)
                   </label>
                   <button
@@ -3147,7 +2857,7 @@ main();`,
                         ...nodeForm,
                         models_config_str: JSON.stringify([
                           {
-                            model_id: "qwen3.5-4b-uncensored-64k",
+                            model_id: "bonsai-2.5-27b",
                             name: "Bulbasaur Qwen 3.5 4B Uncensored (64K)",
                             context_window: 65536,
                             price_prompt_usd: 0.05,
@@ -3174,7 +2884,7 @@ main();`,
                         ], null, 2),
                       });
                     }}
-                    className="text-[10px] text-purple-400 hover:text-purple-300 uppercase font-bold"
+                    className="text-[10px] text-[#b8f6dd] hover:text-[#b8f6dd] font-medium"
                   >
                     Load 1M Presets
                   </button>
@@ -3184,13 +2894,13 @@ main();`,
                   value={nodeForm.models_config_str}
                   onChange={(e) => setNodeForm({ ...nodeForm, models_config_str: e.target.value })}
                   placeholder='[{"id": "...", "context_window": 1000000, "price_prompt_usd": 0.05, ...}]'
-                  className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] p-2 text-xs font-mono text-purple-200 focus:outline-none focus:border-purple-500"
+                  className="w-full bg-black/30 border border-white/[0.12] rounded-lg p-2 text-xs font-mono text-[#b8f6dd] focus:outline-none focus:border-[#b8f6dd]/60"
                 />
               </div>
 
               {/* Routing Fallbacks */}
               <div>
-                <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1">
+                <label className="block text-[12px] text-slate-400 mb-1">
                   Failover Fallback Endpoints (One per line)
                 </label>
                 <textarea
@@ -3198,14 +2908,14 @@ main();`,
                   value={nodeForm.fallbacks_str}
                   onChange={(e) => setNodeForm({ ...nodeForm, fallbacks_str: e.target.value })}
                   placeholder="https://node1.verxl.com/v1"
-                  className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] p-2 text-xs font-mono text-blue-200 focus:outline-none focus:border-purple-500"
+                  className="w-full bg-black/30 border border-white/[0.12] rounded-lg p-2 text-xs font-mono text-[#b8f6dd] focus:outline-none focus:border-[#b8f6dd]/60"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={savingNode || !nodeForm.name}
-                className="w-full bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
               >
                 {savingNode ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 <span>{savingNode ? "Saving Node Configuration..." : "Save Provider Node"}</span>
@@ -3218,18 +2928,18 @@ main();`,
       {/* MODAL: LINK OPTIONAL EMAIL */}
       {showLinkEmailModal && user && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-[#0a0e17] border border-blue-500/40 rounded-[3px] p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="w-full max-w-md bg-[#0d1116] border border-white/[0.1] rounded-lg p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-blue-400" />
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                <Mail className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-xs font-medium text-white">
                   Link Email (Optional Addition)
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowLinkEmailModal(false)}
-                className="text-slate-400 hover:text-white text-xs uppercase"
+                className="text-slate-400 hover:text-white text-xs"
               >
                 ✕ Close
               </button>
@@ -3237,7 +2947,7 @@ main();`,
 
             <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
               Your account is already authenticated via your MetaMask wallet (
-              <span className="font-mono text-blue-300">
+              <span className="text-[#b8f6dd]">
                 {typeof user?.wallet_address === "string" && user.wallet_address.length >= 10
                   ? `${user.wallet_address.slice(0, 6)}...${user.wallet_address.slice(-4)}`
                   : user?.wallet_address || "Web3"}
@@ -3246,12 +2956,12 @@ main();`,
             </p>
 
             {linkEmailError && (
-              <div className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-500/30 p-2.5 rounded-[2px]">
+              <div className="text-[11px] text-[#e3a3a3] bg-[#e3a3a3]/[0.06] border border-[#e3a3a3]/30 p-2.5 rounded-lg">
                 {linkEmailError}
               </div>
             )}
             {linkEmailSuccess && (
-              <div className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-[2px]">
+              <div className="text-[11px] text-[#b8f6dd] bg-white/[0.04] border border-white/[0.1] p-2.5 rounded-lg">
                 {linkEmailSuccess}
               </div>
             )}
@@ -3259,7 +2969,7 @@ main();`,
             {linkEmailStep === "email" ? (
               <form onSubmit={handleSendLinkEmailOtp} className="space-y-3">
                 <div>
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1 font-semibold">
+                  <label className="block text-[12px] text-slate-400 mb-1 font-semibold">
                     Email Address to Link
                   </label>
                   <div className="relative">
@@ -3270,7 +2980,7 @@ main();`,
                       placeholder="developer@acme.com"
                       value={linkEmailInput}
                       onChange={(e) => setLinkEmailInput(e.target.value)}
-                      className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
                 </div>
@@ -3278,7 +2988,7 @@ main();`,
                 <button
                   type="submit"
                   disabled={linkingEmail || !linkEmailInput}
-                  className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {linkingEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />}
                   <span>Send Verification Code</span>
@@ -3287,7 +2997,7 @@ main();`,
             ) : (
               <form onSubmit={handleConfirmLinkEmail} className="space-y-3">
                 <div>
-                  <label className="block text-[10.5px] text-slate-400 uppercase tracking-wider mb-1 font-semibold">
+                  <label className="block text-[12px] text-slate-400 mb-1 font-semibold">
                     Enter 6-Digit Code for {linkEmailInput}
                   </label>
                   <div className="relative">
@@ -3299,7 +3009,7 @@ main();`,
                       placeholder="e.g. 842109"
                       value={linkEmailCode}
                       onChange={(e) => setLinkEmailCode(e.target.value)}
-                      className="w-full bg-[#05070b] border border-slate-700 rounded-[2px] pl-9 pr-3 py-2 text-xs font-mono tracking-widest text-white focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.12] rounded-lg pl-9 pr-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                       autoFocus
                     />
                   </div>
@@ -3309,14 +3019,14 @@ main();`,
                   <button
                     type="button"
                     onClick={() => { setLinkEmailStep("email"); setLinkEmailCode(""); }}
-                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition cursor-pointer"
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs py-2.5 rounded-lg transition cursor-pointer"
                   >
                     Back
                   </button>
                   <button
                     type="submit"
                     disabled={linkingEmail || linkEmailCode.length < 6}
-                    className="flex-[2] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-[2] bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {linkingEmail ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                     <span>Verify & Link Email</span>
@@ -3331,11 +3041,11 @@ main();`,
       {/* MODAL 3: SECURITY MANAGEMENT MODAL (2FA & PASSWORD) */}
       {showSecurityModal && user && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">
-          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-[#0a0e17] border border-blue-500/40 rounded-[3px] p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto bg-[#0d1116] border border-white/[0.1] rounded-lg p-4 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-blue-400" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <Shield className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-sm font-medium text-white">
                   Security & Account Protection
                 </h3>
               </div>
@@ -3348,31 +3058,31 @@ main();`,
                   setPasswordError(null);
                   setPasswordSuccess(null);
                 }}
-                className="text-slate-400 hover:text-white text-xs uppercase"
+                className="text-slate-400 hover:text-white text-xs"
               >
                 ✕ Close
               </button>
             </div>
 
             {/* Security Tabs */}
-            <div className="flex border-b border-slate-800 gap-1">
+            <div className="flex border-b border-white/[0.07] gap-1">
               <button
                 type="button"
                 onClick={() => setSecurityTab("2fa")}
-                className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider border-b-2 flex items-center justify-center gap-2 transition ${
-                  securityTab === "2fa"
-                    ? "border-blue-400 text-white bg-blue-500/10"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+                className={`flex-1 py-2 text-xs font-medium border-b-2 flex items-center justify-center gap-2 transition ${
+ securityTab === "2fa"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>Two-Factor Auth (2FA)</span>
                 {user.two_factor_enabled ? (
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-1 rounded-[2px]">
+                  <span className="text-[11px] bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] px-1 rounded-lg">
                     ON
                   </span>
                 ) : (
-                  <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/40 px-1 rounded-[2px]">
+                  <span className="text-[11px] bg-white/[0.04] text-[#e9c98a] border border-white/[0.1] px-1 rounded-lg">
                     OFF
                   </span>
                 )}
@@ -3380,20 +3090,20 @@ main();`,
               <button
                 type="button"
                 onClick={() => setSecurityTab("password")}
-                className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider border-b-2 flex items-center justify-center gap-2 transition ${
-                  securityTab === "password"
-                    ? "border-blue-400 text-white bg-blue-500/10"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+                className={`flex-1 py-2 text-xs font-medium border-b-2 flex items-center justify-center gap-2 transition ${
+ securityTab === "password"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
               >
                 <Key className="w-3.5 h-3.5" />
                 <span>Password Protection</span>
                 {user.has_password ? (
-                  <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-1 rounded-[2px]">
+                  <span className="text-[11px] bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] px-1 rounded-lg">
                     SET
                   </span>
                 ) : (
-                  <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/40 px-1 rounded-[2px]">
+                  <span className="text-[11px] bg-white/[0.04] text-[#e9c98a] border border-white/[0.1] px-1 rounded-lg">
                     NONE
                   </span>
                 )}
@@ -3402,14 +3112,14 @@ main();`,
 
             {/* Web3 MetaMask Account Notice: Optional Email for Password & 2FA */}
             {(!user.email || user.email.endsWith("@web3.verxl.user")) && (
-              <div className="bg-[#05070b] border border-blue-500/40 rounded-[2px] p-3.5 space-y-2.5">
-                <div className="flex items-center gap-2 text-blue-400 font-bold uppercase tracking-wider text-xs">
-                  <Wallet className="w-4 h-4 text-emerald-400" />
+              <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#b8f6dd] font-medium text-xs">
+                  <Wallet className="w-4 h-4 text-[#b8f6dd]" />
                   <span>Web3 Account Active (MetaMask)</span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
                   You are authenticated with your Web3 wallet (
-                  <span className="font-mono text-emerald-300">
+                  <span className="text-[#b8f6dd]">
                     {typeof user?.wallet_address === "string" && user.wallet_address.length >= 10
                       ? `${user.wallet_address.slice(0, 6)}...${user.wallet_address.slice(-4)}`
                       : user?.wallet_address || "MetaMask"}
@@ -3425,7 +3135,7 @@ main();`,
                     setLinkEmailStep("email");
                     setShowLinkEmailModal(true);
                   }}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider rounded-[2px] transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium text-xs rounded-lg transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Mail className="w-3.5 h-3.5" />
                   <span>+ Link Email for Password & 2FA</span>
@@ -3437,12 +3147,12 @@ main();`,
             {securityTab === "2fa" && (
               <div className="space-y-4 text-xs">
                 {totpError && (
-                  <div className="p-2.5 rounded-[2px] bg-red-950/40 border border-red-500/40 text-red-300 text-xs">
+                  <div className="p-2.5 rounded-lg bg-[#e3a3a3]/[0.06] border border-[#e3a3a3]/30 text-[#e3a3a3] text-xs">
                     {totpError}
                   </div>
                 )}
                 {totpSuccess && (
-                  <div className="p-2.5 rounded-[2px] bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+                  <div className="p-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[#b8f6dd] text-xs flex items-center gap-2">
                     <Check className="w-3.5 h-3.5" />
                     <span>{totpSuccess}</span>
                   </div>
@@ -3451,8 +3161,8 @@ main();`,
                 {totpStep === "view" && (
                   <div className="space-y-3">
                     {user.two_factor_enabled ? (
-                      <div className="bg-[#05070b] border border-emerald-500/30 rounded-[2px] p-4 space-y-3">
-                        <div className="flex items-center gap-2 text-emerald-400 font-bold uppercase tracking-wider text-xs">
+                      <div className="bg-black/30 border border-white/[0.1] rounded-lg p-4 space-y-3">
+                        <div className="flex items-center gap-2 text-[#b8f6dd] font-medium text-xs">
                           <Check className="w-4 h-4" />
                           <span>2FA Protection Active (RFC 6238 TOTP)</span>
                         </div>
@@ -3460,11 +3170,11 @@ main();`,
                           Your account requires a 6-digit TOTP authenticator code or emergency recovery code during password login and security modifications.
                         </p>
 
-                        <div className="border-t border-slate-800 pt-3 space-y-2">
-                          <div className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                        <div className="border-t border-white/[0.07] pt-3 space-y-2">
+                          <div className="text-[11px] font-medium text-slate-300">
                             Disable Two-Factor Authentication
                           </div>
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-[11.5px] text-slate-400">
                             Enter your password to confirm disabling 2FA. We strongly recommend keeping 2FA enabled.
                           </p>
                           <form onSubmit={handleDisable2fa} className="space-y-2">
@@ -3475,12 +3185,12 @@ main();`,
                               placeholder="Confirm current account password"
                               value={disablePasswordConfirm}
                               onChange={(e) => setDisablePasswordConfirm(e.target.value)}
-                              className="w-full bg-[#0a0e17] border border-slate-700 rounded-[2px] px-3 py-1.5 text-xs text-white focus:outline-none focus:border-red-500"
+                              className="w-full bg-[#0d1116] border border-white/[0.12] rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#e3a3a3]/30"
                             />
                             <button
                               type="submit"
                               disabled={disablingTotp || !disablePasswordConfirm}
-                              className="w-full bg-red-950/40 hover:bg-red-900/60 border border-red-500/50 disabled:opacity-50 text-red-200 font-bold text-xs uppercase tracking-wider py-2 rounded-[2px] transition flex items-center justify-center gap-2"
+                              className="w-full bg-[#e3a3a3]/[0.06] hover:bg-[#e3a3a3]/[0.06] border border-[#e3a3a3]/30 disabled:opacity-50 text-[#e3a3a3] font-medium text-xs py-2 rounded-lg transition flex items-center justify-center gap-2"
                             >
                               {disablingTotp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <ShieldAlert className="w-3.5 h-3.5" />}
                               <span>Confirm & Disable 2FA</span>
@@ -3489,8 +3199,8 @@ main();`,
                         </div>
                       </div>
                     ) : (
-                      <div className="bg-[#05070b] border border-amber-500/30 rounded-[2px] p-4 space-y-3">
-                        <div className="flex items-center gap-2 text-amber-400 font-bold uppercase tracking-wider text-xs">
+                      <div className="bg-black/30 border border-white/[0.1] rounded-lg p-4 space-y-3">
+                        <div className="flex items-center gap-2 text-[#e9c98a] font-medium text-xs">
                           <ShieldAlert className="w-4 h-4" />
                           <span>Two-Factor Authentication Inactive</span>
                         </div>
@@ -3501,7 +3211,7 @@ main();`,
                           type="button"
                           onClick={handleStart2faSetup}
                           disabled={enablingTotp}
-                          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                          className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                         >
                           {enablingTotp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Smartphone className="w-3.5 h-3.5" />}
                           <span>Set Up 2FA Authenticator</span>
@@ -3513,19 +3223,19 @@ main();`,
 
                 {totpStep === "setup" && (
                   <div className="space-y-4">
-                    <div className="bg-[#05070b] border border-blue-500/30 rounded-[2px] p-3 space-y-3">
+                    <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs font-bold text-white uppercase tracking-wider">
+                        <div className="text-xs font-medium text-white">
                           Step 1: Add to Your Authenticator App
                         </div>
-                        <div className="inline-flex border border-slate-700 rounded-[2px] p-0.5">
+                        <div className="inline-flex border border-white/[0.12] rounded-lg p-0.5">
                           <button
                             type="button"
                             aria-pressed={totpSetupMode === "qr"}
                             onClick={() => setTotpSetupMode("qr")}
-                            className={`px-2 py-1 text-[9.5px] font-bold uppercase tracking-wider rounded-[1px] transition ${
-                              totpSetupMode === "qr" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-                            }`}
+                            className={`px-2 py-1 text-[9.5px] font-medium rounded-[1px] transition ${
+ totpSetupMode === "qr" ? "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d]" : "text-[#07110d] "
+ }`}
                           >
                             QR code
                           </button>
@@ -3533,9 +3243,9 @@ main();`,
                             type="button"
                             aria-pressed={totpSetupMode === "manual"}
                             onClick={() => setTotpSetupMode("manual")}
-                            className={`px-2 py-1 text-[9.5px] font-bold uppercase tracking-wider rounded-[1px] transition ${
-                              totpSetupMode === "manual" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-                            }`}
+                            className={`px-2 py-1 text-[9.5px] font-medium rounded-[1px] transition ${
+ totpSetupMode === "manual" ? "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d]" : "text-[#07110d] "
+ }`}
                           >
                             Manual key
                           </button>
@@ -3557,25 +3267,25 @@ main();`,
                               />
                             </div>
                             <div className="min-w-0 space-y-1.5">
-                              <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-emerald-400">
+                              <div className="text-[11px] text-[#b8f6dd]">
                                 Verxl Protocol
                               </div>
                               <div className="text-[12px] font-semibold text-white break-all">
                                 {user.email || "your account"}
                               </div>
-                              <p className="max-w-[220px] text-[10.5px] leading-relaxed text-slate-400">
+                              <p className="max-w-[220px] text-[12px] leading-relaxed text-slate-400">
                                 Scan with Google Authenticator, 1Password or Bitwarden. The QR encodes an{" "}
-                                <span className="font-mono text-[9px] text-slate-300">otpauth://</span> URI.
+                                <span className="text-[11px] text-slate-300">otpauth://</span> URI.
                               </p>
-                              <p className="max-w-[220px] text-[9.5px] leading-relaxed text-slate-500">
+                              <p className="max-w-[220px] text-[11.5px] leading-relaxed text-slate-500">
                                 Treat the QR like the secret: it can enroll the account.
                               </p>
                             </div>
                           </div>
                         ) : (
-                          <div className="border border-dashed border-slate-700 p-3 text-[11px] text-slate-400">
+                          <div className="border border-dashed border-white/[0.12] p-3 text-[11px] text-slate-400">
                             No setup URI loaded.{" "}
-                            <button type="button" onClick={handleStart2faSetup} className="text-blue-400 hover:underline">
+                            <button type="button" onClick={handleStart2faSetup} className="text-[#b8f6dd] hover:underline">
                               Generate a new key
                             </button>
                           </div>
@@ -3585,8 +3295,8 @@ main();`,
                           <p className="text-[11px] text-slate-300">
                             In Google Authenticator, 1Password, or Bitwarden, add a new account manually with this secret key:
                           </p>
-                          <div className="flex items-center gap-2 bg-[#0a0e17] border border-slate-700 p-2.5 rounded-[2px]">
-                            <span className="font-mono text-xs sm:text-sm text-emerald-400 font-bold tracking-widest break-all select-all flex-1">
+                          <div className="flex items-center gap-2 bg-[#0d1116] border border-white/[0.12] p-2.5 rounded-lg">
+                            <span className="font-mono text-xs sm:text-sm text-[#b8f6dd] font-medium break-all select-all flex-1">
                               {totpFormattedSecret || totpSecret}
                             </span>
                             <button
@@ -3596,13 +3306,13 @@ main();`,
                                 setCopiedTotpSecret(true);
                                 setTimeout(() => setCopiedTotpSecret(false), 2000);
                               }}
-                              className="px-2 py-1 bg-[#05070b] border border-slate-600 hover:border-slate-400 rounded-[2px] text-[10px] text-slate-300 uppercase tracking-wider flex items-center gap-1 shrink-0"
+                              className="px-2 py-1 bg-black/30 border border-white/[0.12] hover:border-slate-400 rounded-lg text-[10px] text-slate-300 flex items-center gap-1 shrink-0"
                             >
-                              {copiedTotpSecret ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                              {copiedTotpSecret ? <Check className="w-3 h-3 text-[#b8f6dd]" /> : <Copy className="w-3 h-3" />}
                               <span>{copiedTotpSecret ? "Copied" : "Copy"}</span>
                             </button>
                           </div>
-                          <div className="text-[10px] text-slate-400 flex items-center justify-between pt-0.5">
+                          <div className="text-[11.5px] text-slate-400 flex items-center justify-between pt-0.5">
                             <span>Account: {user.email}</span>
                             <button
                               type="button"
@@ -3610,7 +3320,7 @@ main();`,
                                 navigator.clipboard.writeText(totpOtpAuthUrl);
                                 setStatusMsg({ type: "success", text: "otpauth:// URI copied." });
                               }}
-                              className="text-blue-400 hover:underline"
+                              className="text-[#b8f6dd] hover:underline"
                             >
                               Copy otpauth URI
                             </button>
@@ -3620,8 +3330,8 @@ main();`,
                     </div>
 
                     <form onSubmit={handleConfirm2fa} className="space-y-3">
-                      <div className="bg-[#05070b] border border-blue-500/30 rounded-[2px] p-3 space-y-2">
-                        <div className="text-xs font-bold text-white uppercase tracking-wider">
+                      <div className="bg-black/30 border border-white/[0.1] rounded-lg p-3 space-y-2">
+                        <div className="text-xs font-medium text-white">
                           Step 2: Enter 6-Digit Code to Verify
                         </div>
                         <p className="text-[11px] text-slate-300">
@@ -3635,7 +3345,7 @@ main();`,
                           placeholder="123456"
                           value={totpVerifyCode}
                           onChange={(e) => setTotpVerifyCode(e.target.value.replace(/\D/g, ""))}
-                          className="w-full bg-[#0a0e17] border border-blue-500/50 rounded-[2px] px-3 py-2 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-blue-400"
+                          className="w-full bg-[#0d1116] border border-white/[0.1] rounded-lg px-3 py-2 text-center text-lg tracking-[8px] font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                         />
                       </div>
 
@@ -3643,14 +3353,14 @@ main();`,
                         <button
                           type="button"
                           onClick={() => setTotpStep("view")}
-                          className="flex-1 py-2 bg-[#05070b] border border-slate-700 hover:border-slate-500 text-xs text-slate-300 font-bold uppercase tracking-wider rounded-[2px]"
+                          className="flex-1 py-2 bg-black/30 border border-white/[0.12] hover:border-slate-500 text-xs text-slate-300 font-medium rounded-lg"
                         >
                           Cancel
                         </button>
                         <button
                           type="submit"
                           disabled={enablingTotp || totpVerifyCode.length !== 6}
-                          className="flex-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2 rounded-[2px] transition flex items-center justify-center gap-2"
+                          className="flex-1 bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2 rounded-lg transition flex items-center justify-center gap-2"
                         >
                           {enablingTotp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                           <span>Verify & Enable 2FA</span>
@@ -3662,20 +3372,20 @@ main();`,
 
                 {totpStep === "codes" && (
                   <div className="space-y-3">
-                    <div className="bg-emerald-950/20 border border-emerald-500/50 rounded-[2px] p-4 space-y-3">
-                      <div className="flex items-center gap-2 text-emerald-400 font-bold uppercase tracking-wider text-xs">
+                    <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-4 space-y-3">
+                      <div className="flex items-center gap-2 text-[#b8f6dd] font-medium text-xs">
                         <Check className="w-4 h-4" />
                         <span>2FA Activated Successfully!</span>
                       </div>
-                      <div className="bg-amber-950/30 border border-amber-500/30 rounded-[2px] p-2.5 text-[11px] text-amber-200">
+                      <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-2.5 text-[11px] text-[#e9c98a]">
                         <strong>IMPORTANT:</strong> Save these 8 emergency recovery codes now. If you lose access to your authenticator app, these codes are the only way to recover your account. Each code can be used once.
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 bg-[#05070b] p-3 border border-slate-800 rounded-[2px]">
+                      <div className="grid grid-cols-2 gap-2 bg-black/30 p-3 border border-white/[0.07] rounded-lg">
                         {totpRecoveryCodes.map((code, idx) => (
                           <div
                             key={idx}
-                            className="font-mono text-xs text-slate-200 bg-[#0a0e17] px-2 py-1 rounded-[2px] border border-slate-800 text-center select-all"
+                            className="font-mono text-xs text-slate-200 bg-[#0d1116] px-2 py-1 rounded-lg border border-white/[0.07] text-center select-all"
                           >
                             {code}
                           </div>
@@ -3690,9 +3400,9 @@ main();`,
                             setCopiedRecoveryCodes(true);
                             setTimeout(() => setCopiedRecoveryCodes(false), 2000);
                           }}
-                          className="flex-1 py-1.5 bg-[#05070b] border border-slate-700 hover:border-slate-500 text-xs text-slate-200 font-bold uppercase tracking-wider rounded-[2px] flex items-center justify-center gap-1.5"
+                          className="flex-1 py-1.5 bg-black/30 border border-white/[0.12] hover:border-slate-500 text-xs text-slate-200 font-medium rounded-lg flex items-center justify-center gap-1.5"
                         >
-                          {copiedRecoveryCodes ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedRecoveryCodes ? <Check className="w-3.5 h-3.5 text-[#b8f6dd]" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{copiedRecoveryCodes ? "Copied" : "Copy Codes"}</span>
                         </button>
                         <button
@@ -3710,7 +3420,7 @@ main();`,
                             a.click();
                             URL.revokeObjectURL(url);
                           }}
-                          className="flex-1 py-1.5 bg-[#05070b] border border-slate-700 hover:border-slate-500 text-xs text-slate-200 font-bold uppercase tracking-wider rounded-[2px] flex items-center justify-center gap-1.5"
+                          className="flex-1 py-1.5 bg-black/30 border border-white/[0.12] hover:border-slate-500 text-xs text-slate-200 font-medium rounded-lg flex items-center justify-center gap-1.5"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>Download .txt</span>
@@ -3723,7 +3433,7 @@ main();`,
                           setTotpStep("view");
                           setShowSecurityModal(false);
                         }}
-                        className="w-full mt-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider py-2 rounded-[2px] transition"
+                        className="w-full mt-2 bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium text-xs py-2 rounded-lg transition"
                       >
                         I Have Saved My Recovery Codes
                       </button>
@@ -3737,28 +3447,28 @@ main();`,
             {securityTab === "password" && (
               <div className="space-y-4 text-xs">
                 {passwordError && (
-                  <div className="p-2.5 rounded-[2px] bg-red-950/40 border border-red-500/40 text-red-300 text-xs">
+                  <div className="p-2.5 rounded-lg bg-[#e3a3a3]/[0.06] border border-[#e3a3a3]/30 text-[#e3a3a3] text-xs">
                     {passwordError}
                   </div>
                 )}
                 {passwordSuccess && (
-                  <div className="p-2.5 rounded-[2px] bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+                  <div className="p-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[#b8f6dd] text-xs flex items-center gap-2">
                     <Check className="w-3.5 h-3.5" />
                     <span>{passwordSuccess}</span>
                   </div>
                 )}
 
-                <div className="border border-white/10 bg-[#05070b] p-3">
+                <div className="border border-white/10 bg-black/30 p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white uppercase tracking-wider">
+                      <div className="text-xs font-medium text-white">
                         Require password with email
                       </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-slate-400">
                         On by default. When on, requesting an email sign-in code also requires your account password. Passwordless accounts can still use email OTP until a password is set.
                       </p>
                       {!user.has_password && (
-                        <p className="mt-1 text-[10px] text-[#d99a9a]">
+                        <p className="mt-1 text-[11.5px] text-[#d99a9a]">
                           Set a password below to enforce this setting.
                         </p>
                       )}
@@ -3800,44 +3510,44 @@ main();`,
                         }
                       }}
                       className={`relative mt-0.5 h-5 w-9 shrink-0 border transition ${
-                        (user.require_password_with_email ?? true)
-                          ? "border-[#b8f6dd]/50 bg-[#b8f6dd]"
-                          : "border-slate-600 bg-[#0a0f14]"
-                      } disabled:opacity-50`}
+ (user.require_password_with_email ?? true)
+ ? "border-[#b8f6dd]/50 bg-[#b8f6dd] text-[#07110d]"
+ : "border-white/[0.12] bg-[#0a0f14]"
+ } disabled:opacity-50`}
                     >
                       <span
                         className={`absolute top-[3px] h-3 w-3 transition-all ${
-                          (user.require_password_with_email ?? true)
-                            ? "left-[19px] bg-[#070a0f]"
-                            : "left-[3px] bg-slate-500"
-                        }`}
+ (user.require_password_with_email ?? true)
+ ? "left-[19px] bg-[#070a0f]"
+ : "left-[3px] bg-slate-500"
+ }`}
                       />
                     </button>
                   </div>
                   {securitySettingError && (
-                    <div className="mt-2 border border-red-500/40 bg-red-950/40 p-2 text-[10px] text-red-300">
+                    <div className="mt-2 border border-[#e3a3a3]/30 bg-[#e3a3a3]/[0.06] p-2 text-[11.5px] text-[#e3a3a3]">
                       {securitySettingError}
                     </div>
                   )}
                   {securitySettingSuccess && (
-                    <div className="mt-2 border border-[#b8f6dd]/25 bg-[#b8f6dd]/5 p-2 text-[10px] text-[#dff8ef]">
+                    <div className="mt-2 border border-[#b8f6dd]/25 bg-[#b8f6dd] text-[#07110d]/5 p-2 text-[11.5px] text-[#dff8ef]">
                       {securitySettingSuccess}
                     </div>
                   )}
                 </div>
 
-                <div className="bg-[#05070b] border border-blue-500/30 rounded-[2px] p-4 space-y-3">
+                <div className="bg-black/30 border border-white/[0.1] rounded-lg p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <Key className="w-4 h-4 text-blue-400" />
+                    <div className="text-xs font-medium text-white flex items-center gap-2">
+                      <Key className="w-4 h-4 text-[#b8f6dd]" />
                       <span>{user.has_password ? "Update Account Password" : "Create Account Password"}</span>
                     </div>
                     {user.has_password ? (
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded-[2px] font-bold">
+                      <span className="text-[11.5px] bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1] px-2 py-0.5 rounded-lg font-medium">
                         Password Active
                       </span>
                     ) : (
-                      <span className="text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2 py-0.5 rounded-[2px] font-bold">
+                      <span className="text-[11.5px] bg-white/[0.04] text-[#e9c98a] border border-white/[0.1] px-2 py-0.5 rounded-lg font-medium">
                         No Password Set
                       </span>
                     )}
@@ -3849,7 +3559,7 @@ main();`,
 
                   <form onSubmit={handleSavePassword} className="space-y-3 pt-1">
                     <div>
-                      <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] text-slate-400 mb-1">
                         New Password (Minimum 8 Characters)
                       </label>
                       <div className="relative">
@@ -3860,7 +3570,7 @@ main();`,
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="••••••••••••"
-                          className="w-full bg-[#0a0e17] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-blue-400 pr-10"
+                          className="w-full bg-[#0d1116] border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60 pr-10"
                         />
                         <button
                           type="button"
@@ -3873,7 +3583,7 @@ main();`,
                     </div>
 
                     <div>
-                      <label className="block text-[11px] text-slate-400 uppercase tracking-wider mb-1">
+                      <label className="block text-[11px] text-slate-400 mb-1">
                         Confirm New Password
                       </label>
                       <input
@@ -3883,14 +3593,14 @@ main();`,
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••••••"
-                        className="w-full bg-[#0a0e17] border border-slate-700 rounded-[2px] px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-blue-400"
+                        className="w-full bg-[#0d1116] border border-white/[0.12] rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={savingPassword || !newPassword || newPassword !== confirmPassword}
-                      className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider py-2.5 rounded-[2px] transition flex items-center justify-center gap-2"
+                      className="w-full bg-[#b8f6dd] hover:bg-[#cefbe9] disabled:opacity-50 text-[#07110d] font-medium text-xs py-2.5 rounded-lg transition flex items-center justify-center gap-2"
                     >
                       {savingPassword ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                       <span>{user.has_password ? "Update Password" : "Save & Enable Password Login"}</span>
@@ -3902,6 +3612,7 @@ main();`,
           </div>
         </div>
       )}
+      </div>
       </div>
     </div>
   );

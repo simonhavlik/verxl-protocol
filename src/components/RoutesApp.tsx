@@ -11,7 +11,7 @@ const STEPS = [
 ];
 
 export const RoutesApp: React.FC = () => {
-  const { token, user, keys, logout, refreshSession } = useAuth();
+  const { token, user, keys, refreshSession } = useAuth();
   const [summary, setSummary] = useState<{ providers: number; routes: string[] }>({ providers: 0, routes: [] });
   const [newKey, setNewKey] = useState<string | null>(null);
   const [keyBusy, setKeyBusy] = useState(false);
@@ -22,7 +22,7 @@ export const RoutesApp: React.FC = () => {
     return (
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 py-12 sm:py-16 grid gap-10 lg:grid-cols-[1fr_400px] items-start">
         <div className="space-y-6">
-          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#65737B] flex items-center gap-2"><span className="h-1.5 w-1.5 bg-[#B8F6DD]" />Routes</div>
+          <div className="text-[11.5px] text-[#65737B] flex items-center gap-2"><span className="h-1.5 w-1.5 bg-[#B8F6DD]" />Routes</div>
           <h1 className="text-[40px] sm:text-[52px] leading-[0.95] tracking-[-0.045em] font-medium text-white">
             One key for every<br /><span className="text-[#8FA39B]">model you use.</span>
           </h1>
@@ -33,7 +33,7 @@ export const RoutesApp: React.FC = () => {
           <ol className="grid gap-3 sm:grid-cols-3">
             {STEPS.map((s) => (
               <li key={s.n} className="border border-white/10 p-4 space-y-1.5">
-                <div className="font-mono text-[11px] text-[#B8F6DD]">{s.n}</div>
+                <div className="text-[11px] text-[#B8F6DD]">{s.n}</div>
                 <div className="text-[14px] text-white">{s.title}</div>
                 <p className="text-[12.5px] text-[#8B989E]">{s.text}</p>
               </li>
@@ -71,7 +71,7 @@ export const RoutesApp: React.FC = () => {
           <h1 className="text-[26px] tracking-[-0.03em] font-medium text-white">Routes</h1>
           <p className="text-[13px] text-[#8B989E]">Signed in as {user?.email || user?.wallet_address || "you"}.</p>
         </div>
-        <button type="button" onClick={logout} className="text-[12px] text-[#8B989E] hover:text-white border border-white/10 px-3 py-1.5">Sign out</button>
+
       </div>
 
       {!done.every(Boolean) || newKey ? (
@@ -79,7 +79,7 @@ export const RoutesApp: React.FC = () => {
           {STEPS.map((s, i) => (
             <li key={s.n} className={`border p-3 space-y-1 ${done[i] ? "border-[#7FAE9D]/40" : "border-white/10"}`}>
               <div className="flex items-center gap-2">
-                <span className={`inline-flex h-5 w-5 items-center justify-center font-mono text-[11px] ${done[i] ? "bg-[#B8F6DD] text-[#070A0F]" : "border border-white/20 text-[#8B989E]"}`}>{done[i] ? "✓" : s.n}</span>
+                <span className={`inline-flex h-5 w-5 items-center justify-center text-[11px] ${done[i] ? "bg-[#B8F6DD] text-[#070A0F]" : "border border-white/20 text-[#8B989E]"}`}>{done[i] ? "✓" : s.n}</span>
                 <span className="text-[13.5px] text-white">{s.title}</span>
               </div>
               <p className="text-[12px] text-[#8B989E]">

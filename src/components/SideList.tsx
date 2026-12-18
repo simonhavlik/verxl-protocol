@@ -93,10 +93,10 @@ export default function SideList({ items, onOpen, onPin, onGroup, actions, stora
           style={{ borderColor: it.active ? accent : it.line || "transparent", background: it.active ? it.soft || "rgba(255,255,255,0.045)" : undefined }}>
           <span className="flex w-full min-w-0 items-center gap-2">
             {it.icon}
-            {it.pinned && <span className="shrink-0 text-[9px]" style={{ color: accent }} aria-label="Pinned">●</span>}
+            {it.pinned && <span className="shrink-0 text-[11px]" style={{ color: accent }} aria-label="Pinned">●</span>}
             {titleNode}
             {it.busy ? <span className="ml-auto h-2 w-2 shrink-0 animate-spin rounded-full border-2" style={{ borderColor: accent, borderTopColor: "transparent" }} title="Working" />
-              : it.done ? <span className="ml-auto shrink-0 text-[10px]" style={{ color: accent }}>✓</span> : null}
+              : it.done ? <span className="ml-auto shrink-0 text-[11.5px]" style={{ color: accent }}>✓</span> : null}
           </span>
           {it.sub}
         </button>
@@ -105,7 +105,7 @@ export default function SideList({ items, onOpen, onPin, onGroup, actions, stora
         {menu === it.id && (
           <div ref={menuRef} className="absolute right-1 top-7 z-50 w-56 border border-white/10 bg-[#0b1015] py-1 font-sans text-[12px] text-[#d7e2de] shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="block w-full px-3 py-1.5 text-left hover:bg-white/[0.05]" onClick={() => { onPin(it.id, !it.pinned); setMenu(null); }}>{it.pinned ? "Unpin" : "Pin to top"}</button>
-            <div className="mt-1 border-t border-white/[0.06] px-3 pb-0.5 pt-1.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[#65737b]">Group</div>
+            <div className="mt-1 border-t border-white/[0.06] px-3 pb-0.5 pt-1.5 text-[11px] text-[#65737b]">Group</div>
             {groups.filter((g) => g !== (it.group || "").trim()).map((g) => (
               <button key={g} type="button" className="block w-full truncate px-3 py-1.5 text-left hover:bg-white/[0.05]" onClick={() => { onGroup(it.id, g); setMenu(null); }}>Move to {g}</button>
             ))}
@@ -119,7 +119,7 @@ export default function SideList({ items, onOpen, onPin, onGroup, actions, stora
               <button type="button" className="block w-full px-3 py-1.5 text-left text-[#b8f6dd] hover:bg-white/[0.05]" onClick={() => setNaming(true)}>+ New group</button>
             )}
             {(actions?.(it) || []).map((a, i) => "heading" in a
-              ? <div key={i} className="mt-1 border-t border-white/[0.06] px-3 pb-0.5 pt-1.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[#65737b]">{a.heading}</div>
+              ? <div key={i} className="mt-1 border-t border-white/[0.06] px-3 pb-0.5 pt-1.5 text-[11px] text-[#65737b]">{a.heading}</div>
               : <button key={i} type="button" title={a.hint} className={`block w-full truncate px-3 py-1.5 text-left hover:bg-white/[0.05] ${a.danger ? "text-[#d99a9a]" : ""}`} style={a.color ? { color: a.color } : undefined} onClick={() => { setMenu(null); a.onClick(); }}>{a.label}</button>)}
           </div>
         )}
@@ -140,11 +140,11 @@ export default function SideList({ items, onOpen, onPin, onGroup, actions, stora
             onDrop={droppable ? (e) => dropOn(s.key === "d:Today" ? "none" : s.key, e) : undefined}
             className={drop === s.key ? "bg-white/[0.03] outline outline-1 outline-[#b8f6dd]/30" : undefined}>
             <button type="button" disabled={s.kind !== "group"} onClick={() => setClosed((c) => ({ ...c, [s.key]: !c[s.key] }))}
-              className="flex w-full items-center justify-between px-2 pb-1 pt-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b] enabled:hover:text-[#a9b6b2]">
-              <span className="flex items-center gap-1.5">{s.kind === "group" && <span className="inline-block w-2 text-[9px]">{isClosed ? "▸" : "▾"}</span>}{s.label}</span>
+              className="flex w-full items-center justify-between px-2 pb-1 pt-2 font-mono text-[8px] text-[#65737b] enabled:hover:text-[#a9b6b2]">
+              <span className="flex items-center gap-1.5">{s.kind === "group" && <span className="inline-block w-2 text-[11px]">{isClosed ? "▸" : "▾"}</span>}{s.label}</span>
               <span>{s.list.length}</span>
             </button>
-            {!isClosed && (s.list.length ? s.list.map(row) : <div className="px-2.5 py-1 text-[10.5px] text-[#4f5c61]">Drag chats here</div>)}
+            {!isClosed && (s.list.length ? s.list.map(row) : <div className="px-2.5 py-1 text-[12px] text-[#4f5c61]">Drag chats here</div>)}
           </div>
         );
       })}

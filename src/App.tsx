@@ -12,6 +12,7 @@ import { ShmackBackground } from "./components/ShmackBackground";
 import { preloadRoute } from "./lib/routePreload";
 import { connectMetaMask } from "./lib/wallet";
 import { ProductRail } from "./components/ProductRail";
+import { CommandPalette } from "./components/CommandPalette";
 import { MobileAppNav } from "./components/MobileAppNav";
 
 // Code-split interior tabs for instant mobile initial page loads & sub-200ms TTI
@@ -299,6 +300,7 @@ export default function App() {
     <GlobalErrorBoundary>
       <AuthProvider>
         <LegalGate />
+        <CommandPalette />
         <div className={`${appMode ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#05070b] text-slate-100 flex flex-col font-sans selection:bg-[#b8f6dd] selection:text-[#07110d] relative ${isProductRoute && !appMode ? "lg:h-[100dvh] lg:overflow-hidden" : ""}`}>
           {/* Shmack OS Shifting Dynamic Background for all marketing tabs */}
           {activeTab !== "overview" && activeTab !== "oldhome" && activeTab !== "products" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}

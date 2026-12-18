@@ -19,9 +19,9 @@ type Api = (p: string, i?: RequestInit) => Promise<any>;
 
 const C = {
   box: "border border-white/10 rounded-[2px]",
-  label: "font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737B]",
+  label: "text-[11.5px] text-[#65737B]",
   input: "bg-transparent border border-white/10 rounded-[2px] px-1.5 py-1 text-[11.5px] text-[#F3F6F5] font-mono focus:outline-none focus:border-[#B8F6DD]/60 min-w-0",
-  btn: "px-2 py-1 text-[10px] font-mono uppercase tracking-[0.1em] border border-white/15 rounded-[2px] text-[#C9D3D1] hover:border-[#B8F6DD]/60 hover:text-[#F3F6F5] disabled:opacity-40",
+  btn: "px-2.5 py-1 text-[12px] border border-white/15 rounded-[2px] text-[#C9D3D1] hover:border-[#B8F6DD]/60 hover:text-[#F3F6F5] disabled:opacity-40",
   icon: "w-6 h-6 inline-flex items-center justify-center text-[12px] text-[#8B989E] hover:text-[#F3F6F5] border border-transparent hover:border-white/15 rounded-[2px]",
 };
 const PALETTE = ["#B8F6DD", "#7FAE9D", "#8FA39B", "#D9C99A", "#9AB8D9", "#C9A3D9", "#D99A9A"];
@@ -188,7 +188,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-2"><span className="w-1.5 h-1.5 bg-[#B8F6DD]" /><span className="text-[13px] text-[#F3F6F5] font-medium">Routes</span></div>
         <span className="text-[11px] text-[#8B989E] flex-1 min-w-[200px]">Your own model chains. The route's name is the model your apps call; verxl tries its steps in order.</span>
-        <span className="font-mono text-[10px] text-[#8B989E] flex items-center gap-1.5" title="Bonsai runs on one GPU; requests queue behind each other">
+        <span className="text-[11.5px] text-[#8B989E] flex items-center gap-1.5" title="Bonsai runs on one GPU; requests queue behind each other">
           <span className={`w-1.5 h-1.5 ${!queue ? "bg-[#65737B]" : queue.busy ? "bg-[#D99A9A]" : "bg-[#B8F6DD]"}`} />
           Bonsai {!queue ? "—" : queue.busy ? `busy · ${queue.waiting} waiting` : "free"}
         </span>
@@ -211,11 +211,11 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
           ].map(([n, t, d, act, done]: any) => (
             <li key={n} className={`${C.box} p-3 ${act ? "border-[#B8F6DD]/40" : ""}`}>
               <div className="flex items-center gap-2">
-                <span className={`font-mono text-[10px] w-5 h-5 inline-flex items-center justify-center border ${done ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>{done ? "✓" : n}</span>
+                <span className={` text-[11.5px] w-5 h-5 inline-flex items-center justify-center border ${done ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>{done ? "✓" : n}</span>
                 <span className="text-[12.5px] text-[#F3F6F5]">{t}</span>
               </div>
               <p className="text-[11px] text-[#8B989E] mt-1.5 leading-relaxed">{d}</p>
-              {act && <button type="button" className="mt-2 px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9]" onClick={act}>{n === "1" ? "Add a provider" : "Create a route"}</button>}
+              {act && <button type="button" className="mt-2 px-2.5 py-1 text-[11.5px] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9]" onClick={act}>{n === "1" ? "Add a provider" : "Create a route"}</button>}
             </li>
           ))}
         </ol>
@@ -238,7 +238,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
               <span className="w-1 self-stretch" style={{ background: colorOf(i) }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
-                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
+                <div className="text-[11.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
               </div>
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
@@ -248,7 +248,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
             + Add provider
           </button>
           {providers.some((p) => p.app_only) && (
-            <p className="text-[10.5px] text-[#8B989E]"><span className="text-[#D9C99A]">On your device</span>: runs only in Verxl chat or the Verxl app{providers.some((p) => p.app_only && p.preset === "chatgpt") ? " (ChatGPT: desktop or Android app)" : ""}. Apps using an API key skip it and use the route's next step.</p>
+            <p className="text-[12px] text-[#8B989E]"><span className="text-[#D9C99A]">On your device</span>: runs only in Verxl chat or the Verxl app{providers.some((p) => p.app_only && p.preset === "chatgpt") ? " (ChatGPT: desktop or Android app)" : ""}. Apps using an API key skip it and use the route's next step.</p>
           )}
         </div>
 
@@ -265,7 +265,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     if (x.name !== r.name) return x;
                     const next = { ...x, name, _old: x._old || x.name }; persist(next); return next;
                   }))} />
-                  <span className="font-mono text-[9px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
+                  <span className="text-[11px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
                   <button type="button" className={C.icon} title="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}>⧉</button>
                   <button type="button" className={C.icon} title="Delete route" onClick={() => removeRoute(r.name)}>×</button>
                 </div>
@@ -282,15 +282,15 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropAt(r.name, i); }}
                         className="flex items-center gap-1 bg-white/[0.02] border border-white/[0.06] rounded-[2px] pl-0 pr-1 py-0.5 cursor-grab active:cursor-grabbing">
                         <span className="w-1 self-stretch" style={{ background: colorOf(pIndex.get(s.provider_id) ?? 0) }} />
-                        <span className="font-mono text-[9px] text-[#65737B] w-3 text-center">{i + 1}</span>
+                        <span className="text-[11px] text-[#65737B] w-3 text-center">{i + 1}</span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[9.5px] font-mono text-[#8B989E] truncate">{p?.name || "removed provider"}{s.model ? ` · ${fmtCtx(contextOf(s.model, ctx[s.model]))} ctx` : ""}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}% answered` : ""}</div>
+                          <div className="text-[11.5px] text-[#8B989E] truncate">{p?.name || "removed provider"}{s.model ? ` · ${fmtCtx(contextOf(s.model, ctx[s.model]))} ctx` : ""}{st ? ` · ${fmtMs(st.ttft_median_ms)} · ${st.attempts ? Math.round((100 * Number(st.ok)) / Number(st.attempts)) : 0}% answered` : ""}</div>
                           {st?.status === "not_working" ? (
-                            <div className="text-[9.5px] text-[#D99A9A] truncate" title={st.status_reason}>✕ Not working · {st.status_reason}</div>
+                            <div className="text-[11.5px] text-[#D99A9A] truncate" title={st.status_reason}>✕ Not working · {st.status_reason}</div>
                           ) : st?.status === "failing" ? (
-                            <div className="text-[9.5px] text-[#D9C99A] truncate" title={st.status_reason}>! Unreliable · {st.status_reason}</div>
+                            <div className="text-[11.5px] text-[#D9C99A] truncate" title={st.status_reason}>! Unreliable · {st.status_reason}</div>
                           ) : p && p.preset !== "verxl" && p.preset !== "chatgpt" && s.model && (models[p.id] || []).length > 0 && !(models[p.id] || []).includes(s.model) ? (
-                            <div className="text-[9.5px] text-[#D9C99A] truncate" title="This model is missing from the provider's current model list: it was probably retired or renamed.">! No longer listed by {p.name}</div>
+                            <div className="text-[11.5px] text-[#D9C99A] truncate" title="This model is missing from the provider's current model list: it was probably retired or renamed.">! No longer listed by {p.name}</div>
                           ) : null}
                           {opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
                             <div className="relative">
@@ -303,7 +303,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                                 {opts.map((m) => <option key={m} value={m}>{optLabel(m)}</option>)}
                                 <option value={"\u0000other"}>other: type a model id…</option>
                               </select>
-                              <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-[#B8F6DD]">▾</span>
+                              <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[11px] text-[#B8F6DD]">▾</span>
                             </div>
                           ) : (
                             <>
@@ -326,7 +326,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     );
                   })}
                 </ol>
-                <label className={`relative block font-mono text-[10px] border border-dashed rounded-[2px] ${over === r.name ? "border-[#B8F6DD]/50 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>
+                <label className={`relative block text-[11.5px] border border-dashed rounded-[2px] ${over === r.name ? "border-[#B8F6DD]/50 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>
                   <span className="pointer-events-none block text-center py-1.5">+ Add model{providers.length ? " (or drag a provider here)" : ""}</span>
                   <select className="absolute inset-0 w-full opacity-0 cursor-pointer" value="" aria-label={`Add a model to ${r.name}`}
                     onChange={(e) => { if (e.target.value) addStep(r.name, e.target.value); }}>
@@ -334,7 +334,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     {providers.filter((p) => !p.disabled).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </label>
-                <div className="flex items-center gap-2 font-mono text-[9.5px] text-[#65737B]">
+                <div className="flex items-center gap-2 text-[11.5px] text-[#65737B]">
                   <label className="flex items-center gap-1" title="How long to wait for a step's first byte before trying the next">
                     wait
                     <input className={`${C.input} w-11 py-0`} inputMode="numeric" placeholder="90" value={r.settings.timeout_s ?? ""}
@@ -359,7 +359,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
       </div>
 
       {showStats && <Stats stats={stats} period={period} setPeriod={setPeriod} network={network} />}
-      <div className="font-mono text-[10px] text-[#65737B] border-t border-white/10 pt-2 overflow-x-auto whitespace-nowrap">
+      <div className="text-[11.5px] text-[#65737B] border-t border-white/10 pt-2 overflow-x-auto whitespace-nowrap">
         curl https://verxl.com/v1/chat/completions -H "Authorization: Bearer $VERXL_API_KEY" -H "X-Title: my-app" -d '{`{"model": "${routes[0]?.name || "your-route"}", "messages": [...]}`}'
         <span className="ml-3">⇥ skip when busy · ⧗ wait · response header X-Verxl-Served-By names the model that answered</span>
       </div>
@@ -440,13 +440,13 @@ const ProviderEditor: React.FC<{
     <div className="space-y-3">
       {groups.filter(([, , list]) => list.length).map(([title, hint, list]) => (
         <div key={title}>
-          <div className="flex flex-wrap items-baseline gap-x-2"><span className={C.label}>{title}</span><span className="text-[10.5px] text-[#65737B]">{hint}</span></div>
+          <div className="flex flex-wrap items-baseline gap-x-2"><span className={C.label}>{title}</span><span className="text-[12px] text-[#65737B]">{hint}</span></div>
           <div className="mt-1.5 grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(160px,1fr))]">
             {list.map(([k, v]) => (
               <button key={k} type="button" onClick={() => setPreset(k)}
                 className={`${C.box} text-left px-3 py-2 hover:border-[#B8F6DD]/60 hover:bg-white/[0.02]`}>
                 <div className="text-[12px] text-[#F3F6F5]">{v.name}</div>
-                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{k === "verxl" ? "verxl models · billed" : v.signin ? "sign in" : k === "custom" ? "your URL" : v.key_optional ? "key optional" : "API key"}</div>
+                <div className="text-[11.5px] text-[#65737B] truncate">{k === "verxl" ? "verxl models · billed" : v.signin ? "sign in" : k === "custom" ? "your URL" : v.key_optional ? "key optional" : "API key"}</div>
               </button>
             ))}
           </div>
@@ -481,9 +481,9 @@ const ProviderEditor: React.FC<{
           ))}
         </div>
       )}
-      {pre?.note && !provider && <p className="text-[10px] text-[#65737B]">{pre.note}</p>}
+      {pre?.note && !provider && <p className="text-[11.5px] text-[#65737B]">{pre.note}</p>}
       <div className="flex gap-1.5">
-        <button type="button" className="px-3 py-1 text-[10px] font-mono uppercase tracking-[0.1em] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40" disabled={busy} onClick={save}>{provider ? "Save" : `Add ${pre?.name || "provider"}`}</button>
+        <button type="button" className="px-3 py-1 text-[11.5px] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40" disabled={busy} onClick={save}>{provider ? "Save" : `Add ${pre?.name || "provider"}`}</button>
         {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
         <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
       </div>
@@ -517,14 +517,14 @@ const SignIn: React.FC<{ api: Api; providerId?: string; label?: string; note?: s
 
   return (
     <div className="space-y-1.5">
-      {note && <p className="text-[10px] text-[#65737B]">{note}</p>}
+      {note && <p className="text-[11.5px] text-[#65737B]">{note}</p>}
       {state === "idle" && <button type="button" className={`${C.btn} bg-[#5F8A7A] text-[#070A0F] border-[#5F8A7A] w-full`} onClick={start}>{label}</button>}
       {state === "waiting" && code && (
         <div className="space-y-1">
-          <p className="text-[10.5px] text-[#8B989E]">Open the link, sign in, and enter this code. It's valid for 15 minutes.</p>
-          <a href={code.verify_url} target="_blank" rel="noreferrer" className="block font-mono text-[10.5px] text-[#B8F6DD] underline break-all">{code.verify_url}</a>
-          <div className="font-mono text-[18px] tracking-[0.12em] text-[#F3F6F5] select-all">{code.user_code}</div>
-          <p className="text-[10px] text-[#65737B]">Waiting for you to approve… If ChatGPT says device sign-in is off, enable it under ChatGPT → Settings → Security first.</p>
+          <p className="text-[12px] text-[#8B989E]">Open the link, sign in, and enter this code. It's valid for 15 minutes.</p>
+          <a href={code.verify_url} target="_blank" rel="noreferrer" className="block font-mono text-[12px] text-[#B8F6DD] underline break-all">{code.verify_url}</a>
+          <div className="font-mono text-[18px] text-[#F3F6F5] select-all">{code.user_code}</div>
+          <p className="text-[11.5px] text-[#65737B]">Waiting for you to approve… If ChatGPT says device sign-in is off, enable it under ChatGPT → Settings → Security first.</p>
           <button type="button" className={C.btn} onClick={() => { stop.current = true; setState("idle"); setCode(null); onCancel(); }}>Cancel</button>
         </div>
       )}
@@ -564,7 +564,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
           <button type="button" className={pathBtn(!a.personal_admin)} onClick={() => save({ personal_admin: false })}>Cloudflare (general)</button>
         </div>
         <div className="text-[11.5px] text-[#F3F6F5] pt-1">People on the personal relay</div>
-        <p className="text-[10.5px] text-[#8B989E]">Their provider calls (ChatGPT included) go through the relay, with Cloudflare as backup. Everyone else uses Cloudflare.</p>
+        <p className="text-[12px] text-[#8B989E]">Their provider calls (ChatGPT included) go through the relay, with Cloudflare as backup. Everyone else uses Cloudflare.</p>
         <div className="flex flex-wrap gap-1.5">
           {a.personal_emails.map((e) => (
             <span key={e} className={`${C.box} px-2 py-1 text-[11px] text-[#C9D3D1] flex items-center gap-1.5`}>
@@ -580,7 +580,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
         </form>
       </div>
       <div className="mt-3 text-[11.5px] text-[#F3F6F5]">Providers on verxl's servers</div>
-      <p className="mt-1 text-[10.5px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and people on the relay are not affected.</p>
+      <p className="mt-1 text-[12px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and people on the relay are not affected.</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt").map(([k, name]) => {
           const on = !a.disabled_presets.includes(k);
@@ -617,14 +617,14 @@ const STATUS: Record<string, { label: string; color: string; glyph: string }> = 
 };
 const Badge: React.FC<{ status?: string; reason?: string }> = ({ status, reason }) => {
   const s = STATUS[status || "idle"] || STATUS.idle;
-  return <span className="font-mono text-[10px] whitespace-nowrap" style={{ color: s.color }} title={reason || s.label}>{s.glyph} {s.label}</span>;
+  return <span className="text-[11.5px] whitespace-nowrap" style={{ color: s.color }} title={reason || s.label}>{s.glyph} {s.label}</span>;
 };
 
 const Tile: React.FC<{ label: string; value: React.ReactNode; hint?: string; tone?: string }> = ({ label, value, hint, tone }) => (
   <div className={`${C.box} px-3 py-2 min-w-0`} title={hint}>
     <div className={C.label}>{label}</div>
     <div className="text-[20px] leading-tight tracking-[-0.02em] font-medium" style={{ color: tone || "#F3F6F5" }}>{value}</div>
-    {hint && <div className="text-[10.5px] text-[#65737B] truncate">{hint}</div>}
+    {hint && <div className="text-[12px] text-[#65737B] truncate">{hint}</div>}
   </div>
 );
 
@@ -642,7 +642,7 @@ const History: React.FC<{ rows: { label: string; ok: number; failed: number }[];
           </div>
         ))}
       </div>
-      <div className="flex justify-between font-mono text-[9.5px] text-[#65737B] mt-1">
+      <div className="flex justify-between text-[11.5px] text-[#65737B] mt-1">
         <span>{rows[0].label}</span>
         <span><span style={{ color: "#7FAE9D" }}>■</span> answered <span className="ml-2" style={{ color: "#D99A9A" }}>■</span> failed</span>
         <span>{rows[rows.length - 1].label}</span>
@@ -652,7 +652,7 @@ const History: React.FC<{ rows: { label: string; ok: number; failed: number }[];
 };
 
 const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => void; network: any }> = ({ stats, period, setPeriod, network }) => {
-  const th = "text-left font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737B] font-normal py-1 pr-3 border-b border-white/10 whitespace-nowrap";
+  const th = "text-left text-[11.5px] text-[#65737B] font-normal py-1 pr-3 border-b border-white/10 whitespace-nowrap";
   const td = "py-1 pr-3 border-b border-white/[0.05] text-[11px] text-[#C9D3D1] whitespace-nowrap";
   const num = `${td} font-mono text-right`;
   const tabs = (
@@ -706,7 +706,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
           {attention.map((m) => (
             <div key={`${m.provider_id}|${m.model}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px]">
               <Badge status={m.status} reason={m.status_reason} />
-              <span className="font-mono text-[#F3F6F5]">{m.model}</span>
+              <span className="text-[#F3F6F5]">{m.model}</span>
               <span className="text-[#8B989E]">{m.provider}</span>
               <span className="text-[#C9D3D1]">{m.status_reason}</span>
               <span className="text-[#65737B]">last answer {ago(m.last_ok)}</span>
@@ -732,7 +732,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
             <tbody>
               {models.map((m) => (
                 <tr key={`${m.provider_id}|${m.model}`}>
-                  <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td>
+                  <td className={`${td} text-[#F3F6F5]`}>{m.model}</td>
                   <td className={td}>{m.provider}</td>
                   <td className={td}><Badge status={m.status} reason={m.status_reason} /></td>
                   <td className={num}>{m.attempts}</td>
@@ -754,7 +754,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
               <thead><tr>{["App", "Answered", "No answer", "Typical wait"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
               <tbody>
                 {(stats.apps || []).map((a: any) => (
-                  <tr key={a.app}><td className={`${td} font-mono text-[#F3F6F5]`}>{a.app}</td><td className={num}>{a.served}</td><td className={num}>{a.failed}</td><td className={num}>{fmtMs(a.median_ms)}</td></tr>
+                  <tr key={a.app}><td className={`${td} text-[#F3F6F5]`}>{a.app}</td><td className={num}>{a.served}</td><td className={num}>{a.failed}</td><td className={num}>{fmtMs(a.median_ms)}</td></tr>
                 ))}
                 {!(stats.apps || []).length && <tr><td className={td} colSpan={4}>No apps yet. Send an X-Title header to name yours.</td></tr>}
               </tbody>
@@ -764,7 +764,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
             <div className="space-y-0.5">
               <div className={C.label}>Latest failures</div>
               {(stats.recent_failures || []).slice(0, 8).map((f: any, i: number) => (
-                <div key={i} className="text-[10.5px] text-[#8B989E] truncate" title={f.detail || ""}>
+                <div key={i} className="text-[12px] text-[#8B989E] truncate" title={f.detail || ""}>
                   <span className="text-[#65737B]">{ago(f.created_at)}</span> · <span className="text-[#D99A9A]">{String(f.outcome).replace(/_/g, " ")}</span> · {f.provider}:{f.model}{f.app ? ` · ${f.app}` : ""}
                 </div>
               ))}
@@ -777,7 +777,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
         <div className="border-t border-white/10 pt-3 space-y-2">
           <div className="flex flex-wrap items-baseline gap-2">
             <div className="text-[12.5px] text-[#F3F6F5]">Verxl network · node1</div>
-            <span className="text-[10.5px] text-[#65737B]">Admin only. The free and local models verxl itself runs on{network.updated ? ` · updated ${ago(network.updated)}` : ""}.</span>
+            <span className="text-[12px] text-[#65737B]">Admin only. The free and local models verxl itself runs on{network.updated ? ` · updated ${ago(network.updated)}` : ""}.</span>
           </div>
           {network.error ? <p className="text-[11px] text-[#D99A9A]">{network.error}</p> : (
             <>
@@ -786,7 +786,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
                   {netAlerts.map((a: any, i: number) => (
                     <div key={i} className="text-[11px] flex flex-wrap gap-x-2">
                       <Badge status="not_working" reason={a.status_reason} />
-                      <span className="font-mono text-[#F3F6F5]">{a.model}</span>
+                      <span className="text-[#F3F6F5]">{a.model}</span>
                       {a.route && <span className="text-[#8B989E]">pinned in the {a.route} route</span>}
                       <span className="text-[#C9D3D1]">{a.status_reason}</span>
                     </div>
@@ -803,7 +803,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
                   <tbody>
                     {(network.models || []).map((m: any) => (
                       <tr key={m.model}>
-                        <td className={`${td} font-mono text-[#F3F6F5]`}>{m.model}</td>
+                        <td className={`${td} text-[#F3F6F5]`}>{m.model}</td>
                         <td className={td}><Badge status={m.status} reason={m.status_reason} /></td>
                         <td className={num}>{m.attempts}</td>
                         <td className={num}>{m.success_rate == null ? "—" : `${Math.round(100 * m.success_rate)}%`}</td>
@@ -815,7 +815,7 @@ const Stats: React.FC<{ stats: any; period: number; setPeriod: (h: number) => vo
                 </table>
               </div>
               {(network.availability?.failing || []).length > 0 && (
-                <p className="text-[10.5px] text-[#8B989E]">
+                <p className="text-[12px] text-[#8B989E]">
                   Free models the 6-hourly check dropped ({ago(network.availability.checked)}):{" "}
                   {(network.availability.failing || []).map((f: any) => `${f.model} (${f.why})`).join(" · ")}
                 </p>

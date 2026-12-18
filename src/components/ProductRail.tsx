@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, KeyRound, Route, MessageSquare, Server, Terminal, Wallet, Cpu } from "lucide-react";
+import { ArrowLeft, KeyRound, Route, MessageSquare, Server, Terminal, Wallet, Cpu, Search } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { preloadRoute } from "../lib/routePreload";
 
@@ -12,13 +12,14 @@ interface ProductRailProps {
 }
 
 const items = [
-  { id: "chat", label: "Chat", icon: MessageSquare },
-  { id: "playground", label: "Playground", icon: Terminal },
-  { id: "registry", label: "Registry", icon: Server },
-  { id: "console", label: "API", icon: KeyRound },
-  { id: "routes", label: "Routes", icon: Route },
-  { id: "share", label: "Share", icon: Cpu },
+  { id: "chat", label: "Chat", icon: MessageSquare, hint: "Chat and Code" },
+  { id: "playground", label: "Playground", icon: Terminal, hint: "Try a model" },
+  { id: "console", label: "API", icon: KeyRound, hint: "Keys, usage, billing" },
+  { id: "routes", label: "Routes", icon: Route, hint: "Your providers and fallbacks" },
+  { id: "share", label: "Share", icon: Cpu, hint: "Share your computer" },
+  { id: "registry", label: "Models", icon: Server, hint: "Every model and its price" },
 ];
+const tip = "pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap rounded-md border border-white/[0.1] bg-[#0d1116] px-2.5 py-1.5 font-sans text-[12px] text-white/85 opacity-0 shadow-xl transition group-hover:opacity-100";
 
 export const ProductRail: React.FC<ProductRailProps> = ({
   activeTab,
@@ -31,7 +32,7 @@ export const ProductRail: React.FC<ProductRailProps> = ({
   const account = user?.wallet_address || walletAddress;
 
   return (
-    <aside className="relative z-30 hidden h-dvh w-16 shrink-0 flex-col items-center border-r border-white/[0.07] bg-[#080c10] lg:flex">
+    <aside className="relative z-30 hidden h-dvh w-[72px] shrink-0 flex-col items-center border-r border-white/[0.07] bg-[#080c10] font-sans lg:flex">
       {appMode ? (
         <div className="flex h-[52px] w-full items-center justify-center border-b border-white/[0.07] text-[#b8f6dd]" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-[19px] w-[19px]" fill="none">
@@ -50,13 +51,19 @@ export const ProductRail: React.FC<ProductRailProps> = ({
             <path d="M3 4l9 16 9-16" stroke="#b8f6dd" strokeWidth="2" />
             <path d="M7.5 4L12 12l4.5-8" stroke="#ffffff" strokeWidth="1" opacity="0.55" />
           </svg>
-          <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
+          <span className={tip}>
             Verxl home
           </span>
         </button>
       )}
 
-      <nav className="flex w-full flex-col items-center gap-1 py-2">
+      <nav className="flex w-full flex-col items-center gap-0.5 px-1.5 py-2">
+        <button type="button" onClick={() => window.dispatchEvent(new Event("verxl:search"))} aria-label="Search pages and settings (⌘K)"
+          className="group relative mb-1 flex w-full flex-col items-center gap-1 rounded-lg py-2 text-white/45 transition hover:bg-white/[0.04] hover:text-white">
+          <Search className="h-[17px] w-[17px]" />
+          <span className="text-[10.5px] leading-none">Search</span>
+          <span className={tip}>Search pages and settings · ⌘K</span>
+        </button>
         {items.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
@@ -70,17 +77,13 @@ export const ProductRail: React.FC<ProductRailProps> = ({
               }}
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
-              className={`group relative flex h-11 w-11 items-center justify-center transition ${
-                active
-                  ? "bg-[#b8f6dd]/[0.08] text-[#b8f6dd]"
-                  : "text-[#65737b] hover:bg-white/[0.025] hover:text-[#c9d4d8]"
+              className={`group relative flex w-full flex-col items-center gap-1 rounded-lg py-2 transition ${
+                active ? "bg-white/[0.07] text-white" : "text-white/45 hover:bg-white/[0.04] hover:text-white"
               }`}
             >
-              {active && <span className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 bg-[#b8f6dd]" />}
-              <Icon className="h-[17px] w-[17px]" />
-              <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
-                {item.label}
-              </span>
+              <Icon className={`h-[17px] w-[17px] ${active ? "text-[#b8f6dd]" : ""}`} />
+              <span className="text-[10.5px] leading-none">{item.label}</span>
+              <span className={tip}>{item.hint}</span>
             </button>
           );
         })}
@@ -88,24 +91,28 @@ export const ProductRail: React.FC<ProductRailProps> = ({
 
       <div className="mt-auto flex w-full flex-col items-center gap-1 border-t border-white/[0.07] py-2">
         {account ? (
-          <div
-            className="group relative flex h-9 w-9 items-center justify-center"
-            title={account}
+          <button
+            type="button"
+            onClick={() => { window.history.pushState(null, "", "/console#security"); onNavigate("console"); window.dispatchEvent(new HashChangeEvent("hashchange")); }}
+            className="group relative flex w-full flex-col items-center gap-1 py-2 text-white/45 transition hover:text-white"
+            aria-label="Account"
           >
-            <span className="h-2 w-2 rounded-full bg-[#b8f6dd]" />
-            <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[8px] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
-              {account.slice(0, 6)}…{account.slice(-4)}
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#b8f6dd]/15 text-[10px] font-medium text-[#b8f6dd]">{(user?.email && !user.email.endsWith("@web3.verxl.user") ? user.email[0] : "0x").toUpperCase().slice(0, 2)}</span>
+            <span className="text-[10.5px] leading-none">Account</span>
+            <span className={tip}>
+              {account.slice(0, 6)}…{account.slice(-4)} · security and sign-in
             </span>
-          </div>
+          </button>
         ) : onConnectWallet ? (
           <button
             type="button"
             onClick={onConnectWallet}
-            className="group relative flex h-9 w-9 items-center justify-center text-[#65737b] transition hover:text-[#b8f6dd]"
-            aria-label="Sign in with a wallet"
+            className="group relative flex w-full flex-col items-center gap-1 py-2 text-white/45 transition hover:text-white"
+            aria-label="Sign in"
           >
             <Wallet className="h-4 w-4" />
-            <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
+            <span className="text-[10.5px] leading-none">Sign in</span>
+            <span className={tip}>
               Sign in with a wallet
             </span>
           </button>
@@ -114,12 +121,13 @@ export const ProductRail: React.FC<ProductRailProps> = ({
           <button
             type="button"
             onClick={() => onNavigate("overview")}
-            className="group relative flex h-9 w-9 items-center justify-center text-[#65737b] transition hover:text-white"
-            aria-label="Back to site"
+            className="group relative flex w-full flex-col items-center gap-1 py-2 text-white/45 transition hover:text-white"
+            aria-label="Back to the website"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
-              Back to site
+            <span className="text-[10.5px] leading-none">Website</span>
+            <span className={tip}>
+              Back to the website
             </span>
           </button>
         )}

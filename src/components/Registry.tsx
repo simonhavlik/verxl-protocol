@@ -150,15 +150,15 @@ export const Registry: React.FC<RegistryProps> = ({
   const activeNodesCount = providers.filter((p) => p.status === "ACTIVE" || p.status === "PENDING_AUDIT").length;
 
   return (
-    <div className="flex min-h-0 flex-col font-mono">
+    <div className="flex min-h-0 flex-col">
       <div className="sticky top-0 z-30 flex h-[52px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#070a0f]/90 px-6 backdrop-blur-xl">
         <div className="flex items-baseline gap-3">
-          <span className="font-mono text-[8px] uppercase tracking-[0.16em] text-[#8b989e]">Registry</span>
-          <span className="hidden font-mono text-[9px] text-[#65737b] sm:inline">Approved compute providers</span>
+          <span className="text-[11px] text-[#8b989e]">Registry</span>
+          <span className="hidden text-[11px] text-[#65737b] sm:inline">Approved compute providers</span>
         </div>
         <div className="flex items-center gap-4">
-          <div className="hidden items-center gap-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[#8b989e] sm:flex">
-            <span className="h-1 w-1 rounded-full bg-[#b8f6dd]" />
+          <div className="hidden items-center gap-2 text-[11px] text-[#8b989e] sm:flex">
+            <span className="h-1 w-1 rounded-full bg-[#b8f6dd] text-[#07110d]" />
             <span><strong className="font-medium text-[#d7e2de]">{activeNodesCount} / {providers.length}</strong> active</span>
             <span className="text-[#3a4441]">·</span>
             <span>50 bps</span>
@@ -168,7 +168,7 @@ export const Registry: React.FC<RegistryProps> = ({
               setIsRegisterModalOpen(true);
               setRegSuccessData(null);
             }}
-            className="flex items-center gap-1.5 border border-[#b8f6dd]/25 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60 hover:bg-[#b8f6dd]/[0.04]"
+            className="flex items-center gap-1.5 border border-[#b8f6dd]/25 px-3 py-1.5 font-mono text-[9px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60 hover:bg-[#b8f6dd] text-[#07110d]/[0.04]"
           >
             <Plus className="h-3 w-3" />
             <span>Register provider</span>
@@ -182,7 +182,7 @@ export const Registry: React.FC<RegistryProps> = ({
             <h1 className="text-[22px] text-white">Every model on Verxl</h1>
             <p className="mt-1 text-[13px] text-[#8b989e]">Official bridges, Verxl's own hardware, models people share from home and approved providers. Filter by who runs it, size and market; pick one to see its price history.</p>
           </div>
-          <a href="/share" className="font-mono text-[10.5px] text-[#b8f6dd] hover:underline">Share your own model →</a>
+          <a href="/share" className="text-[12px] text-[#b8f6dd] hover:underline">Share your own model →</a>
         </div>
         <ModelBrowser mode="page" token={authToken} />
       </section>
@@ -198,12 +198,12 @@ export const Registry: React.FC<RegistryProps> = ({
             placeholder="Search providers…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] pl-9 pr-3 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-500 transition"
+            className="w-full bg-black/30 border border-white/[0.07] rounded-lg pl-9 pr-3 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[#b8f6dd]/60 transition"
           />
         </div>
 
         {/* Filters */}
-        <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 font-mono text-xs">
+        <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 text-xs">
           <div className="flex items-center gap-1 text-[11px] text-slate-400 mr-1">
             <Filter className="w-3 h-3" />
             <span className="hidden sm:inline">Region:</span>
@@ -212,11 +212,11 @@ export const Registry: React.FC<RegistryProps> = ({
             <button
               key={r}
               onClick={() => setRegionFilter(r)}
-              className={`px-2 py-1 rounded-[2px] text-[11px] uppercase tracking-wider transition ${
-                regionFilter === r
-                  ? "bg-blue-600 text-white font-medium shadow-sm shadow-blue-500/20 border border-blue-400/40"
-                  : "bg-[#05070b] border border-slate-800 text-slate-400 hover:text-slate-200"
-              }`}
+              className={`px-2 py-1 rounded-lg text-[11px] transition ${
+ regionFilter === r
+ ? "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium shadow-blue-500/20 border border-white/[0.1]"
+ : "bg-black/30 border border-white/[0.07] text-[#07110d] "
+ }`}
             >
               {r}
             </button>
@@ -228,19 +228,19 @@ export const Registry: React.FC<RegistryProps> = ({
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
-              className={`px-2 py-1 rounded-[2px] text-[11px] uppercase tracking-wider transition ${
-                statusFilter === s
-                  ? s === "ACTIVE"
-                    ? "bg-emerald-600 text-white font-medium border border-emerald-400/40"
-                    : s === "PENDING_AUDIT"
-                    ? "bg-blue-600 text-white font-medium border border-blue-400/40"
-                    : s === "PROBATION"
-                    ? "bg-amber-600 text-white font-medium border border-amber-400/40"
-                    : s === "SLASHED"
-                    ? "bg-rose-600 text-white font-medium border border-rose-400/40"
-                    : "bg-blue-600 text-white font-medium border border-blue-400/40"
-                  : "bg-[#05070b] border border-slate-800 text-slate-400 hover:text-slate-200"
-              }`}
+              className={`px-2 py-1 rounded-lg text-[11px] transition ${
+ statusFilter === s
+ ? s === "ACTIVE"
+ ? "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium border border-white/[0.1]"
+ : s === "PENDING_AUDIT"
+ ? "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium border border-white/[0.1]"
+ : s === "PROBATION"
+ ? "bg-amber-600 text-[#07110d] font-medium border border-white/[0.1]"
+ : s === "SLASHED"
+ ? "bg-[#e3a3a3] hover:bg-[#ecbcbc] text-[#07110d] font-medium border border-[#e3a3a3]/30"
+ : "bg-[#b8f6dd] hover:bg-[#cefbe9] text-[#07110d] font-medium border border-white/[0.1]"
+ : "bg-black/30 border border-white/[0.07] text-[#07110d] "
+ }`}
             >
               {s.replace("_", " ")}
             </button>
@@ -251,9 +251,9 @@ export const Registry: React.FC<RegistryProps> = ({
       {/* Providers Table */}
       <div className="overflow-hidden border border-white/[0.07] bg-[#0b1117]">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse font-mono">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-800/80 bg-[#05070b] text-[10.5px] text-slate-400 uppercase tracking-wider">
+              <tr className="border-b border-white/[0.07] bg-black/30 text-[12px] text-slate-400">
                 <th className="py-2.5 px-4 font-semibold">PROVIDER & HARDWARE</th>
                 <th className="py-2.5 px-4 font-semibold">LOCATION</th>
                 <th className="py-2.5 px-4 font-semibold">MODEL HOSTED</th>
@@ -263,7 +263,7 @@ export const Registry: React.FC<RegistryProps> = ({
                 <th className="py-2.5 px-4 text-right font-semibold">STATUS & SLA</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 text-xs">
+            <tbody className="divide-y divide-white/[0.05] text-xs">
               {filteredProviders.map((p) => (
                 <tr
                   key={p.id}
@@ -272,26 +272,26 @@ export const Registry: React.FC<RegistryProps> = ({
                   {/* Provider & Hardware */}
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-slate-100 group-hover:text-blue-400 transition">
+                      <span className="font-semibold text-slate-100 group-hover:text-[#b8f6dd] transition">
                         {p.name}
                       </span>
                       {p.providerType === "SELF_HOSTED" && (
-                        <span className="px-1.5 py-0.2 rounded-[2px] bg-blue-500/10 border border-blue-500/30 text-[9px] text-blue-400 font-bold uppercase tracking-wider">
+                        <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[11px] text-[#b8f6dd] font-medium">
                           Self-Hosted
                         </span>
                       )}
                       {p.providerType === "OFFICIAL_BRIDGE" && (
-                        <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/10 border border-purple-500/30 text-[9px] text-purple-300 font-bold uppercase tracking-wider">
+                        <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[11px] text-[#b8f6dd] font-medium">
                           Official Bridge
                         </span>
                       )}
                       {p.providerType === "COMMUNITY_NODE" && (
-                        <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 border border-emerald-500/30 text-[9px] text-emerald-300 font-bold uppercase tracking-wider">
+                        <span className="px-1.5 py-0.2 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[11px] text-[#b8f6dd] font-medium">
                           Community Node
                         </span>
                       )}
                     </div>
-                    <div className="text-[10.5px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                    <div className="text-[12px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                       <Cpu className="w-3 h-3 text-slate-400" />
                       <span>{p.hardware}</span>
                     </div>
@@ -300,17 +300,17 @@ export const Registry: React.FC<RegistryProps> = ({
                   {/* Location */}
                   <td className="py-3 px-4 text-slate-300">
                     <div>{p.location}</div>
-                    <div className="text-[10px] text-slate-400">{p.region}</div>
+                    <div className="text-[11.5px] text-slate-400">{p.region}</div>
                   </td>
 
                   {/* Model */}
                   <td className="py-3 px-4">
                     <div className="inline-flex flex-col gap-0.5">
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#05070b] border border-slate-800 text-[10.5px] text-blue-300 font-medium">
+                      <span className="px-1.5 py-0.5 rounded-lg bg-black/30 border border-white/[0.07] text-[12px] text-[#b8f6dd] font-medium">
                         {p.modelIdentifier}
                       </span>
                       {p.contextWindow && (
-                        <span className="text-[9.5px] text-emerald-400 font-semibold flex items-center gap-1">
+                        <span className="text-[11.5px] text-[#b8f6dd] font-semibold flex items-center gap-1">
                           <Sparkles className="w-2.5 h-2.5" />
                           {p.contextWindow >= 1000000 ? "1,000,000 (1M) context" : p.contextWindow >= 1024 ? `${p.contextWindow / 1024}k context` : `${p.contextWindow} tokens`}
                         </span>
@@ -322,9 +322,9 @@ export const Registry: React.FC<RegistryProps> = ({
                   <td className="py-3 px-4 text-slate-300">
                     <div className="flex items-center gap-1.5">
                       <span className="text-white font-semibold tabular">{p.ttftMs}ms</span>
-                      <span className="text-slate-400 text-[9.5px]">TTFT</span>
+                      <span className="text-slate-400 text-[11.5px]">TTFT</span>
                     </div>
-                    <div className="text-[10.5px] text-emerald-400 tabular">
+                    <div className="text-[12px] text-[#b8f6dd] tabular">
                       {p.throughputTps} TPS
                     </div>
                   </td>
@@ -332,16 +332,16 @@ export const Registry: React.FC<RegistryProps> = ({
                   {/* Rate */}
                   <td className="py-3 px-4 text-slate-300 tabular">
                     <div>${Number(p.pricePromptUsd || 0).toFixed(2)} prompt</div>
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-[11.5px] text-slate-400">
                       ${Number(p.priceCompletionUsd || 0).toFixed(2)} compl
                     </div>
                     {p.priceCachedPromptUsd !== undefined && (
-                      <div className="text-[9.5px] text-emerald-400 font-semibold">
+                      <div className="text-[11.5px] text-[#b8f6dd] font-semibold">
                         ${Number(p.priceCachedPromptUsd) < 0.01 ? Number(p.priceCachedPromptUsd).toFixed(4) : Number(p.priceCachedPromptUsd).toFixed(3)} cached
                       </div>
                     )}
                     {p.specialHoursDiscount && (
-                      <div className="text-[8.5px] text-purple-300 font-sans mt-0.5 max-w-[160px] leading-tight">
+                      <div className="text-[11px] text-[#b8f6dd] font-sans mt-0.5 max-w-[160px] leading-tight">
                         {p.specialHoursDiscount}
                       </div>
                     )}
@@ -351,14 +351,14 @@ export const Registry: React.FC<RegistryProps> = ({
                   <td className="py-3 px-4">
                     {p.providerType === "OFFICIAL_BRIDGE" || (p as any).is_official_bridge ? (
                       <span
-                        className="text-[9px] text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-[2px] border border-amber-500/30 font-mono inline-block"
+                        className="text-[11px] text-[#e9c98a] bg-white/[0.04] px-2 py-0.5 rounded-lg border border-white/[0.1] inline-block"
                         title="Queries routed to upstream provider subject to their respective logging disclosures."
                       >
                         Bridge · Upstream Stored
                       </span>
                     ) : (
                       <span
-                        className="text-[9px] text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-[2px] border border-emerald-500/30 font-mono font-bold inline-block"
+                        className="text-[11px] text-[#b8f6dd] bg-white/[0.04] px-2 py-0.5 rounded-lg border border-white/[0.1] font-medium inline-block"
                         title="Local bare-metal inference with volatile RAM streaming and zero disk telemetry."
                       >
                         Bare-Metal · Zero-Logging
@@ -371,25 +371,25 @@ export const Registry: React.FC<RegistryProps> = ({
                     <div className="inline-flex flex-col items-end gap-1">
                       <div className="flex items-center gap-1.5">
                         {p.status === "ACTIVE" && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] text-[9.5px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11.5px] font-semibold bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1]">
                             <ShieldCheck className="w-3 h-3" />
                             ACTIVE
                           </span>
                         )}
                         {p.status === "PENDING_AUDIT" && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] text-[9.5px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11.5px] font-semibold bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1]">
                             <Clock className="w-3 h-3" />
                             PENDING AUDIT
                           </span>
                         )}
                         {p.status === "PROBATION" && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] text-[9.5px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[11.5px] font-semibold bg-white/[0.04] text-[#e9c98a] border border-white/[0.1]">
                             <AlertTriangle className="w-3 h-3" />
                             PROBATION
                           </span>
                         )}
                       </div>
-                      <span className="text-slate-400 text-[10px] tabular">
+                      <span className="text-slate-400 text-[11.5px] tabular">
                         {Number(p.lastAuditScore || 0).toFixed(1)}% SLA
                       </span>
                     </div>
@@ -406,11 +406,11 @@ export const Registry: React.FC<RegistryProps> = ({
          ========================================================================= */}
       {isRegisterModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md overflow-y-auto">
-          <div className="bg-[#0a0e17] border border-blue-500/30 rounded-[4px] max-w-2xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl relative z-[101] my-auto space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 shadow-2xl relative z-[101] my-auto space-y-4">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
               <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-blue-400" />
-                <h3 className="text-sm font-semibold text-white font-mono uppercase tracking-wider">
+                <Server className="w-4 h-4 text-[#b8f6dd]" />
+                <h3 className="text-sm font-semibold text-white">
                   Submit Model / Node Provider Application
                 </h3>
               </div>
@@ -423,9 +423,9 @@ export const Registry: React.FC<RegistryProps> = ({
             </div>
 
             {!regSuccessData ? (
-              <form onSubmit={handleSubmitProviderRegistration} className="space-y-3.5 text-xs font-mono text-slate-300">
-                <div className="bg-[#05070b] p-2.5 rounded-[3px] border border-slate-800/80 text-[11px] leading-relaxed text-slate-300 space-y-1">
-                  <div className="text-blue-400 font-semibold uppercase tracking-wider text-[10px]">
+              <form onSubmit={handleSubmitProviderRegistration} className="space-y-3.5 text-xs text-slate-300">
+                <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07] text-[11px] leading-relaxed text-slate-300 space-y-1">
+                  <div className="text-[#b8f6dd] font-semibold text-[11.5px]">
                     Decentralized Compute Onboarding · Verxl Network Protocol
                   </div>
                   <p>
@@ -436,46 +436,46 @@ export const Registry: React.FC<RegistryProps> = ({
                 {/* Grid Inputs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Cluster / Organization Name</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Cluster / Organization Name</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Vienna Alpine Tier-4 Pod"
                       value={regForm.name}
                       onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Operator Wallet Ethereum/Metamask</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Operator Wallet Ethereum/Metamask</label>
                     <input
                       type="text"
                       placeholder="0x..."
                       value={regForm.operatorAddress}
                       onChange={(e) => setRegForm({ ...regForm, operatorAddress: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Datacenter Location</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Datacenter Location</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Vienna, Austria"
                       value={regForm.location}
                       onChange={(e) => setRegForm({ ...regForm, location: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Region</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Region</label>
                     <select
                       value={regForm.region}
                       onChange={(e) => setRegForm({ ...regForm, region: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     >
                       <option value="EU-Central">EU-Central</option>
                       <option value="EU-West">EU-West</option>
@@ -487,19 +487,19 @@ export const Registry: React.FC<RegistryProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Hardware Specifications</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Hardware Specifications</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. 8x NVIDIA H100 SXM5 80GB"
                       value={regForm.hardware}
                       onChange={(e) => setRegForm({ ...regForm, hardware: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Model Identifier & Context</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Model Identifier & Context</label>
                     <div className="grid grid-cols-3 gap-2">
                       <input
                         type="text"
@@ -507,32 +507,32 @@ export const Registry: React.FC<RegistryProps> = ({
                         placeholder="e.g. qwen3.5-4b-uncensored-64k"
                         value={regForm.modelIdentifier}
                         onChange={(e) => setRegForm({ ...regForm, modelIdentifier: e.target.value })}
-                        className="col-span-2 bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                        className="col-span-2 bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                       <input
                         type="number"
                         placeholder="65536"
                         value={regForm.contextWindow}
                         onChange={(e) => setRegForm({ ...regForm, contextWindow: e.target.value })}
-                        className="bg-[#05070b] border border-slate-800 rounded-[3px] px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                        className="bg-black/30 border border-white/[0.07] rounded-lg px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Inference Endpoint URL (/v1)</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Inference Endpoint URL (/v1)</label>
                     <input
                       type="url"
                       required
                       placeholder="https://node.cluster.network/v1"
                       value={regForm.endpointUrl}
                       onChange={(e) => setRegForm({ ...regForm, endpointUrl: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Proposed Rate ($/1M Prompt / Compl)</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Proposed Rate ($/1M Prompt / Compl)</label>
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
@@ -540,7 +540,7 @@ export const Registry: React.FC<RegistryProps> = ({
                         placeholder="Prompt $"
                         value={regForm.pricePromptUsd}
                         onChange={(e) => setRegForm({ ...regForm, pricePromptUsd: e.target.value })}
-                        className="bg-[#05070b] border border-slate-800 rounded-[3px] px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                        className="bg-black/30 border border-white/[0.07] rounded-lg px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                       <input
                         type="number"
@@ -548,69 +548,69 @@ export const Registry: React.FC<RegistryProps> = ({
                         placeholder="Compl $"
                         value={regForm.priceCompletionUsd}
                         onChange={(e) => setRegForm({ ...regForm, priceCompletionUsd: e.target.value })}
-                        className="bg-[#05070b] border border-slate-800 rounded-[3px] px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                        className="bg-black/30 border border-white/[0.07] rounded-lg px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Contact Email (Optional)</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Contact Email (Optional)</label>
                     <input
                       type="email"
                       placeholder="admin@cluster.network"
                       value={regForm.contactEmail}
                       onChange={(e) => setRegForm({ ...regForm, contactEmail: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Provider-supported parameters</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Provider-supported parameters</label>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <label className="flex items-center gap-2 border border-slate-800 bg-[#05070b] px-2.5 py-2 text-[10px] text-slate-300">
+                      <label className="flex items-center gap-2 border border-white/[0.07] bg-black/30 px-2.5 py-2 text-[11.5px] text-slate-300">
                         <input type="checkbox" checked={regForm.allowThinking} onChange={(e) => setRegForm({ ...regForm, allowThinking: e.target.checked })} />
                         Allow thinking
                       </label>
-                      <label className="flex items-center gap-2 border border-slate-800 bg-[#05070b] px-2.5 py-2 text-[10px] text-slate-300">
+                      <label className="flex items-center gap-2 border border-white/[0.07] bg-black/30 px-2.5 py-2 text-[11.5px] text-slate-300">
                         <input type="checkbox" checked={regForm.allowTemperature} onChange={(e) => setRegForm({ ...regForm, allowTemperature: e.target.checked })} />
                         Allow temperature
                       </label>
-                      <label className="flex items-center gap-2 border border-slate-800 bg-[#05070b] px-2.5 py-2 text-[10px] text-slate-300">
+                      <label className="flex items-center gap-2 border border-white/[0.07] bg-black/30 px-2.5 py-2 text-[11.5px] text-slate-300">
                         <input type="checkbox" checked={regForm.allowTools} onChange={(e) => setRegForm({ ...regForm, allowTools: e.target.checked })} />
                         Allow tools
                       </label>
                     </div>
-                    <p className="text-[9px] text-slate-500 mt-1">Only checked capabilities are exposed for this model and forwarded to your endpoint.</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Only checked capabilities are exposed for this model and forwarded to your endpoint.</p>
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Website URL (Optional)</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Website URL (Optional)</label>
                     <input
                       type="url"
                       placeholder="https://cluster.network"
                       value={regForm.website}
                       onChange={(e) => setRegForm({ ...regForm, website: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-slate-400 mb-1 text-[10px] uppercase">Message / Hardware Notes (Optional)</label>
+                    <label className="block text-slate-400 mb-1 text-[11.5px]">Message / Hardware Notes (Optional)</label>
                     <textarea
                       rows={2}
                       placeholder="Notes on datacenter tier, cooling, SLA guarantees, or special hardware flags..."
                       value={regForm.message}
                       onChange={(e) => setRegForm({ ...regForm, message: e.target.value })}
-                      className="w-full bg-[#05070b] border border-slate-800 rounded-[3px] px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-blue-500"
+                      className="w-full bg-black/30 border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#b8f6dd]/60"
                     />
                   </div>
                 </div>
 
-                <div className="flex gap-2 pt-2 border-t border-slate-800">
+                <div className="flex gap-2 pt-2 border-t border-white/[0.07]">
                   <button
                     type="button"
                     onClick={() => setIsRegisterModalOpen(false)}
-                    className="w-1/3 py-2 rounded-[2px] bg-[#05070b] border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-mono transition uppercase tracking-wider"
+                    className="w-1/3 py-2 rounded-lg bg-black/30 border border-white/[0.07] hover:bg-slate-800 text-slate-300 text-xs font-mono transition"
                   >
                     Cancel
                   </button>
@@ -624,10 +624,10 @@ export const Registry: React.FC<RegistryProps> = ({
                 </div>
               </form>
             ) : (
-              <div className="space-y-3.5 text-xs font-mono text-slate-300 py-2">
-                <div className="p-3 rounded-[3px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 space-y-1.5">
-                  <div className="font-bold flex items-center gap-1.5 text-sm">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
+              <div className="space-y-3.5 text-xs text-slate-300 py-2">
+                <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.1] text-[#b8f6dd] space-y-1.5">
+                  <div className="font-medium flex items-center gap-1.5 text-sm">
+                    <Sparkles className="w-4 h-4 text-[#b8f6dd]" />
                     <span>Provider Application Submitted!</span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-300">
@@ -635,18 +635,18 @@ export const Registry: React.FC<RegistryProps> = ({
                   </p>
                 </div>
 
-                <div className="bg-[#05070b] p-3 rounded-[3px] border border-slate-800 space-y-2 text-[10.5px]">
+                <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] space-y-2 text-[12px]">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Application Reference:</span>
-                    <span className="text-white font-mono">{regSuccessData.txHash.substring(0, 16)}...</span>
+                    <span className="text-white">{regSuccessData.txHash.substring(0, 16)}...</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Review Status:</span>
-                    <span className="text-blue-400 font-bold">PENDING_REVIEW</span>
+                    <span className="text-[#b8f6dd] font-medium">PENDING_REVIEW</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Protocol Fee Take:</span>
-                    <span className="text-emerald-400">50 bps (0.50%)</span>
+                    <span className="text-[#b8f6dd]">50 bps (0.50%)</span>
                   </div>
                 </div>
 

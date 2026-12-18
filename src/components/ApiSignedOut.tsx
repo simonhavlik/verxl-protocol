@@ -48,7 +48,7 @@ const reply = await client.chat.completions.create({
   }'`,
 };
 
-const input = "w-full rounded-lg border border-white/12 bg-[#05070b] px-3.5 py-3 text-[14px] text-white placeholder-[#4c585e] outline-none transition focus:border-[#b8f6dd]/60";
+const input = "w-full rounded-lg border border-white/12 bg-black/30 px-3.5 py-3 text-[14px] text-white placeholder-[#4c585e] outline-none transition focus:border-[#b8f6dd]/60";
 const primary = "flex w-full items-center justify-center gap-2 rounded-lg bg-[#b8f6dd] py-3 text-[14px] font-medium text-[#07110d] transition hover:bg-[#d4fbe9] disabled:opacity-50";
 
 export const ApiSignedOut: React.FC<ApiSignedOutProps> = (P) => {
@@ -59,11 +59,11 @@ export const ApiSignedOut: React.FC<ApiSignedOutProps> = (P) => {
   useEffect(() => { fetch("/v1/models").then((r) => r.json()).then((j: any) => setModels((j.data || []).length)).catch(() => {}); }, []);
 
   return (
-    <div className="min-h-[calc(100svh-52px)] bg-[#05070b] font-sans text-[#eef3f1]" style={{ backgroundImage: "radial-gradient(900px 500px at 15% -10%, rgba(184,246,221,.08), transparent 60%)" }}>
+    <div className="min-h-[calc(100svh-52px)] bg-black/30 font-sans text-[#eef3f1]" style={{ backgroundImage: "radial-gradient(900px 500px at 15% -10%, rgba(184,246,221,.08), transparent 60%)" }}>
       <div className="mx-auto grid max-w-[1240px] gap-12 px-5 py-14 sm:px-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-16 lg:py-20">
         {/* what it is */}
         <div className="min-w-0">
-          <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#b8f6dd]/80">Verxl API</div>
+          <div className="text-[11px] text-[#b8f6dd]/80">Verxl API</div>
           <h1 className="mt-5 text-[clamp(2.8rem,6vw,5.2rem)] font-semibold leading-[0.9] tracking-[-0.055em] text-white">One key.<br /><span className="text-[#6f7d83]">Every model.</span></h1>
           <p className="mt-6 max-w-[540px] text-[17px] leading-7 text-[#a9b6b2]">Point any OpenAI SDK at Verxl. Official models, Verxl's own GPU, models people share from home and your own subscriptions all answer to the same key. You pay what the model costs, plus 0.5%.</p>
 
@@ -71,14 +71,14 @@ export const ApiSignedOut: React.FC<ApiSignedOutProps> = (P) => {
             <div className="flex items-center gap-2 border-b border-white/[0.07] bg-[#0b1016] px-3 py-2">
               <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" /><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" /><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
               <div className="ml-3 flex gap-1">{(Object.keys(SNIPS) as (keyof typeof SNIPS)[]).map((k) => <button key={k} type="button" onClick={() => setLang(k)} className={`px-2 py-0.5 font-mono text-[11px] ${lang === k ? "bg-white/10 text-white" : "text-[#65737b] hover:text-white"}`}>{k}</button>)}</div>
-              <span className="ml-auto font-mono text-[10px] text-[#4c585e]">the code you already have</span>
+              <span className="ml-auto text-[11.5px] text-[#4c585e]">the code you already have</span>
             </div>
             <pre className="overflow-x-auto p-5 font-mono text-[12.5px] leading-[21px] text-[#c9d3d1]">{SNIPS[lang]}</pre>
           </div>
 
           <div className="mt-6 grid gap-px overflow-hidden rounded-[14px] border border-white/10 bg-white/10 sm:grid-cols-3">
             {[[Zap, models && models >= 10 ? `${models} models` : "Every model", "Official, Verxl GPU, shared from home. One list."], [GitBranch, "Never a dead end", "Routes fall through to the next model on a 429 or an outage."], [Cpu, "0.5% on top", "Of what the model costs. No subscription, no markup on top of that."]].map(([I, h, d]: any) => (
-              <div key={h} className="bg-[#05070b] p-5"><I className="h-4 w-4 text-[#b8f6dd]" strokeWidth={1.6} /><div className="mt-3 text-[15px] text-white">{h}</div><div className="mt-1 text-[12.5px] leading-5 text-[#8b989e]">{d}</div></div>
+              <div key={h} className="bg-black/30 p-5"><I className="h-4 w-4 text-[#b8f6dd]" strokeWidth={1.6} /><div className="mt-3 text-[15px] text-white">{h}</div><div className="mt-1 text-[12.5px] leading-5 text-[#8b989e]">{d}</div></div>
             ))}
           </div>
           <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
