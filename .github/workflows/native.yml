@@ -85,3 +85,36 @@ jobs:
           name: verxl-android-apk
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Name files, checksum, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          V="${TAG#v}"
+          mkdir out
+          find built -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          cp built/verxl-android-apk/app-debug.apk "out/Verxl-${V}-android.apk"
+          ls -la out
+          # stable names too, so verxl.com can always link to releases/latest without editing the site
+          cd out
+          for f in Verxl-${V}-*; do cp "$f" "${f/-${V}/}"; done
+          sha256sum Verxl-* > SHA256SUMS
+          cd ..
+          NOTES="apps/desktop/RELEASE_NOTES.md"
+          TITLE="Verxl ${V}"
+          [ -f "$NOTES" ] && TITLE="Verxl ${V} — $(head -1 "$NOTES" | sed 's/^# *//')"
+          gh release create "$TAG" out/* --title "$TITLE" --notes-file <( [ -f "$NOTES" ] && tail -n +2 "$NOTES" || echo "Verxl ${V}" ) --latest

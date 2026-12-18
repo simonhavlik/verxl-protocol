@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: /v1/chat/completions
 // Non-Custodial OpenAI API Drop-in Proxy with 50 bps Protocol Fee & Real-time Balance Clearing
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
+import { serveLocal } from "../../api/lib/market";
 import { tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
 import { db } from "../../api/lib/db";
@@ -152,6 +153,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const rawModel = inputModel === "qwen3.5-4b-uncensored-32k"
     ? "qwen3.5-4b-uncensored-64k"
     : inputModel;
+  // Models people share from their own computers (Verxl app → Share): "local/<model>", see lib/market.ts.
+  if (rawModel.startsWith("local/")) return serveLocal(context, body, rawModel.slice(6));
   // A model id that names one of the caller's own routes (Console → Routes) runs that route.
   if (!SUPPORTED_MODELS.includes(rawModel)) {
     const routed = await tryUserRoute(context, body, rawModel);

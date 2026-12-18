@@ -10,6 +10,20 @@ contextBridge.exposeInMainWorld("verxlNative", {
     signin: (token) => ipcRenderer.invoke("verxl:node-signin", String(token || "")),
     info: () => ipcRenderer.invoke("verxl:node-info"),
   },
+  provider: {
+    info: () => ipcRenderer.invoke("verxl:provider-info"),
+    start: () => ipcRenderer.invoke("verxl:provider-start"),
+    install: () => ipcRenderer.invoke("verxl:provider-install"),
+    pull: (tag) => ipcRenderer.invoke("verxl:provider-pull", String(tag)),
+    cancel: (tag) => ipcRenderer.invoke("verxl:provider-cancel", String(tag)),
+    remove: (tag) => ipcRenderer.invoke("verxl:provider-remove", String(tag)),
+    share: (patch) => ipcRenderer.invoke("verxl:provider-share", patch || {}),
+    onProgress: (fn) => {
+      const h = (_e, p) => fn(p);
+      ipcRenderer.on("verxl:provider-progress", h);
+      return () => ipcRenderer.removeListener("verxl:provider-progress", h);
+    },
+  },
   agent: {
     pickFolder: () => ipcRenderer.invoke("verxl:agent-pick-folder"),
     start: (opts) => ipcRenderer.invoke("verxl:agent-start", opts),
