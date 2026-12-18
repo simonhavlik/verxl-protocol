@@ -93,6 +93,8 @@ function makeDemoLog(context: any, ip: string, body: any, messages: any[], keyNa
         await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS key_name text").run();
         await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS finished_at timestamptz").run();
         demoTableReady = true;
+        // Retention promised in the privacy policy: demo logs older than 12 months are deleted.
+        await db.prepare("DELETE FROM verxl.demo_requests WHERE created_at < now() - interval '12 months'").run().catch(() => {});
       }
       const cf = ((request as any).cf || {}) as Record<string, any>;
       const origin = request.headers.get("Origin") || request.headers.get("Referer") || "";

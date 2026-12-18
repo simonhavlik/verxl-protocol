@@ -12,7 +12,7 @@ import { Radio, WifiOff } from "lucide-react";
  * last verified snapshot on screen and labels its age instead of inventing data.
  */
 
-const BINANCE = "https://api.binance.com/api/v3";
+const BINANCE = "/api/prices"; // proxied, so the exchange never sees visitors
 const ARBITRUM_RPC = "https://arb1.arbitrum.io/rpc";
 const CACHE_KEY = "vrxl.marketRail.v1";
 const TICKER_MS = 30_000;
