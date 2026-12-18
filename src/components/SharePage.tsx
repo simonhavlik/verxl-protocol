@@ -8,9 +8,11 @@ import { useAuth } from "../context/AuthContext";
 
 type Point = { at: string; price_in: number; price_out: number; providers: number };
 type MarketModel = LocalModel & { market_in: number; market_out: number; online: number; available: number; best_in: number | null; best_out: number | null;
-  sellers: { name: string; available: boolean; price_in: number; price_out: number; mode: string }[]; history: Point[] };
+  sellers: { name: string; available: boolean; price_in: number; price_out: number; mode: string; spec?: { params: string; quant: string; ctx: number } | null }[]; history: Point[] };
 type Info = { hardware: Hardware; ollama: { installed: boolean; running: boolean; version: string }; local: { name: string; size: number }[];
-  share: { enabled: boolean; idleOnly: boolean; optimise: boolean; models: { id: string; tag: string; ctx: number }[] }; state: { serves: string[]; available: boolean }; platform: string };
+  share: { enabled: boolean; idleOnly: boolean; optimise: boolean; models: { id: string; tag: string; ctx: number }[] }; state: { serves: string[]; available: boolean }; platform: string; compliance?: Compliance };
+type Check = { ok: boolean; state: "checking" | "verified" | "failed"; reason: string; params: string; quant: string; ctx: number; max_ctx: number; format: string };
+type Compliance = { build: { ok: boolean; state: string; reason: string; method: string; version: string; kv: string }; models: Record<string, Check> };
 type Offer = { model_id: string; mode: "under" | "market" | "fixed"; price_in: number; price_out: number };
 type Mine = { offers: Offer[]; earnings: { calls: number; earned: number; calls_24h: number; earned_24h: number; tokens: number } };
 type Pull = { total: number; completed: number; status: string; error?: string };
@@ -136,6 +138,7 @@ export const SharePage: React.FC = () => {
         if (e.done) { void loadInfo(); setTimeout(() => setPulls((cur) => { const n = { ...cur }; if (n[e.tag]?.status === "success") delete n[e.tag]; return n; }), 1500); }
       }
       if (e.ch === "install") setInstall((cur) => ({ ...(cur || {}), ...e }));
+      if (e.ch === "compliance" && e.compliance) setInfo((cur) => (cur ? { ...cur, compliance: e.compliance } : cur));
     });
   }, [loadInfo]);
 
@@ -153,7 +156,7 @@ export const SharePage: React.FC = () => {
 
   const saveShare = async (patch: any) => {
     setErr("");
-    try { const r = await prov().share(patch); setInfo((cur) => (cur ? { ...cur, share: r.share, state: r.state } : cur)); } catch (e: any) { setErr(String(e?.message || e)); }
+    try { const r = await prov().share(patch); setInfo((cur) => (cur ? { ...cur, share: r.share, state: r.state, compliance: r.compliance || cur.compliance } : cur)); } catch (e: any) { setErr(String(e?.message || e)); }
   };
   const toggleModel = async (m: LocalModel, on: boolean) => {
     if (!info || !hw) return;
@@ -181,19 +184,23 @@ export const SharePage: React.FC = () => {
     const cur = list.find((m) => m.id === open) || list[0];
     const stateOf = (m: MarketModel) => { const p = pulls[m.tag]; if (p && !["success", "error", "cancelled"].includes(p.status)) return "pulling"; if (shared.has(m.id)) return "shared"; if (has(m)) return "downloaded"; return "none"; };
     const live = Boolean(info?.state.available);
+    const comp = info?.compliance;
+    const checkOf = (id: string) => comp?.models[id];
+    const recheck = () => run("recheck", async () => { const c = await prov().recheck(); setInfo((cur) => (cur ? { ...cur, compliance: c } : cur)); });
+    const offered = (info?.share.models || []).filter((m) => checkOf(m.id)?.ok).length;
     const Row = ({ m }: { m: MarketModel }) => {
       const st = stateOf(m); const p = pulls[m.tag]; const ok = hw ? fits(m, hw) : true;
       return (
         <button type="button" onClick={() => setOpen(m.id)} className={`grid w-full grid-cols-[1fr_70px_74px] items-center gap-3 border-b border-white/[0.04] px-3 py-2 text-left transition ${cur?.id === m.id ? "bg-[#b8f6dd]/[0.07]" : "hover:bg-white/[0.03]"} ${ok ? "" : "opacity-50"}`}>
           <span className="min-w-0">
             <span className="flex items-center gap-1.5">
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "shared" ? (live ? "bg-[#b8f6dd]" : "bg-[#d9c99a]") : st === "downloaded" ? "bg-white/50" : "bg-white/10"}`} />
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "shared" ? (checkOf(m.id)?.state === "failed" ? "bg-[#d99a9a]" : live && checkOf(m.id)?.ok ? "bg-[#b8f6dd]" : "bg-[#d9c99a]") : st === "downloaded" ? "bg-white/50" : "bg-white/10"}`} />
               <span className="truncate text-[13px] text-white">{m.name}</span>
               {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 font-mono text-[8.5px] uppercase text-[#b8f6dd]">pick</span>}
               {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 font-mono text-[8.5px] uppercase text-[#d9c99a]">uncensored</span>}
             </span>
             {st === "pulling" ? <span className="mt-1 block"><span className="block h-1 bg-white/10"><span className="block h-full bg-[#b8f6dd]" style={{ width: `${p.total ? (p.completed / p.total) * 100 : 6}%` }} /></span></span>
-              : <span className="mt-0.5 block truncate font-mono text-[10px] text-[#65737b]">{st === "shared" ? "Shared" : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
+              : <span className="mt-0.5 block truncate font-mono text-[10px] text-[#65737b]">{st === "shared" ? (checkOf(m.id)?.ok ? "Shared · verified" : checkOf(m.id)?.state === "failed" ? "Not offered · see why" : "Shared · checking") : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
           </span>
           <span className="text-right font-mono text-[11px] text-[#a9b6b2]">{gb(m.size)}</span>
           <span className="text-right font-mono text-[11.5px] text-white">{usd(m.best_out ?? m.market_out)}</span>
@@ -215,7 +222,7 @@ export const SharePage: React.FC = () => {
             <div className={`mt-4 rounded-[4px] border p-3 transition ${live ? "border-[#b8f6dd]/45 bg-[#b8f6dd]/[0.05]" : "border-white/10"}`}>
               <div className="flex items-center justify-between gap-3">
                 <div><div className="text-[13.5px] text-white">Share this computer</div>
-                  <div className="text-[11px] text-[#8b989e]">{!info.share.enabled ? "Off" : !info.ollama.running ? "Waiting for Ollama" : !info.share.models.length ? "Pick a model to share" : live ? `Live · ${info.share.models.length} model${info.share.models.length === 1 ? "" : "s"}` : "Paused while you're using it"}</div></div>
+                  <div className="text-[11px] text-[#8b989e]">{!info.share.enabled ? "Off" : !info.ollama.running ? "Waiting for Ollama" : !info.share.models.length ? "Pick a model to share" : !comp ? "Update the Verxl app to keep sharing" : !offered ? (comp.build.ok === false ? "Ollama didn't pass the check" : Object.values(comp.models).some((c) => c.state === "checking") ? "Checking your models…" : "No model passed the check") : live ? `Live · ${offered} model${offered === 1 ? "" : "s"}` : "Paused while you're using it"}</div></div>
                 <Switch on={info.share.enabled} onChange={(v) => saveShare({ enabled: v })} label="Share this computer" />
               </div>
             </div>
@@ -228,6 +235,17 @@ export const SharePage: React.FC = () => {
               <span className="truncate font-mono text-[10px] text-[#8b989e]">{info.ollama.running ? `v${info.ollama.version}` : info.ollama.installed ? "stopped" : "not installed"}</span>
               {!info.ollama.installed && <button type="button" disabled={Boolean(busy)} onClick={() => run("install", () => prov().install())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "install" ? "Installing…" : "Install"}</button>}
               {info.ollama.installed && !info.ollama.running && <button type="button" disabled={Boolean(busy)} onClick={() => run("start", () => prov().start())} className="ml-auto bg-[#b8f6dd] px-2 py-1 text-[11px] font-medium text-[#070a0f] disabled:opacity-50">{busy === "start" ? "Starting…" : "Start"}</button>}
+            </div>
+          )}
+          {info?.ollama.running && comp && (
+            <div className={`mt-2 rounded-[4px] border px-3 py-2 ${comp.build.ok ? "border-white/10" : "border-[#d99a9a]/40 bg-[#d99a9a]/[0.05]"}`}>
+              <div className="flex items-center gap-2">
+                <span className={`font-mono text-[9px] uppercase tracking-[0.14em] ${comp.build.ok ? "text-[#b8f6dd]" : comp.build.state === "checking" ? "text-[#d9c99a]" : "text-[#d99a9a]"}`}>{comp.build.ok ? "Official build" : comp.build.state === "checking" ? "Checking build" : "Not the official build"}</span>
+                <button type="button" disabled={Boolean(busy)} onClick={recheck} className="ml-auto font-mono text-[10px] text-[#65737b] hover:text-white disabled:opacity-50">{busy === "recheck" ? "checking…" : "check again"}</button>
+              </div>
+              <div className="mt-1 text-[11px] leading-[1.45] text-[#8b989e]">
+                {comp.build.ok ? (comp.build.method === "signature" ? `Signed by Ollama, checked on this computer${comp.build.kv === "q8_0" ? " · 8-bit KV cache" : ""}.` : "Official install path and a released version. Linux builds carry no signature, so this is a lighter check.") : comp.build.reason}
+              </div>
             </div>
           )}
           {install?.stage === "download" && install.total ? <div className="mt-2"><Bar done={install.completed || 0} total={install.total} label="Downloading Ollama" /></div> : null}
@@ -281,7 +299,7 @@ export const SharePage: React.FC = () => {
               {cur.sellers.length > 0 && (
                 <>
                   <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Sharing now</div>
-                  {cur.sellers.slice(0, 6).map((x, i) => <div key={i} className="flex justify-between py-0.5 font-mono text-[11px]"><span className={x.available ? "text-white" : "text-[#65737b]"}>{x.name}</span><span className="text-[#8b989e]">{usd(x.price_out)}</span></div>)}
+                  {cur.sellers.slice(0, 6).map((x, i) => <div key={i} className="flex justify-between py-0.5 font-mono text-[11px]"><span className={x.available ? "text-white" : "text-[#65737b]"}>{x.name}{x.spec?.quant ? <span className="ml-1.5 text-[#65737b]">{x.spec.quant}</span> : null}</span><span className="text-[#8b989e]">{usd(x.price_out)}</span></div>)}
                 </>
               )}
             </div>
@@ -300,6 +318,21 @@ export const SharePage: React.FC = () => {
                       <span className="text-[13px] text-white">{st === "shared" ? "Shared" : "Share this model"}</span>
                       {st !== "shared" && <button type="button" onClick={async () => { await prov().remove(cur.tag); void loadInfo(); }} className="ml-auto font-mono text-[10px] text-[#65737b] hover:text-[#d99a9a]">delete</button>}
                     </div>
+                    {st === "shared" && (() => {
+                      const c = checkOf(cur.id);
+                      if (!c || c.state === "checking") return <div className="rounded-[3px] border border-white/10 px-3 py-2 text-[11.5px] text-[#d9c99a]">Checking this model against ollama.com…</div>;
+                      return c.ok ? (
+                        <div className="rounded-[3px] border border-[#b8f6dd]/30 bg-[#b8f6dd]/[0.04] px-3 py-2">
+                          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#b8f6dd]">Verified</div>
+                          <div className="mt-0.5 text-[11.5px] leading-[1.45] text-[#a9b6b2]">Same files ollama.com publishes for {cur.tag}. {[c.params, c.quant, `${kctx(c.ctx)} context`].filter(Boolean).join(" · ")}.</div>
+                        </div>
+                      ) : (
+                        <div className="rounded-[3px] border border-[#d99a9a]/40 bg-[#d99a9a]/[0.05] px-3 py-2">
+                          <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#d99a9a]">Not offered to anyone</div>
+                          <div className="mt-0.5 text-[11.5px] leading-[1.45] text-[#a9b6b2]">{c.reason}</div>
+                        </div>
+                      );
+                    })()}
                     {st === "shared" && token && offer && (
                       <div className="flex flex-wrap items-center gap-2">
                         <select value={offer.mode} onChange={(e) => saveOffer({ ...offer, mode: e.target.value as Offer["mode"], ...(e.target.value === "fixed" && !offer.price_out ? { price_in: cur.market_in, price_out: cur.market_out } : {}) })} className="flex-1 border border-white/15 bg-[#070a0f] px-2 py-1.5 text-[12px] text-white">

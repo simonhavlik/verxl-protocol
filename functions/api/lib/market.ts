@@ -40,7 +40,8 @@ export function ensureMarket(): Promise<void> {
   return ready;
 }
 
-type Dev = { uid: string; device: string; name: string; serves: string[]; available: boolean; busy: number };
+type Spec = { params: string; quant: string; ctx: number; format: string };
+type Dev = { uid: string; device: string; name: string; serves: string[]; specs?: Record<string, Spec>; available: boolean; busy: number };
 async function relayMarket(env: any): Promise<Dev[]> {
   const base = relayHttp(env);
   if (!base) return [];
@@ -53,7 +54,7 @@ async function relayMarket(env: any): Promise<Dev[]> {
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
 
-export type Seller = Dev & { price_in: number; price_out: number; mode: Offer["mode"] };
+export type Seller = Dev & { price_in: number; price_out: number; mode: Offer["mode"]; spec: Spec | null };
 export type ModelMarket = { id: string; market_in: number; market_out: number; sellers: Seller[]; online: number; available: number };
 
 /** The whole market now: per catalogue model, its market price and who sells it at what price. */
@@ -75,7 +76,7 @@ export async function marketNow(env: any): Promise<ModelMarket[]> {
     const mOut = fixed.length ? median(fixed.map((x) => Number(x.o.price_out))) : prev ? prev.price_out : m.ref[1];
     const sellers: Seller[] = withOffer.map(({ d, o }) => {
       const k = o.mode === "fixed" ? 1 : o.mode === "market" ? 1 : 0.95;
-      return { ...d, mode: o.mode, price_in: r4(o.mode === "fixed" ? Number(o.price_in) : mIn * k), price_out: r4(o.mode === "fixed" ? Number(o.price_out) : mOut * k) };
+      return { ...d, spec: (d.specs || {})[m.id] || null, mode: o.mode, price_in: r4(o.mode === "fixed" ? Number(o.price_in) : mIn * k), price_out: r4(o.mode === "fixed" ? Number(o.price_out) : mOut * k) };
     }).sort((a, b) => (Number(b.available) - Number(a.available)) || (a.price_out - b.price_out) || (a.busy - b.busy));
     return { id: m.id, market_in: r4(mIn), market_out: r4(mOut), sellers, online: here.length, available: here.filter((d) => d.available).length };
   });

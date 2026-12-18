@@ -156,12 +156,50 @@ async function handleEgress(req, res) {
 }
 
 const cleanServes = (x) => (Array.isArray(x) ? x.map((v) => String(v).slice(0, 64)).filter(Boolean).slice(0, 12) : []);
+// Compliance: the app checks that it runs the official Ollama and that each model is exactly what ollama.com
+// publishes (see apps/desktop/compliance.cjs) and reports { [model]: { ok, params, quant, ctx, layers_hash } }.
+// Apps that send no report (older versions) share nothing.
+const str = (v, n) => String(v == null ? "" : v).slice(0, n);
+function cleanVerified(x) {
+  const out = {};
+  if (!x || typeof x !== "object") return out;
+  for (const [k, v] of Object.entries(x).slice(0, 12)) {
+    if (!v || typeof v !== "object") continue;
+    out[str(k, 64)] = { ok: v.ok === true, reason: str(v.reason, 200), params: str(v.params, 16), quant: str(v.quant, 24), ctx: Math.max(0, Math.min(1 << 20, Number(v.ctx) || 0)), format: str(v.format, 16), layers_hash: str(v.layers_hash, 32) };
+  }
+  return out;
+}
+/** Everyone sharing a model id with the same quantisation must serve the same files: the version most
+ *  sharers run wins, the others stay out until they download it again. */
+function pins() {
+  const count = new Map(); // "model|quant" -> Map(hash -> n)
+  for (const [, b] of users) for (const [, h] of b.hosts) {
+    if (h.ws.readyState !== 1) continue;
+    for (const id of h.serves || []) {
+      const v = (h.verified || {})[id];
+      if (!v || !v.ok || !v.layers_hash) continue;
+      const k = `${id}|${v.quant}`; if (!count.has(k)) count.set(k, new Map());
+      const m = count.get(k); m.set(v.layers_hash, (m.get(v.layers_hash) || 0) + 1);
+    }
+  }
+  const out = new Map();
+  for (const [k, m] of count) out.set(k, [...m.entries()].sort((a, z) => z[1] - a[1] || (a[0] < z[0] ? -1 : 1))[0][0]);
+  return out;
+}
+/** The models this device may be sent: shared, verified on the device, and the same files as the others. */
+function offered(h, pin = pins()) {
+  return (h.serves || []).filter((id) => { const v = (h.verified || {})[id]; return v && v.ok && v.layers_hash && pin.get(`${id}|${v.quant}`) === v.layers_hash; });
+}
 /** Every device sharing models right now, across all people. */
 function market() {
   const out = [];
+  const pin = pins();
   for (const [uid, b] of users) for (const [id, h] of b.hosts) {
-    if (!h.serves || !h.serves.length || h.ws.readyState !== 1) continue;
-    out.push({ uid, device: id, name: h.name, serves: h.serves, available: h.available, busy: h.busy || 0 });
+    if (h.ws.readyState !== 1) continue;
+    const serves = offered(h, pin);
+    if (!serves.length) continue;
+    const specs = {}; for (const m of serves) { const v = h.verified[m]; specs[m] = { params: v.params, quant: v.quant, ctx: v.ctx, format: v.format }; }
+    out.push({ uid, device: id, name: h.name, serves, specs, available: h.available, busy: h.busy || 0 });
   }
   return out;
 }
@@ -173,7 +211,7 @@ async function handleServe(req, res) {
   const b = users.get(String(j.uid || ""));
   const h = b && b.hosts.get(String(j.device || ""));
   const model = String(j.model || "");
-  if (!h || h.ws.readyState !== 1 || !h.available || !(h.serves || []).includes(model)) {
+  if (!h || h.ws.readyState !== 1 || !h.available || !offered(h).includes(model)) {
     res.writeHead(503, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ error: "That device isn't sharing this model right now." }));
   }
   const rid = crypto.randomUUID();
@@ -261,7 +299,7 @@ wss.on("connection", (ws, req) => {
         const name = String(h.name || "Computer").slice(0, 60);
         const platform = String(h.platform || "").slice(0, 20);
         const node = h.node === true;
-        b.hosts.set(id, { ws, name, node, platform, serves: cleanServes(h.serves), available: h.available === true, busy: 0 });
+        b.hosts.set(id, { ws, name, node, platform, serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
         const st = userState(uid);
         st.devices[id] = { ...(st.devices[id] || {}), name, platform, node, last_seen: Date.now() };
         save();
@@ -290,7 +328,7 @@ wss.on("connection", (ws, req) => {
       else if (e.type === "egress_fail") p.onFail(e);
     } else if (m.provider_status) {
       const h = b.hosts.get(me.id);
-      if (h) { h.serves = cleanServes(m.provider_status.serves); h.available = m.provider_status.available === true; }
+      if (h) { h.serves = cleanServes(m.provider_status.serves); h.verified = cleanVerified(m.provider_status.verified); h.available = m.provider_status.available === true; }
     } else if (m.node_status) {
       // the app switched "let my routes use this device" on or off
       const h = b.hosts.get(me.id);

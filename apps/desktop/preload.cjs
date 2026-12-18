@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("verxlNative", {
     cancel: (tag) => ipcRenderer.invoke("verxl:provider-cancel", String(tag)),
     remove: (tag) => ipcRenderer.invoke("verxl:provider-remove", String(tag)),
     share: (patch) => ipcRenderer.invoke("verxl:provider-share", patch || {}),
+    recheck: () => ipcRenderer.invoke("verxl:provider-recheck"),
     onProgress: (fn) => {
       const h = (_e, p) => fn(p);
       ipcRenderer.on("verxl:provider-progress", h);

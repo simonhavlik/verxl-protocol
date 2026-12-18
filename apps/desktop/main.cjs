@@ -4,6 +4,7 @@ const { app, BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
 const agentHost = require("./agent-host.cjs");
 const { makeNode } = require("./node-egress.cjs");
 const provider = require("./provider.cjs");
+const compliance = require("./compliance.cjs");
 
 const APP_URL = "https://verxl.com/chat?app=1";
 const ALLOWED_ORIGIN = "https://verxl.com";
@@ -131,11 +132,24 @@ let ollamaUp = false, lastProviderState = "";
 function providerState() {
   const sh = getSettings().share || {};
   const idle = (() => { try { return require("electron").powerMonitor.getSystemIdleTime() >= 180; } catch { return true; } })();
-  const models = sh.enabled ? (sh.models || []).map((m) => m.id) : [];
-  return { serves: models, available: Boolean(sh.enabled && ollamaUp && models.length && (!sh.idleOnly || idle)) };
+  // only models that passed the compliance check (official Ollama, the published model, the app's settings) are offered
+  const chosen = sh.enabled ? (sh.models || []) : [];
+  const models = chosen.map((m) => m.id).filter((id) => compliance.passes(id));
+  const snap = compliance.snapshot();
+  const verified = {};
+  for (const m of chosen) { const v = snap.models[m.id]; if (v) verified[m.id] = { ok: v.ok, reason: v.reason, params: v.params, quant: v.quant, ctx: v.ctx, format: v.format, layers_hash: v.layers_hash }; }
+  return { serves: models, available: Boolean(sh.enabled && ollamaUp && models.length && (!sh.idleOnly || idle)), verified, ollama_ok: snap.build.ok };
 }
-async function providerTick() {
+const sharedModels = () => { const sh = getSettings().share || {}; return sh.enabled ? sh.models || [] : []; };
+async function runCompliance(force) {
+  const snap = await compliance.refresh(sharedModels(), { force, onUpdate: () => { lastProviderState = ""; void providerTick(true); complianceToUi(); } });
+  complianceToUi(snap);
+  return snap;
+}
+function complianceToUi(snap = compliance.snapshot()) { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:provider-progress", { ch: "compliance", compliance: snap }); }
+async function providerTick(skipCheck) {
   ollamaUp = (await provider.status().catch(() => ({ running: false }))).running;
+  if (!skipCheck && ollamaUp) await runCompliance(false).catch(() => {});
   const st = providerState(); const key = JSON.stringify(st);
   if (key !== lastProviderState) { lastProviderState = key; relaySend({ provider_status: st }); updateTray(); }
 }
@@ -145,8 +159,10 @@ ipcMain.handle("verxl:provider-info", async (event) => {
   guard(event);
   const [hw, st, local] = await Promise.all([provider.hardware(), provider.status(), provider.localModels()]);
   ollamaUp = st.running;
-  return { hardware: hw, ollama: st, local, share: getSettings().share, state: providerState(), served: served.slice(0, 20), platform: process.platform };
+  if (st.running) await runCompliance(false).catch(() => {});
+  return { hardware: hw, ollama: st, local, share: getSettings().share, state: providerState(), compliance: compliance.snapshot(), served: served.slice(0, 20), platform: process.platform };
 });
+ipcMain.handle("verxl:provider-recheck", async (event) => { guard(event); const snap = await runCompliance(true); lastProviderState = ""; await providerTick(true); return snap; });
 ipcMain.handle("verxl:provider-start", async (event) => { guard(event); const r = await provider.start(Boolean((getSettings().share || {}).optimise)); void providerTick(); return r; });
 ipcMain.handle("verxl:provider-install", async (event) => { guard(event); const r = await provider.install((p) => progress("install", p), net); void providerTick(); return r; });
 ipcMain.handle("verxl:provider-pull", async (event, tag) => { guard(event); return provider.pull(String(tag), (p) => progress("pull", p)); });
@@ -165,7 +181,7 @@ ipcMain.handle("verxl:provider-share", async (event, patch) => {
   }
   saveSettings({ share: next });
   lastProviderState = ""; await providerTick();
-  return { share: next, state: providerState() };
+  return { share: next, state: providerState(), compliance: compliance.snapshot() };
 });
 let relay = null, relayToken = "", relayRetry = null, relayUrl = null, relayDelay = 10000, relayDeadToken = "";
 const RELAY_MAX_DELAY = 10 * 60 * 1000;
@@ -195,7 +211,7 @@ async function startRelay(token) {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
     if (m && m.serve) {
-      if (providerState().available) server.handle(m.serve);
+      if (providerState().available && compliance.passes(String(m.serve.model || ""))) server.handle(m.serve);
       else ws.send(JSON.stringify({ egress: { type: "egress_fail", id: m.serve.id, error: "not sharing right now" } }));
       return;
     }
@@ -358,6 +374,7 @@ function createWindow() {
 
 app.on("before-quit", () => { quitting = true; if (agent) agent.pi.close(); });
 app.whenReady().then(() => {
+  compliance.setCacheDir(DATA());
   // signed in before: start Code and remote control right away, even with no window
   // start at login unless the person switched it off (the default is on, so this device can carry their routes)
   if (app.isPackaged) { try { app.setLoginItemSettings({ openAtLogin: Boolean(getSettings().autostart), openAsHidden: true, args: ["--hidden"] }); } catch {} }
