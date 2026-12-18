@@ -77,7 +77,7 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 // Free demo history: one row per demo exchange (question and answer, where it came from), saved once the answer is done.
 let demoTableReady = false;
 type DemoLog = { finish: (response: string | null, outcome: string) => void };
-function makeDemoLog(context: any, ip: string, body: any, messages: any[]): DemoLog {
+function makeDemoLog(context: any, ip: string, body: any, messages: any[], keyName: string | null = null): DemoLog {
   const request: Request = context.request;
   let done = false;
   return {
@@ -92,6 +92,7 @@ function makeDemoLog(context: any, ip: string, body: any, messages: any[]): Demo
             ).run();
             await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS response text").run();
             await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS outcome text").run();
+            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS key_name text").run();
             demoTableReady = true;
           }
           const cf = ((request as any).cf || {}) as Record<string, any>;
@@ -105,7 +106,7 @@ function makeDemoLog(context: any, ip: string, body: any, messages: any[]): Demo
           const c = lastUser?.content;
           const prompt = (typeof c === "string" ? c : JSON.stringify(c ?? "")).slice(0, 4000);
           await db.prepare(
-            "INSERT INTO verxl.demo_requests (ip, country, region, city, site, origin, user_agent, model, prompt, response, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO verxl.demo_requests (ip, country, region, city, site, origin, user_agent, model, prompt, response, outcome, key_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
           ).bind(
             ip,
             request.headers.get("CF-IPCountry") || cf.country || null,
@@ -117,7 +118,8 @@ function makeDemoLog(context: any, ip: string, body: any, messages: any[]): Demo
             String(body?.model ?? "").slice(0, 100) || null,
             prompt || null,
             response ? response.slice(0, 20000) : null,
-            outcome
+            outcome,
+            keyName
           ).run();
         } catch (err) {
           console.error("demo history save failed", err instanceof Error ? err.message : err);
@@ -290,6 +292,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     key_id: string | null;
     is_grant?: boolean;
   } | null = null;
+  let grantKeyName: string | null = null; // demo/grant keys: their exchanges are kept in the demo history too
 
   if (authHeader && (authHeader.startsWith("Bearer vrxl_live_") || authHeader.startsWith("Bearer vrxl_grant_"))) {
     // API Key Authentication (Paid live key or Admin Free Grant key)
@@ -340,6 +343,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     const isGrantKey = record.key_type === "grant";
+    if (isGrantKey) grantKeyName = `${(record as any).name || "grant key"} (${(record as any).key_id})`;
 
     // Standard live keys require positive account balance.
     // Admin grant keys are FREE (no payment required)!
@@ -466,6 +470,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const isFreeDemo = !authenticatedUser;
   let demoRateLimitHeaders: Record<string, string> = {};
   let demoLog: DemoLog | null = null;
+  if (grantKeyName) demoLog = makeDemoLog(context, request.headers.get("CF-Connecting-IP") || "", body, messages, grantKeyName);
 
   if (isFreeDemo) {
     // 1. Model restriction: Playground free demo only allows Qwen. For the rest, one must pay.

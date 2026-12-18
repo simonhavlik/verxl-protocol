@@ -18,13 +18,26 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
   const like = q ? `%${q}%` : null;
   try {
     if (type === "demo") {
+      await queryPg(`ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS key_name text`).catch(() => {});
       const rows = await queryPg<any>(
-        `SELECT id, created_at, ip, country, city, site, origin, user_agent, model, prompt, response, outcome FROM verxl.demo_requests
-          WHERE ($1::bigint IS NULL OR id < $1::bigint) AND ($2::text IS NULL OR prompt ILIKE $2 OR response ILIKE $2 OR ip ILIKE $2 OR model ILIKE $2)
+        `SELECT * FROM verxl.demo_requests
+          WHERE ($1::bigint IS NULL OR id < $1::bigint) AND ($2::text IS NULL OR prompt ILIKE $2 OR response ILIKE $2 OR ip ILIKE $2 OR model ILIKE $2 OR key_name ILIKE $2)
           ORDER BY id DESC LIMIT $3`, [before && /^\d+$/.test(before) ? before : null, like, limit]);
       const stats = await queryPg<any>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day,
           count(DISTINCT ip) FILTER (WHERE created_at > now() - interval '1 day')::int AS ips_day FROM verxl.demo_requests`);
       return json({ type, rows, stats: stats[0], next: rows.length === limit ? String(rows[rows.length - 1].id) : null });
+    }
+    if (type === "keys") {
+      // Every call ever made with a demo/grant key (billing table, all time), plus a per-key summary.
+      const keys = await queryPg<any>(`SELECT k.id, k.name, k.key_prefix, k.is_active, k.spend_limit_usd::float AS spend_limit, k.total_spent_usd::float AS spent, k.created_at,
+          count(r.id)::int AS calls, coalesce(sum(r.prompt_tokens + r.completion_tokens),0)::int AS tokens, min(r.created_at) AS first_call, max(r.created_at) AS last_call
+          FROM api_keys k LEFT JOIN usage_records r ON r.api_key_id = k.id WHERE k.key_type = 'grant' GROUP BY k.id ORDER BY max(r.created_at) DESC NULLS LAST, k.created_at DESC`);
+      const rows = await queryPg<any>(
+        `SELECT r.id, r.created_at, k.name, k.key_prefix, r.model, r.provider_id, r.prompt_tokens, r.completion_tokens, r.total_cost_usd::float AS cost
+           FROM usage_records r JOIN api_keys k ON k.id = r.api_key_id
+          WHERE k.key_type = 'grant' AND ($1::timestamptz IS NULL OR r.created_at < $1::timestamptz) AND ($2::text IS NULL OR k.name ILIKE $2 OR r.model ILIKE $2 OR k.id ILIKE $2)
+          ORDER BY r.created_at DESC LIMIT $3`, [before && !/^\d+$/.test(before) ? before : null, like, limit]);
+      return json({ type, keys, rows, next: rows.length === limit ? new Date(rows[rows.length - 1].created_at).toISOString() : null });
     }
     if (type === "usage") {
       const rows = await queryPg<any>(
