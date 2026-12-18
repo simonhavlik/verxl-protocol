@@ -507,9 +507,9 @@ macOS, Windows, Linux (Electron) and Android builds are produced and checksummed
 
 A route is an ordered list of steps (subscription sign-ins, API keys, OpenAI-compatible servers, Verxl models, peer-shared models). Per step the member chooses skip or wait when busy. The route name is the model id; responses carry `X-Verxl-Served-By`. Egress can be sticky to one device, ordered across devices, or fall back to the cloud. Every hop is recorded and summarised; routing a member's own keys carries no protocol fee.
 
-## 13. Live Quality Oracle (Current Implementation)
+## 13. Shared-Model Compliance (Current Implementation)
 
-Until on-chain probing (Section 3) is deployed, a server-side oracle sends every community provider a fixed canary prompt with a known answer every ten minutes (Verxl's own machines get a liveness check only; official APIs are not probed) and publishes 24-hour uptime, correctness and p50/p90 latency at `/oracle`. Queue-full responses count as busy, not failure.
+Until on-chain probing (Section 3) is deployed, compliance of shared models is enforced on the sharer's machine. The Verxl app only shares through the official Ollama build and checks that the served model has the same size, quantisation and settings that were set in the app. A machine that fails the check is not offered to the market. Official provider APIs and Verxl's own hardware are trusted and are not probed.
 
 ## 14. Conclusion
 

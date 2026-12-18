@@ -130,7 +130,7 @@ export const WhitepaperContent: React.FC = () => {
             Verxl Protocol (<code className="text-blue-300 not-italic font-mono">verxl.com</code>) is a decentralized AI inference router and compute marketplace governed by the Verxl Aragon DAO on Ethereum Sepolia. Verxl replaces rent-seeking fiat intermediaries with a fixed 0.5% protocol routing fee (50 bps)—compressing intermediary fee drag by over 94%. By pairing a globally distributed Cloudflare Edge Worker with an Autonomous AI Quality Oracle executing seed-locked deterministic probe queries, Verxl continuously benchmarks Time to First Token (TTFT), tokens-per-second (TPS), and output perplexity. Dishonest providers forfeit their staked $VRXL collateral through automated smart contract slashing, while routing fees are received into the protocol settlement account.
           </p>
           <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
-            Beyond professional providers, Verxl lets any member share open-weight models from a personal computer on a peer market priced against its own median (Section 10), ships native applications with an on-device coding agent and device nodes (Section 11), and routes members' own subscriptions and keys behind a single key with ordered fallback (Section 12). A live canary oracle publishes per-model uptime and latency today (Section 13).
+            Beyond professional providers, Verxl lets any member share open-weight models from a personal computer on a peer market priced against its own median (Section 10), ships native applications with an on-device coding agent and device nodes (Section 11), and routes members' own subscriptions and keys behind a single key with ordered fallback (Section 12). Shared models stay honest through a compliance check in the app itself (Section 13).
           </p>
         </div>
 
@@ -619,10 +619,10 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
         {/* Section 13 */}
         <section className="space-y-3 pt-2">
           <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
-            13. Live Quality Oracle (Current Implementation)
+            13. Shared-Model Compliance (Current Implementation)
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            Until on-chain probing of Section 3 is deployed, a server-side oracle sends every community provider a fixed canary prompt with a known one-word answer every ten minutes and records answered, correct, HTTP status and latency. Verxl's own machines are only checked for liveness, and official APIs are not probed. It publishes 24-hour uptime, correctness and p50/p90 latency at <code className="text-blue-300">/oracle</code>. A queue-full response is recorded as busy, separately from failure.
+            Until on-chain probing of Section 3 is deployed, compliance of shared models is enforced on the sharer's machine. The Verxl app only shares through the official Ollama build, and checks that the model it serves has the same size, quantisation and settings that were set in the app. A machine that fails the check is not offered to the market. Official provider APIs and Verxl's own hardware are trusted and are not probed.
           </p>
 
         </section>

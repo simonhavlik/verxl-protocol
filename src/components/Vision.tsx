@@ -243,7 +243,7 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
             ["Share", "/share", "Turn a Mac or PC into a provider with one switch. The app checks your memory, downloads models that fit, and serves them when you are away. Price just under the market, at it, or your own."],
             ["Model marketplace", "/registry", "Official bridges, Verxl's own GPU, community providers and models shared from home, side by side with live prices, a 30-day chart and who is selling right now."],
             ["Routes", "/byok", "Your ChatGPT plan and API keys in the order you choose, with skip-or-wait per step. Calls can leave from your own computers. Nothing on top for your own keys."],
-            ["Apps and API", "/products", "macOS, Windows, Linux and Android apps, and one OpenAI-compatible endpoint. A quality oracle checks every model every ten minutes and publishes the raw results."],
+            ["Apps and API", "/products", "macOS, Windows, Linux and Android apps, and one OpenAI-compatible endpoint."],
           ].map(([t, href, d]) => (
             <a key={t} href={href} className="group bg-[#080c12] p-6 transition-colors hover:bg-[#0c1219]">
               <div className="flex items-center justify-between"><h3 className="text-[20px] font-medium tracking-[-0.02em] text-[#f3f6f5]">{t}</h3><ArrowUpRight className="h-4 w-4 text-[#65737b] transition group-hover:text-[#b8f6dd]" /></div>
