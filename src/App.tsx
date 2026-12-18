@@ -15,6 +15,7 @@ import { ProductRail } from "./components/ProductRail";
 import { MobileAppNav } from "./components/MobileAppNav";
 
 // Code-split interior tabs for instant mobile initial page loads & sub-200ms TTI
+const Home = lazy(() => import("./components/home/Home").then((m) => ({ default: m.Home })));
 const SharePage = lazy(() => import("./components/SharePage").then((m) => ({ default: m.SharePage })));
 const Chat = lazy(() => import("./components/Chat").then((m) => ({ default: m.Chat })));
 const Playground = lazy(() => import("./components/Playground").then((m) => ({ default: m.Playground })));
@@ -186,6 +187,7 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
 function getTabFromPath(): string {
   if (typeof window === "undefined") return "overview";
   const path = window.location.pathname.toLowerCase();
+  if (path.startsWith("/oldhome")) return "oldhome";
   if (path.startsWith("/routes")) return "routes";
   if (path.startsWith("/share")) return "share";
   if (path.startsWith("/byok")) return "byok";
@@ -297,7 +299,7 @@ export default function App() {
         <LegalGate />
         <div className={`${appMode ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#05070b] text-slate-100 flex flex-col font-sans selection:bg-[#b8f6dd] selection:text-[#07110d] relative ${isProductRoute && !appMode ? "lg:h-[100dvh] lg:overflow-hidden" : ""}`}>
           {/* Shmack OS Shifting Dynamic Background for all marketing tabs */}
-          {activeTab !== "overview" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}
+          {activeTab !== "overview" && activeTab !== "oldhome" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}
 
           {/* Marketing header; product routes use their own app chrome on desktop. */}
           {!appMode && (
@@ -316,7 +318,13 @@ export default function App() {
             <div className="flex-1 flex flex-col relative z-10">
               <ByokPage onNavigate={handleTabChange} />
             </div>
-          ) : activeTab === "overview" || activeTab === "protocol" ? (
+          ) : activeTab === "overview" ? (
+            <div className="flex-1 flex flex-col relative z-10">
+              <Suspense fallback={<div className="min-h-[100svh] bg-[#05070b]" />}>
+                <Home onNavigate={handleTabChange} />
+              </Suspense>
+            </div>
+          ) : activeTab === "oldhome" || activeTab === "protocol" ? (
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
                 <Hero onNavigate={handleTabChange} />
