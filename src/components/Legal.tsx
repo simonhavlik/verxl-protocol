@@ -853,7 +853,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                   <strong>Commercial Operating Entity:</strong> Verxl Protocol operates as an open-source research initiative and decentralized clearing project. Founding assembly role allocations on presentation decks reflect functional governance domains within the VŠE competition initiative.
                 </li>
                 <li>
-                  <strong>Settlement Design:</strong> Deposits are received into a protocol settlement account and credited to an internal balance; provider payouts are settled from that account. Funds are not yet routed through an immutable contract, so the claim against the operator is not backed by a segregated or guaranteed arrangement.
+                  <strong>Payment Design:</strong> USDC paid to Verxl becomes Verxl's own money and buys prepaid credit at 1:1. Verxl pays its providers from its own funds. Credit is not backed by a segregated or guaranteed arrangement.
                 </li>
               </ul>
             </div>
