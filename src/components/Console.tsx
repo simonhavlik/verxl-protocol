@@ -1253,7 +1253,7 @@ export const Console: React.FC = () => {
   -H "Authorization: Bearer ${activeKeyDisplay}" \\
   -d '{
     "model": "qwen3.5-4b-uncensored-64k",
-    "messages": [{"role": "user", "content": "Explain Verxl 50 bps clearing switch"}],
+    "messages": [{"role": "user", "content": "Hello"}],
     "temperature": 0.7
   }'`,
     python: `from openai import OpenAI
@@ -1714,9 +1714,6 @@ main();`,
                   </button>
                 )}
 
-                <span className="px-1.5 py-0.2 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold">
-                  AUTHENTICATED
-                </span>
                 {(user.email?.toLowerCase() === "me@simonhavlik.com" ||
                   user.wallet_address?.toLowerCase() === "0x9b64203878f24eb0cdf55c8c6fa7d08ba0cf77e5" ||
                   user.is_admin) && (
@@ -1725,18 +1722,9 @@ main();`,
                     <span>ADMIN</span>
                   </span>
                 )}
-                {user.total_deposited_usd >= 1.0 ? (
-                  <span className="px-1.5 py-0.2 rounded-[2px] bg-blue-500/10 text-blue-400 border border-blue-500/30 text-[9px] font-bold">
-                    PRODUCTION ACTIVE
-                  </span>
-                ) : (
-                  <span className="px-1.5 py-0.2 rounded-[2px] bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[9px] font-bold">
-                    DEPOSIT REQUIRED (MIN $1)
-                  </span>
-                )}
               </div>
-              <div className="text-[10px] text-slate-400 font-mono">
-                Account ID: <span className="text-slate-300">{user.id}</span>
+              <div className="text-[11px] font-sans text-[#8b989e]">
+                {user.total_deposited_usd >= 1.0 ? "Signed in · ready to use" : "Signed in · add $1 to create your first key"}
               </div>
             </div>
           </div>
@@ -1745,10 +1733,10 @@ main();`,
             <button
               onClick={() => fetchSessionData(token!)}
               className="px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border border-slate-700 hover:border-slate-500 text-[11px] text-slate-300 flex items-center gap-1.5 transition"
-              title="Refresh"
+              title="Reload balance and keys"
             >
               <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Sync</span>
+              <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
               onClick={() => {
@@ -1758,25 +1746,29 @@ main();`,
               className={`px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border ${
                 user.two_factor_enabled && user.has_password
                   ? "border-emerald-500/40 hover:border-emerald-400 text-emerald-300"
-                  : "border-amber-500/50 hover:border-amber-400 text-amber-300 animate-pulse"
-              } text-[11px] font-bold flex items-center gap-1.5 transition`}
+                  : "border-amber-500/50 hover:border-amber-400 text-amber-300"
+              } text-[11px] flex items-center gap-1.5 transition`}
+              title="Password and two-factor sign-in"
             >
-              <Shield className="w-3.5 h-3.5 text-amber-400" />
-              <span>Security & 2FA</span>
+              <Shield className="w-3.5 h-3.5" />
+              <span>Security{user.two_factor_enabled && user.has_password ? "" : " · not set up"}</span>
             </button>
+            {(providerNodes.length > 0 || isAdminUser) && (
             <button
               onClick={() => setShowPayoutModal(true)}
-              className="px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border border-purple-500/40 hover:border-purple-400 text-purple-300 text-[11px] font-bold flex items-center gap-1.5 transition"
+              className="px-2.5 py-1.5 rounded-[2px] bg-[#05070b] border border-slate-700 hover:border-slate-500 text-slate-300 text-[11px] flex items-center gap-1.5 transition"
+              title="Withdraw what your shared models earned"
             >
-              <ArrowUpRight className="w-3.5 h-3.5 text-purple-400" />
-              <span>Provider Payouts</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>Payouts</span>
             </button>
+            )}
             <button
               onClick={handleLogout}
               className="px-2.5 py-1.5 rounded-[2px] bg-red-950/20 border border-red-500/30 hover:border-red-500 text-[11px] text-red-300 flex items-center gap-1.5 transition"
             >
               <LogOut className="w-3 h-3" />
-              <span>Logout</span>
+              <span>Sign out</span>
             </button>
           </div>
         </div>
@@ -1791,25 +1783,22 @@ main();`,
         </nav>
       )}
       {/* SECURITY RECOMMENDATION CARD */}
-      {user && (!user.two_factor_enabled || !user.has_password) && (
-        <div className="bg-gradient-to-r from-amber-950/30 via-[#0a0e17] to-amber-950/10 border border-amber-500/50 rounded-[3px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+      {user && tabShown === "overview" && (!user.two_factor_enabled || !user.has_password) && (
+        <div className="bg-[#0a0e17] border border-amber-500/30 rounded-[3px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
           <div className="flex items-start sm:items-center gap-3">
             <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-[2px] text-amber-400 shrink-0">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div className="space-y-0.5">
               <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <span>Security Recommendation: Enhance Account Protection</span>
-                <span className="text-[10px] px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-[2px] font-bold">
-                  Recommended
-                </span>
+                <span>Protect your account</span>
               </div>
               <p className="text-[11px] text-slate-300">
                 {!user.two_factor_enabled && !user.has_password
-                  ? "Your account currently uses only email OTP. Configure cryptographic password protection and RFC 6238 two-factor authentication (2FA) with emergency recovery codes."
+                  ? "Right now anyone who can read your email can sign in. Add a password and a code from an authenticator app (Google Authenticator, 1Password)."
                   : !user.two_factor_enabled
-                  ? "Enable RFC 6238 TOTP Two-Factor Authentication (Google Authenticator, 1Password) to secure protocol key generation and withdrawals."
-                  : "Add cryptographic password protection to enable dual-login capability alongside email OTP."}
+                  ? "Add a code from an authenticator app (Google Authenticator, 1Password), so new keys and withdrawals need your phone too."
+                  : "Add a password so you can sign in without waiting for an email code."}
               </p>
             </div>
           </div>
@@ -1818,10 +1807,10 @@ main();`,
               setShowSecurityModal(true);
               setSecurityTab(!user.two_factor_enabled ? "2fa" : "password");
             }}
-            className="shrink-0 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs uppercase tracking-wider rounded-[2px] transition flex items-center gap-1.5 shadow"
+            className="shrink-0 px-3 py-1.5 border border-amber-500/60 text-amber-200 hover:bg-amber-500/10 text-xs rounded-[2px] transition flex items-center gap-1.5"
           >
             <Shield className="w-3.5 h-3.5" />
-            <span>Configure Security</span>
+            <span>Set it up</span>
           </button>
         </div>
       )}
@@ -1832,20 +1821,20 @@ main();`,
         {/* Card 1: Available Balance */}
         <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 relative shadow-sm">
           <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Available Account Balance</span>
+            <span>Balance</span>
             <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-white">
-            ${user ? Number(user.balance_usd || 0).toFixed(4) : "0.0000"}{" "}
+            ${user ? (v => v.toFixed(v >= 1 || v === 0 ? 2 : 4))(Number(user.balance_usd || 0)) : "0.00"}{" "}
             <span className="text-xs font-normal text-emerald-400">USDC</span>
           </div>
           <div className="text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-800/80 pt-2">
-            <span>50 bps Clearing Fee Included</span>
+            <span>What your calls draw from</span>
             <button
               onClick={() => setShowDepositModal(true)}
               className="text-blue-400 hover:text-blue-300 font-bold flex items-center gap-1 uppercase tracking-wider text-[10px]"
             >
-              <span>+ Deposit USDC</span>
+              <span>+ Add funds</span>
               <ArrowUpRight className="w-3 h-3" />
             </button>
           </div>
@@ -1854,7 +1843,7 @@ main();`,
         {/* Card 2: Cumulative Deposits */}
         <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 shadow-sm">
           <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Cumulative Deposited</span>
+            <span>Added so far</span>
             <Wallet className="w-3.5 h-3.5 text-blue-400" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-100">
@@ -1862,9 +1851,9 @@ main();`,
             <span className="text-xs font-normal text-slate-400">USD</span>
           </div>
           <div className="text-[10px] text-slate-400 border-t border-slate-800/80 pt-2 flex items-center justify-between">
-            <span>Arbitrum L2 (<span className="text-slate-300">&lt;$0.01 gas</span>)</span>
+            <span>USDC on Arbitrum, under $0.01 per transfer</span>
             <span className={user && Number(user.total_deposited_usd || 0) >= 1.0 ? "text-emerald-400 font-bold" : "text-amber-400 font-bold"}>
-              {user && Number(user.total_deposited_usd || 0) >= 1.0 ? "Deposit Threshold Met" : "Min $1.00 Req to Unlock Key"}
+              {user && Number(user.total_deposited_usd || 0) >= 1.0 ? "Keys unlocked" : "Add $1 to unlock keys"}
             </span>
           </div>
         </div>
@@ -1872,16 +1861,16 @@ main();`,
         {/* Card 3: Cumulative Compute Cleared */}
         <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-2 shadow-sm">
           <div className="flex items-center justify-between text-[10px] text-slate-400 uppercase tracking-wider">
-            <span>Total Compute Spent</span>
+            <span>Spent</span>
             <Activity className="w-3.5 h-3.5 text-purple-400" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-100">
-            ${user ? Number(user.total_spent_usd || 0).toFixed(4) : "0.0000"}{" "}
+            ${user ? (v => v.toFixed(v >= 1 || v === 0 ? 2 : 4))(Number(user.total_spent_usd || 0)) : "0.00"}{" "}
             <span className="text-xs font-normal text-slate-400">USD</span>
           </div>
           <div className="text-[10px] text-slate-400 border-t border-slate-800/80 pt-2 flex items-center justify-between">
-            <span>99.5% Routed to Silicon Host</span>
-            <span className="text-purple-400 font-mono">0.5% DAO Vault</span>
+            <span>99.5% went to the model providers</span>
+            <span className="text-purple-400 font-mono">0.5% verxl fee</span>
           </div>
         </div>
       </div>
@@ -1894,10 +1883,10 @@ main();`,
           <div className="space-y-0.5">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <Key className="w-4 h-4 text-blue-400" />
-              <span>Production API Keys</span>
+              <span>API keys</span>
             </h3>
             <p className="text-[11px] text-slate-400 font-sans">
-              Drop-in OpenAI compatible API keys. Minimum initial deposit of <strong className="text-white">$1.00 USD (1 USDC)</strong> required to generate.
+              One key works in any app that speaks the OpenAI API. Give each app its own key, so you can see what it spends and revoke it alone. Your first key needs <strong className="text-white">$1</strong> added.
             </p>
           </div>
 
@@ -2285,7 +2274,7 @@ main();`,
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
                   <Server className="w-4 h-4 text-purple-400" />
-                  <span>Compute Provider Fleet & Model Routing</span>
+                  <span>Share your own hardware or API</span>
                 </h3>
                 {isAdminUser && (
                   <span className="px-1.5 py-0.2 rounded-[2px] bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 font-mono">
@@ -2295,7 +2284,7 @@ main();`,
                 )}
               </div>
               <p className="text-[11px] text-slate-400 font-sans">
-                Manage your resident GPU compute clusters, upstream Base URLs, provider API keys, 1M context limits, and routing fallbacks.
+                Register a machine or an OpenAI-compatible URL that serves models to others. You earn 99.5% of what its calls cost. Your own model chains live in Routes.
               </p>
             </div>
 
@@ -2594,7 +2583,7 @@ main();`,
       {tabShown === "overview" && (<>
       {/* Routing lives on its own page now */}
       <a href="/routes" className="block border border-white/10 px-4 py-3 text-[13px] text-[#C9D3D1] hover:border-[#b8f6dd]/50">
-        Routes, providers and sign-ins have moved to <span className="text-[#b8f6dd]">verxl.com/routes</span> →
+        Chain models, add your own keys or your ChatGPT plan in <span className="text-[#b8f6dd]">Routes</span> →
       </a>
 
       </>)}
@@ -2605,10 +2594,10 @@ main();`,
           <div className="space-y-0.5">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <Code2 className="w-4 h-4 text-blue-400" />
-              <span>Standard Drop-In OpenAI Integration</span>
+              <span>Use it from your code</span>
             </h3>
             <p className="text-[11px] text-slate-400 font-sans">
-              Verxl endpoint is 100% wire-compatible with any existing OpenAI client library. Simply set <span className="text-blue-400 font-mono">base_url="https://verxl.com/v1"</span>.
+              Any OpenAI library works. Set <span className="text-blue-400 font-mono">base_url="https://verxl.com/v1"</span>, use your verxl key, and pick a model or one of your routes.
             </p>
           </div>
 
