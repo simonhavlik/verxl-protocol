@@ -196,16 +196,42 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
           title={stats?.summary?.not_working ? `${stats.summary.not_working} model(s) in your routes stopped working` : "Calls, success rate and history"}>
           {showStats ? "Hide stats" : stats?.summary?.not_working ? `Stats · ${stats.summary.not_working} not working` : "Stats"}
         </button>
+        <button type="button" className={`${C.btn} ${editing === "new" ? "border-[#B8F6DD]/60 text-[#F3F6F5]" : ""}`} onClick={() => setEditing(editing === "new" ? null : "new")}>+ Provider</button>
         <button type="button" className={C.btn} onClick={addRoute}>+ Route</button>
       </div>
       {note && <div className={`text-[11px] ${note.err ? "text-[#D99A9A]" : "text-[#B8F6DD]"}`} onClick={() => setNote(null)}>{note.text}</div>}
       {token && <Devices token={token} />}
 
-      <div className="grid gap-3 md:grid-cols-[200px_1fr]">
+      {(!providers.length || !routes.length) && !editing && (
+        <ol className="grid gap-2 sm:grid-cols-3">
+          {[
+            ["1", "Add a provider", "verxl's own models, your ChatGPT plan, or an API key you already pay for.", !providers.length ? () => setEditing("new") : null, providers.length > 0],
+            ["2", "Create a route", "Put providers in the order you want. If one fails or is busy, the next one answers.", providers.length && !routes.length ? addRoute : null, routes.length > 0],
+            ["3", "Call it by name", "Use the route's name as the model in any OpenAI-compatible app, with one verxl key.", null, false],
+          ].map(([n, t, d, act, done]: any) => (
+            <li key={n} className={`${C.box} p-3 ${act ? "border-[#B8F6DD]/40" : ""}`}>
+              <div className="flex items-center gap-2">
+                <span className={`font-mono text-[10px] w-5 h-5 inline-flex items-center justify-center border ${done ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/15 text-[#8B989E]"}`}>{done ? "✓" : n}</span>
+                <span className="text-[12.5px] text-[#F3F6F5]">{t}</span>
+              </div>
+              <p className="text-[11px] text-[#8B989E] mt-1.5 leading-relaxed">{d}</p>
+              {act && <button type="button" className={`${C.btn} mt-2 bg-[#B8F6DD] text-[#070A0F] border-[#B8F6DD] hover:text-[#070A0F]`} onClick={act}>{n === "1" ? "Add a provider" : "Create a route"}</button>}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {editing && (
+        <ProviderEditor key={editing} api={api} presets={presets} provider={providers.find((p) => p.id === editing) || null}
+          hasVerxl={providers.some((p) => p.preset === "verxl")}
+          onDone={async (msg) => { setEditing(null); if (msg) setNote({ text: msg }); await load(); }}
+          onError={(m) => setNote({ err: true, text: m })} />
+      )}
+
+      <div className="grid gap-3 md:grid-cols-[230px_1fr]">
         {/* providers palette */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between"><span className={C.label}>Providers · drag onto a route</span>
-            <button type="button" className={C.icon} title="Add provider" onClick={() => setEditing(editing === "new" ? null : "new")}>+</button></div>
+          <div className={C.label}>Your providers{providers.length ? " · drag onto a route" : ""}</div>
           {providers.map((p, i) => (
             <div key={p.id} draggable onDragStart={() => { drag.current = { kind: "provider", id: p.id }; }}
               className={`${C.box} px-2 py-1.5 cursor-grab active:cursor-grabbing flex items-center gap-2 hover:border-white/25 ${p.disabled ? "opacity-50" : ""}`}>
@@ -217,15 +243,12 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
           ))}
-          {!providers.length && <p className="text-[11px] text-[#65737B]">Add a provider to start: verxl's models, a key you have, or any OpenAI-compatible URL.</p>}
+          <button type="button" onClick={() => setEditing(editing === "new" ? null : "new")}
+            className={`w-full border border-dashed rounded-[2px] py-2 text-[11.5px] ${editing === "new" ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/20 text-[#C9D3D1] hover:border-[#B8F6DD]/60 hover:text-[#F3F6F5]"}`}>
+            + Add provider
+          </button>
           {providers.some((p) => p.app_only) && (
             <p className="text-[10.5px] text-[#8B989E]"><span className="text-[#D9C99A]">On your device</span>: runs only in Verxl chat or the Verxl app{providers.some((p) => p.app_only && p.preset === "chatgpt") ? " (ChatGPT: desktop or Android app)" : ""}. Apps using an API key skip it and use the route's next step.</p>
-          )}
-          {editing && (
-            <ProviderEditor key={editing} api={api} presets={presets} provider={providers.find((p) => p.id === editing) || null}
-              hasVerxl={providers.some((p) => p.preset === "verxl")}
-              onDone={async (msg) => { setEditing(null); if (msg) setNote({ text: msg }); await load(); }}
-              onError={(m) => setNote({ err: true, text: m })} />
           )}
         </div>
 
@@ -364,9 +387,9 @@ const ProviderEditor: React.FC<{
   api: Api; presets: Record<string, Preset>; provider: Provider | null; hasVerxl: boolean;
   onDone: (msg?: string) => void; onError: (m: string) => void;
 }> = ({ api, presets, provider, hasVerxl, onDone, onError }) => {
-  const [preset, setPreset] = useState(provider?.preset || "kilo");
+  const [preset, setPreset] = useState(provider?.preset || "");
   const [name, setName] = useState(provider?.name || "");
-  const [base, setBase] = useState(provider?.base_url || presets.kilo?.base_url || "");
+  const [base, setBase] = useState(provider?.base_url || "");
   const [key, setKey] = useState("");
   const [caps, setCaps] = useState({ per_min: provider?.per_min ?? "", per_hour: provider?.per_hour ?? "", per_day: provider?.per_day ?? "" } as Record<string, any>);
   const [busy, setBusy] = useState(false);
@@ -395,15 +418,47 @@ const ProviderEditor: React.FC<{
   const isVerxl = (provider?.preset || preset) === "verxl";
   const isSignin = Boolean(presets[provider?.preset || preset]?.signin);
 
-  return (
-    <div className={`${C.box} p-2 space-y-1.5 bg-[#070A0F]`}>
+  const choices = Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl);
+  const groups: [string, string, [string, Preset][]][] = [
+    ["Verxl", "Billed from your verxl balance. Nothing to set up.", choices.filter(([k]) => k === "verxl")],
+    ["Sign in", "Use a subscription you already pay for.", choices.filter(([, v]) => v.signin)],
+    ["API key", "Paste a key from the provider. It is encrypted and never shown again.", choices.filter(([k, v]) => k !== "verxl" && k !== "custom" && !v.signin)],
+    ["Anything else", "Any OpenAI-compatible URL, local or remote.", choices.filter(([k]) => k === "custom")],
+  ];
+  const shell = (body: React.ReactNode) => (
+    <div className={`${C.box} p-3 sm:p-4 space-y-3 bg-[#070A0F] border-[#B8F6DD]/30`}>
+      <div className="flex items-center gap-2">
+        {!provider && preset && <button type="button" className={C.btn} onClick={() => setPreset("")}>← All providers</button>}
+        <span className="text-[13px] text-[#F3F6F5]">{provider ? `Edit ${provider.name}` : preset ? `Add ${pre?.name || "provider"}` : "Add a provider"}</span>
+        <button type="button" className={`${C.icon} ml-auto`} title="Close" aria-label="Close" onClick={() => onDone()}>×</button>
+      </div>
+      {body}
+    </div>
+  );
+
+  if (!provider && !preset) return shell(
+    <div className="space-y-3">
+      {groups.filter(([, , list]) => list.length).map(([title, hint, list]) => (
+        <div key={title}>
+          <div className="flex flex-wrap items-baseline gap-x-2"><span className={C.label}>{title}</span><span className="text-[10.5px] text-[#65737B]">{hint}</span></div>
+          <div className="mt-1.5 grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(160px,1fr))]">
+            {list.map(([k, v]) => (
+              <button key={k} type="button" onClick={() => setPreset(k)}
+                className={`${C.box} text-left px-3 py-2 hover:border-[#B8F6DD]/60 hover:bg-white/[0.02]`}>
+                <div className="text-[12px] text-[#F3F6F5]">{v.name}</div>
+                <div className="font-mono text-[9.5px] text-[#65737B] truncate">{k === "verxl" ? "verxl models · billed" : v.signin ? "sign in" : k === "custom" ? "your URL" : v.key_optional ? "key optional" : "API key"}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
+  return shell(
+    <div className="space-y-2 max-w-xl">
       {isSignin && (!provider ? (
-        <>
-          <select className={`${C.input} w-full`} value={preset} onChange={(e) => setPreset(e.target.value)}>
-            {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
-          </select>
-          <SignIn api={api} note={pre?.note} onDone={onDone} onError={onError} onCancel={() => onDone()} />
-        </>
+        <SignIn api={api} note={pre?.note} onDone={onDone} onError={onError} onCancel={() => onDone()} />
       ) : (
         <>
           <div className="text-[11px] text-[#C9D3D1]">{provider.name}</div>
@@ -414,11 +469,6 @@ const ProviderEditor: React.FC<{
         </>
       ))}
       {!isSignin && <>
-      {!provider && (
-        <select className={`${C.input} w-full`} value={preset} onChange={(e) => setPreset(e.target.value)}>
-          {Object.entries(presets).filter(([k]) => k !== "verxl" || !hasVerxl).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
-        </select>
-      )}
       <input className={`${C.input} w-full`} placeholder={`Name (${pre?.name || "provider"})`} value={name} onChange={(e) => setName(e.target.value)} />
       {!isVerxl && <input className={`${C.input} w-full`} placeholder="https://…/v1" value={base} onChange={(e) => setBase(e.target.value)} disabled={!provider && preset !== "custom" && Boolean(pre?.base_url)} />}
       {!isVerxl && <input className={`${C.input} w-full`} type="password" autoComplete="off" placeholder={provider?.has_key ? `key ••${provider.key_last4} (type to replace)` : pre?.key_optional ? "API key (optional)" : "API key"} value={key} onChange={(e) => setKey(e.target.value)} />}
