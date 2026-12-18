@@ -622,7 +622,7 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
             13. Live Quality Oracle (Current Implementation)
           </h3>
           <p className="text-[13.5px] text-slate-300">
-            Until on-chain probing of Section 3 is deployed, a server-side oracle sends every served model a fixed canary prompt with a known one-word answer every ten minutes. It records answered, correct, HTTP status and latency, and publishes 24-hour uptime, correctness and p50/p90 latency at <code className="text-blue-300">/oracle</code>. A queue-full response is recorded as busy, separately from failure.
+            Until on-chain probing of Section 3 is deployed, a server-side oracle sends every community provider a fixed canary prompt with a known one-word answer every ten minutes and records answered, correct, HTTP status and latency. Verxl's own machines are only checked for liveness, and official APIs are not probed. It publishes 24-hour uptime, correctness and p50/p90 latency at <code className="text-blue-300">/oracle</code>. A queue-full response is recorded as busy, separately from failure.
           </p>
 
         </section>
