@@ -19,12 +19,11 @@ import { connectMetaMask } from "../lib/wallet";
 import { isTempDisabled, TEMP_DEMO_MODEL, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 import { Portal } from "./Portal";
 import { CodeAgent } from "./CodeAgent";
+import SideList from "./SideList";
 import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
 import {
   Plus,
   MessageSquare,
-  Trash2,
-  Edit3,
   Download,
   Copy,
   Check,
@@ -166,6 +165,8 @@ interface ChatSession {
   forcePdfOcr?: boolean;
   showForcePdfOcrToggle?: boolean;
   compaction?: { summary: string; throughId: string; at: number };
+  pinned?: boolean;
+  group?: string;
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
@@ -196,6 +197,8 @@ const readLocalChatSessions = (): ChatSession[] => {
         // TEMPORARY (2026-11-30): default was "qwen3.5-4b-uncensored-64k"
         model: typeof s.model === "string" ? s.model : TEMP_DEMO_MODEL,
         messages: s.messages,
+        pinned: Boolean(s.pinned),
+        group: typeof s.group === "string" ? s.group : undefined,
         createdAt: Number(s.createdAt) || Date.now(),
         updatedAt: Number(s.updatedAt) || Date.now(),
       }));
@@ -724,6 +727,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             title: payload.title || "Encrypted chat",
             model: payload.model || "qwen3.5-4b-uncensored-64k",
             messages: Array.isArray(payload.messages) ? (payload.messages as ChatMessage[]) : [],
+            pinned: Boolean(payload.pinned),
+            group: typeof payload.group === "string" ? payload.group : undefined,
             createdAt: row.createdAt || Date.now(),
             updatedAt: row.updatedAt || Date.now(),
           });
@@ -768,7 +773,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     if (!wallet) return;
     try {
       const ciphertext = await encryptChatPayload(
-        { title: sess.title, model: sess.model, messages: sess.messages },
+        { title: sess.title, model: sess.model, messages: sess.messages, pinned: sess.pinned, group: sess.group },
         key
       );
       const send = () =>
@@ -1147,8 +1152,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   }, [activeSession?.model]);
 
   // Delete Chat Session
-  const deleteSession = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const deleteSession = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     setFinishedSessionIds((prev) => {
       const next = new Set(prev);
       next.delete(id);
@@ -1174,6 +1179,26 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       }
       return filtered;
     });
+  };
+
+  // Pin or group a chat (kept inside the encrypted payload, so every device sees it)
+  const setSessionMeta = (id: string, patch: { pinned?: boolean; group?: string }) => {
+    const updated = sessionsRef.current.map((s) => (s.id === id ? { ...s, ...patch } : s));
+    setSessions(updated);
+    const target = updated.find((s) => s.id === id);
+    if (target) syncSessionToDb(target);
+  };
+  // Fork: a copy to take in another direction; the original stays as it is
+  const forkSession = (id: string) => {
+    const src = sessionsRef.current.find((s) => s.id === id);
+    if (!src) return;
+    const blank = createBlankSession();
+    const now = Date.now();
+    const copy: ChatSession = { ...src, id: blank.id, title: `${src.title} (fork)`.slice(0, 120), pinned: false, messages: JSON.parse(JSON.stringify(src.messages)), createdAt: now, updatedAt: now };
+    setSessions((prev) => [copy, ...prev]);
+    setActiveSessionId(copy.id);
+    if (window.innerWidth < 1024) setSidebarOpen(false);
+    syncSessionToDb(copy);
   };
 
   // Rename Chat Session
@@ -2190,80 +2215,31 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         </div>
 
         {/* Sessions Scrollable List */}
-        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 font-mono text-xs">
-          <div className="flex items-center justify-between px-2 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">
-            <span>Recent</span>
-            <span>{sessions.length}</span>
-          </div>
-
-          {sessions.map((session) => {
-            const isActive = session.id === activeSession.id;
-            return (
-              <div
-                key={session.id}
-                onClick={() => {
-                  setActiveSessionId(session.id);
-                  if (window.innerWidth < 1024) setSidebarOpen(false);
-                }}
-                className={`group relative flex cursor-pointer items-center justify-between border-l-2 px-2.5 py-2 transition ${
-                  isActive
-                    ? "border-[#b8f6dd] bg-white/[0.045] text-white"
-                    : "border-transparent text-[#8b989e] hover:bg-white/[0.025] hover:text-white"
-                }`}
-              >
-                <div className="flex items-center gap-2 truncate pr-6">
-                  <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-[#b8f6dd]" : "text-[#65737b]"}`} />
-                  {editingTitleId === session.id ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      value={editTitleText}
-                      onChange={(e) => setEditTitleText(e.target.value)}
-                      onBlur={() => saveTitleEdit(session.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") saveTitleEdit(session.id);
-                        if (e.key === "Escape") setEditingTitleId(null);
-                      }}
-                      className="min-w-0 flex-1 border border-[#b8f6dd]/30 bg-[#070a0f] px-1 py-0.5 text-[11px] text-white outline-none"
-                    />
-                  ) : (
-                    <span className="truncate text-[11.5px] font-medium">{session.title}</span>
-                  )}
-                  {activeStreams[session.id] ? (
-                    <span
-                      className="h-2 w-2 shrink-0 animate-spin rounded-full border-2 border-[#b8f6dd] border-t-transparent"
-                      title="Working"
-                    />
-                  ) : finishedSessionIds.has(session.id) ? (
-                    <Check className="w-3 h-3 text-[#b8f6dd] shrink-0" />
-                  ) : null}
-                </div>
-
-                {/* Session Action Menu */}
-                <div className="absolute right-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditingTitleId(session.id);
-                      setEditTitleText(session.title);
-                    }}
-                    className="p-1 text-slate-400 hover:text-white rounded-[2px]"
-                    title="Rename"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={(e) => deleteSession(session.id, e)}
-                    className="p-1 text-slate-400 hover:text-rose-400 rounded-[2px]"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <div className="flex-1 overflow-y-auto px-2 py-1 font-mono text-xs">
+          <SideList
+            storageKey="vrxl_chat_side"
+            items={sessions.map((session) => ({
+              id: session.id, title: session.title, updatedAt: session.updatedAt, pinned: session.pinned, group: session.group,
+              active: session.id === activeSession.id, busy: Boolean(activeStreams[session.id]), done: finishedSessionIds.has(session.id),
+              icon: <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${session.id === activeSession.id ? "text-[#b8f6dd]" : "text-[#65737b]"}`} />,
+            }))}
+            renderTitle={(it) => editingTitleId === it.id ? (
+              <input type="text" autoFocus value={editTitleText} onClick={(e) => e.stopPropagation()} onChange={(e) => setEditTitleText(e.target.value)}
+                onBlur={() => saveTitleEdit(it.id)}
+                onKeyDown={(e) => { if (e.key === "Enter") saveTitleEdit(it.id); if (e.key === "Escape") setEditingTitleId(null); }}
+                className="min-w-0 flex-1 border border-[#b8f6dd]/30 bg-[#070a0f] px-1 py-0.5 text-[11px] text-white outline-none" />
+            ) : null}
+            onOpen={(id) => { setActiveSessionId(id); if (window.innerWidth < 1024) setSidebarOpen(false); }}
+            onPin={(id, pinned) => setSessionMeta(id, { pinned })}
+            onGroup={(id, group) => setSessionMeta(id, { group })}
+            actions={(it) => [
+              { heading: "" },
+              { label: "Rename", onClick: () => { const s0 = sessions.find((x) => x.id === it.id); setEditingTitleId(it.id); setEditTitleText(s0?.title || ""); } },
+              { label: "Fork", hint: "A copy of this chat to take in another direction. The original stays as it is.", onClick: () => forkSession(it.id) },
+              { label: "Delete", danger: true, onClick: () => void deleteSession(it.id) },
+            ]}
+          />
+</div>
 
         {/* User Account & Real-Time Balance Footer */}
         <div className="space-y-1 border-t border-white/[0.07] bg-[#070a0f]/90 p-2">

@@ -2,6 +2,7 @@
 // Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
 // and Code points to the desktop app.
 import React, { useEffect, useRef, useState } from "react";
+import SideList, { type SideAction } from "./SideList";
 import { Marked } from "marked";
 import { ago, machineTint } from "../lib/machines";
 import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
@@ -15,7 +16,7 @@ type Block = { kind: "text" | "thinking" | "tool"; text: string; id?: string; na
 type Item = { role: "user" | "assistant" | "note"; blocks: Block[]; error?: string };
 type Link = { send: (o: any) => void; close: () => void };
 
-type Cloud = { id: string; device_id: string; device_name: string; title: string; folder: string; session_path: string; updated_at: string };
+type Cloud = { id: string; device_id: string; device_name: string; title: string; folder: string; session_path: string; updated_at: string; size?: number; pinned?: boolean; group?: string };
 type Viewing = { chat: Cloud & { items: Item[] }; ask: Item[] };
 
 // a chat's id: the machine plus pi's session file, so the same session updates one record
@@ -79,7 +80,10 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const [target, setTarget] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_device") || (native() ? "local" : ""); } catch { return native() ? "local" : ""; } });
   const [opts, setOpts] = useState<{ autostart: boolean; background: boolean; node?: boolean } | null>(null);
   const [ownName, setOwnName] = useState("This computer");
-  const [cloud, setCloud] = useState<Cloud[]>([]);
+  // every machine's chats, cached so the list shows at once and never empties while switching machines
+  const [cloud, setCloudRaw] = useState<Cloud[]>(() => { try { return JSON.parse(localStorage.getItem("vrxl_code_cloud") || "[]"); } catch { return []; } });
+  const setCloud = (u: Cloud[] | ((p: Cloud[]) => Cloud[])) => setCloudRaw((prev) => { const next = typeof u === "function" ? (u as any)(prev) : u; try { localStorage.setItem("vrxl_code_cloud", JSON.stringify(next.slice(0, 400))); } catch {} return next; });
+  const [menuOpen, setMenuOpen] = useState(false);
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [asking, setAsking] = useState(false);
   const pendingOpen = useRef<string>("");
@@ -130,6 +134,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     if (devices.some((d) => d.id === target)) pickDevice(target);
   }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
   const [current, setCurrent] = useState("");
+  const stubbed = useRef<Set<string>>(new Set());
   const [showList, setShowList] = useState(false);
   const [past, setPast] = useState<{ path: string; title: string; mtime: number }[]>([]);
   // past sessions live on the computer that runs pi: this one, or the remote one asked through the relay
@@ -324,6 +329,16 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     } finally { setAsking(false); }
   };
   // open a chat from the list: on its machine when that is online, else read it and choose what to do
+  // sessions this machine has but never sent: list them online (title only) so other devices see them too
+  useEffect(() => {
+    if (status !== "ready" || !token || !past.length) return;
+    const dev = runningId(); if (!dev) return;
+    const have = new Set(cloud.map((c) => c.id));
+    const todo = past.slice(0, 60).map((p) => ({ p, id: chatId(dev, p.path) })).filter((x) => !have.has(x.id) && !stubbed.current.has(x.id));
+    if (!todo.length) return;
+    todo.forEach((x) => stubbed.current.add(x.id));
+    void Promise.all(todo.map(({ p, id }) => fetch("/api/code/chats", authed({ method: "PUT", body: JSON.stringify({ id, device_id: dev, device_name: runningName(), title: p.title, folder, session_path: p.path, items: [], stub: true, updated_at: new Date(p.mtime).toISOString() }) })).catch(() => {}))).then(() => loadCloud());
+  }, [past, status]); // eslint-disable-line react-hooks/exhaustive-deps
   const deviceOnline = (id: string) => (native() && id === ownId.current) || (devices || []).some((d) => d.id === id);
   const openChat = async (c: Cloud) => {
     setShowList(false);
@@ -336,13 +351,36 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       if (r.ok) setViewing({ chat: { ...c, ...j.chat }, ask: [] });
     } catch (e: any) { setErr(String(e?.message || e)); }
   };
-  const continueOn = (deviceId: string) => {
-    if (!viewing) return;
-    carry.current = viewing.chat; carryItems.current = viewing.chat.items;
-    const go = deviceId === "local" ? "local" : deviceId;
+  // fork: a new session on any machine that starts from this chat's conversation; the original stays as it was
+  const forkTo = async (c: Cloud, deviceId: string) => {
+    setErr(null); setShowList(false);
+    let list: Item[] = [];
+    const isCurrent = status === "ready" && c.device_id === runningId() && c.session_path === current;
+    if (isCurrent) list = itemsRef.current.filter((it) => it.role !== "note");
+    else if (viewing && viewing.chat.id === c.id) list = viewing.chat.items;
+    else if (!c.id.startsWith("local:")) {
+      try { const r = await fetch(`/api/code/chats?id=${encodeURIComponent(c.id)}`, authed()); const j: any = await r.json(); if (r.ok) list = j.chat?.items || []; } catch {}
+    }
+    if (!list.length) { setErr(`“${c.title || "This chat"}” hasn't been opened since it was saved, so there's nothing to copy yet. Open it once on ${c.device_name || "its machine"}, then fork.`); return; }
+    carry.current = c; carryItems.current = list;
     setViewing(null);
-    if ((go === "local" && target === "local" && status === "ready") || (go === target && status === "ready")) { void afterConnect(); return; }
-    pickDevice(go);
+    if (deviceId === target && status === "ready") { void afterConnect(); return; }
+    pickDevice(deviceId);
+  };
+  const continueOn = (deviceId: string) => { if (viewing) void forkTo(viewing.chat, deviceId); };
+  const realId = (c: Cloud) => (c.id.startsWith("local:") ? chatId(c.device_id, c.session_path) : c.id);
+  const ensureSaved = async (c: Cloud) => {
+    if (!c.id.startsWith("local:")) return c.id;
+    const id = realId(c);
+    await fetch("/api/code/chats", authed({ method: "PUT", body: JSON.stringify({ id, device_id: c.device_id, device_name: c.device_name, title: c.title, folder: c.folder, session_path: c.session_path, items: [], stub: true, updated_at: c.updated_at }) })).catch(() => {});
+    return id;
+  };
+  const setMeta = async (c: Cloud, patch: { pinned?: boolean; group?: string }) => {
+    const id = realId(c);
+    setCloud((prev) => prev.some((x) => x.id === id) ? prev.map((x) => (x.id === id ? { ...x, ...patch } : x)) : [{ ...c, id, ...patch }, ...prev]);
+    await ensureSaved(c);
+    await fetch("/api/code/chats", authed({ method: "PATCH", body: JSON.stringify({ id, ...patch }) })).catch(() => {});
+    void loadCloud();
   };
   const forgetChat = async (c: Cloud) => {
     await fetch(`/api/code/chats?id=${encodeURIComponent(c.id)}`, authed({ method: "DELETE" })).catch(() => {});
@@ -363,6 +401,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     setCurrent(p); setShowList(false);
     const ms = await call({ type: "get_messages" });
     setItems(fromMessages(ms?.data?.messages || []));
+    setTimeout(() => void sync(), 300);
   };
 
   const renderItems = (list: Item[], tintLine?: string) => (<>
@@ -414,13 +453,30 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     ...cloud,
     ...past.filter((p) => !synced.has(p.path)).map((p) => ({ id: `local:${p.path}`, device_id: here, device_name: runningName(), title: p.title, folder, session_path: p.path, updated_at: new Date(p.mtime).toISOString(), local: true })),
   ].sort((a, z) => Date.parse(z.updated_at) - Date.parse(a.updated_at));
-  const showSide = ready || (Boolean(token) && cloud.length > 0);
+  const showSide = ready || Boolean(token);
+  const tidFor = (id: string) => (id === "local" ? ownId.current : id);
   const onlineTargets = [...(native() ? [{ id: "local", name: `${ownName} (this computer)` }] : []), ...(devices || []).map((d) => ({ id: d.id, name: d.name }))];
+  const curTarget = target || (native() ? "local" : "");
+  const curT = machineTint(curTarget ? tidFor(curTarget) : null);
+  const curName = (onlineTargets.find((d) => d.id === curTarget)?.name || (curTarget ? "Offline machine" : "Pick a computer")).replace(" (this computer)", "");
   const runOn = (native() || (devices && devices.length > 0)) ? (
-    <select value={target || "local"} onChange={(e) => pickDevice(e.target.value)} className="max-w-[40vw] border border-white/[0.07] bg-[#070a0f] px-2 py-1.5 font-mono text-[11px] text-[#d7e2de] outline-none hover:border-white/20" aria-label="Run on" title="Which computer runs Code">
-      {native() && <option value="local">This computer</option>}
-      {(devices || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-    </select>
+    <div className="relative">
+      <button type="button" onClick={() => setMenuOpen((o) => !o)} className="flex max-w-[44vw] items-center gap-2 border px-2.5 py-1.5 font-mono text-[11px] text-white hover:bg-white/[0.04]" style={{ borderColor: curT.line, background: curT.soft }} aria-label="Run on" title="Which computer runs Code. Chats from every computer stay in the list.">
+        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: curT.accent }} />
+        <span className="truncate">Run on {curName}</span>{status === "connecting" && <span className="h-2 w-2 shrink-0 animate-spin rounded-full border-2" style={{ borderColor: curT.accent, borderTopColor: "transparent" }} />}<span className="text-[#65737b]">▾</span>
+      </button>
+      {menuOpen && <>
+        <button type="button" aria-label="Close" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} />
+        <div className="absolute right-0 top-full z-50 mt-1 w-64 border border-white/10 bg-[#0b1015] py-1 shadow-2xl">
+          <div className="px-3 pb-1 pt-1.5 font-mono text-[8.5px] uppercase tracking-[0.14em] text-[#65737b]">Run Code on</div>
+          {onlineTargets.map((d) => { const t = machineTint(tidFor(d.id)); const on = d.id === curTarget; return (
+            <button key={d.id} type="button" onClick={() => { setMenuOpen(false); if (!on || status !== "ready") pickDevice(d.id); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12.5px] text-white hover:bg-white/[0.05]" style={on ? { background: t.soft } : undefined}>
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.accent }} /><span className="truncate">{d.name}</span>{on && <span className="ml-auto font-mono text-[9px]" style={{ color: t.accent }}>running</span>}
+            </button>); })}
+          <p className="border-t border-white/[0.06] px-3 pt-2 pb-1.5 text-[10.5px] leading-snug text-[#65737b]">Switching keeps every chat in the list. Open any chat to jump to its computer, or fork it to another one from its ⋯ menu.</p>
+        </div>
+      </>}
+    </div>
   ) : null;
   const modelName = (models.find((m) => m.id === model) || { name: model || "Choose a model" }).name;
   const modelSel = (cls: string) => (
@@ -455,6 +511,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
             <button type="button" onClick={() => forgetChat(c)} className="px-2 py-1.5 font-mono text-[10px] uppercase text-[#65737b] hover:text-[#d99a9a]">Delete chat</button>
           </div>
         </div>
+        {c.items.length === 0 && <p className="text-[12.5px] text-[#8b989e]">Only the title is saved online so far. The conversation itself is on {c.device_name || "that machine"}; it shows here once you open it there.</p>}
         {renderItems(c.items, tint.line)}
         {viewing.ask.length > 0 && <div className="border-t pt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]" style={{ borderColor: tint.line }}>Asking about it · nothing runs</div>}
         {renderItems(viewing.ask, tint.line)}
@@ -527,31 +584,59 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
               <span className="text-[13px] leading-none">+</span><span>New session</span>
             </button>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto px-2 py-2 font-mono text-xs">
-            <div className="flex items-center justify-between px-2 py-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]"><span>All machines</span><span>{sideList.length}</span></div>
-            {sideList.length === 0 && <p className="px-2.5 py-2 text-[11px] text-[#65737b]">No chats yet. Each one is kept online, encrypted, with the machine it ran on.</p>}
-            {sideList.map((c) => {
-              const t = machineTint(c.device_id);
-              const on = viewing ? viewing.chat.id === c.id : ready && c.session_path === current && c.device_id === here;
-              const online = deviceOnline(c.device_id);
-              return (
-                <div key={c.id} className="group relative">
-                  <button type="button" onClick={() => (c.local ? openPast(c.session_path) : openChat(c))} title={`${c.title}\n${c.device_name} · ${c.folder}`}
-                    className={`flex w-full flex-col gap-0.5 border-l-2 px-2.5 py-1.5 text-left transition ${on ? "text-white" : "text-[#8b989e] hover:text-white"}`}
-                    style={{ borderColor: on ? t.accent : t.line, background: on ? t.soft : undefined }}>
-                    <span className="flex w-full items-center gap-2">
-                      <span className="truncate text-[11.5px] font-medium">{c.title || "Untitled"}</span>
-                      {on && busy && <span className="ml-auto h-2 w-2 shrink-0 animate-spin rounded-full border-2 border-t-transparent" style={{ borderColor: t.accent, borderTopColor: "transparent" }} />}
-                    </span>
+          {/* machines: each has its colour; tap one to run Code there. Chats from every machine stay listed below. */}
+          {(native() || (devices && devices.length > 0) || cloud.length > 0) && (
+            <div className="border-b border-white/[0.07] px-2 py-2">
+              <div className="px-1 pb-1.5 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Machines</div>
+              <div className="flex flex-wrap gap-1">
+                {[...onlineTargets.map((d) => ({ id: d.id, tid: tidFor(d.id), name: d.name.replace(" (this computer)", ""), online: true })),
+                  ...[...new Map(cloud.filter((c) => !deviceOnline(c.device_id) && c.device_id).map((c) => [c.device_id, c])).values()].map((c) => ({ id: c.device_id, tid: c.device_id, name: c.device_name || "machine", online: false }))]
+                  .map((m) => { const t = machineTint(m.tid); const on = m.online && m.id === curTarget; return (
+                    <button key={m.id} type="button" disabled={!m.online} onClick={() => { if (!on || status !== "ready") pickDevice(m.id); }}
+                      title={m.online ? (on ? `Code runs on ${m.name}` : `Run Code on ${m.name}`) : `${m.name} is offline. Its chats can still be read and forked.`}
+                      className="flex max-w-full items-center gap-1.5 border px-2 py-1 text-[10.5px] transition enabled:hover:text-white disabled:cursor-default"
+                      style={{ borderColor: on ? t.accent : t.line, background: on ? t.soft : undefined, color: on ? "#fff" : m.online ? "#c9d4d1" : "#65737b" }}>
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: m.online ? t.accent : "transparent", border: `1px solid ${t.accent}` }} />
+                      <span className="truncate">{m.name}</span>
+                      {on && status === "connecting" && <span className="h-2 w-2 shrink-0 animate-spin rounded-full border-2" style={{ borderColor: t.accent, borderTopColor: "transparent" }} />}
+                    </button>); })}
+              </div>
+            </div>
+          )}
+          <div className="flex-1 overflow-y-auto px-2 py-1 font-mono text-xs">
+            <SideList
+              storageKey="vrxl_code_side"
+              items={sideList.map((c) => {
+                const t = machineTint(c.device_id);
+                const on = viewing ? viewing.chat.id === c.id : ready && c.session_path === current && c.device_id === here;
+                const online = deviceOnline(c.device_id);
+                return {
+                  id: c.id, title: c.title || "Untitled", updatedAt: Date.parse(c.updated_at) || 0, pinned: c.pinned, group: c.group,
+                  active: on, busy: on && busy, accent: t.accent, line: t.line, soft: t.soft, tooltip: `${c.title}\n${c.device_name} · ${c.folder}`,
+                  sub: (
                     <span className="flex items-center gap-1.5 text-[9px]" style={{ color: t.accent }}>
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: online ? t.accent : "transparent", border: `1px solid ${t.accent}` }} />
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: online ? t.accent : "transparent", border: `1px solid ${t.accent}` }} />
                       <span className="truncate">{c.device_name || "machine"}</span>
-                      <span className="text-[#65737b]">· {ago(Date.parse(c.updated_at))}{c.local ? " · not saved online yet" : ""}</span>
+                      <span className="shrink-0 text-[#65737b]">· {ago(Date.parse(c.updated_at))}</span>
                     </span>
-                  </button>
-                </div>
-              );
-            })}
+                  ),
+                };
+              })}
+              onOpen={(id) => { const c = sideList.find((x) => x.id === id); if (c) void (c.local ? openPast(c.session_path) : openChat(c)); }}
+              onPin={(id, pinned) => { const c = sideList.find((x) => x.id === id); if (c) void setMeta(c, { pinned }); }}
+              onGroup={(id, group) => { const c = sideList.find((x) => x.id === id); if (c) void setMeta(c, { group }); }}
+              actions={(it) => {
+                const c = sideList.find((x) => x.id === it.id); if (!c) return [];
+                const acts: SideAction[] = [];
+                if (onlineTargets.length) {
+                  acts.push({ heading: "Fork to" });
+                  for (const d of onlineTargets) acts.push({ label: d.name.replace(" (this computer)", "") + (tidFor(d.id) === c.device_id ? " (same machine)" : ""), color: machineTint(tidFor(d.id)).accent, hint: "A new session there that starts from this conversation. The original stays as it is.", onClick: () => void forkTo(c, d.id) });
+                }
+                if (!c.local) acts.push({ heading: "" }, { label: "Delete chat", danger: true, onClick: () => { if (window.confirm(`Delete “${c.title || "this chat"}” from every device? The session file on ${c.device_name || "its machine"} stays.`)) void forgetChat(c); } });
+                return acts;
+              }}
+              empty={<p className="px-2.5 py-2 text-[11px] text-[#65737b]">No chats yet. Every chat is kept online, encrypted, with the colour of the machine it ran on.</p>}
+            />
           </div>
           <div className="space-y-1 border-t border-white/[0.07] bg-[#070a0f]/90 p-2">
             <div className="flex items-center justify-between gap-2 px-1 py-1">

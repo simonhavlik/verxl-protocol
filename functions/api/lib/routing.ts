@@ -134,6 +134,8 @@ export function ensureSchema(): Promise<void> {
           PRIMARY KEY (user_id, id)
         );
         CREATE INDEX IF NOT EXISTS code_chats_user_time ON code_chats (user_id, updated_at DESC);
+        ALTER TABLE code_chats ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false;
+        ALTER TABLE code_chats ADD COLUMN IF NOT EXISTS grp_enc TEXT NOT NULL DEFAULT '';
         CREATE TABLE IF NOT EXISTS routing_nodes (
           user_id TEXT PRIMARY KEY,
           value JSONB NOT NULL DEFAULT '{}'::jsonb,

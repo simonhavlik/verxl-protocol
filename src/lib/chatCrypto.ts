@@ -15,6 +15,8 @@ export interface ChatPlaintext {
   title: string;
   model: string;
   messages: unknown[];
+  pinned?: boolean;
+  group?: string;
 }
 
 const toHexMessage = (message: string): string => {
