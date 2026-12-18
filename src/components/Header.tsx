@@ -1,9 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ExternalLink, Wallet, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { connectMetaMask } from "../lib/wallet";
 import { preloadRoute } from "../lib/routePreload";
-import { ButtonColorful } from "./ui/button-colorful";
 
 interface HeaderProps {
   activeTab: string;
@@ -16,27 +14,11 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   walletAddress,
-  onConnectWallet,
 }) => {
-  const { user, loginWithWallet } = useAuth();
-  const [connectingWallet, setConnectingWallet] = useState(false);
+  const { user } = useAuth();
   const [showMore, setShowMore] = useState(false);
   const mobileNavRef = useRef<HTMLDivElement | null>(null);
 
-  const handleConnectWalletClick = async () => {
-    setConnectingWallet(true);
-    try {
-      const accounts = await connectMetaMask();
-      if (accounts?.[0]) {
-        await loginWithWallet(accounts[0]);
-        onConnectWallet();
-      }
-    } catch (err) {
-      console.warn("Wallet connect error:", err);
-    } finally {
-      setConnectingWallet(false);
-    }
-  };
 
   useEffect(() => {
     if (mobileNavRef.current) {
@@ -46,18 +28,19 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, [activeTab]);
 
+  // Few top-level items, like most product sites; everything else sits under More.
   const coreItems = [
-    { id: "overview", label: "Overview" },
     { id: "products", label: "Products" },
-    { id: "share", label: "Share" },
-    { id: "playground", label: "Playground" },
     { id: "chat", label: "Chat" },
+    { id: "routes", label: "Routes" },
     { id: "console", label: "API" },
-    { id: "byok", label: "BYOK" },
-    { id: "governance", label: "Governance" },
-    { id: "about", label: "About" },
+    { id: "share", label: "Share" },
   ];
   const moreItems = [
+    { id: "playground", label: "Playground" },
+    { id: "byok", label: "Bring your own keys" },
+    { id: "about", label: "About" },
+    { id: "governance", label: "Governance" },
     { id: "registry", label: "Registry" },
     { id: "oracle", label: "Oracle" },
     { id: "whitepaper", label: "Whitepaper" },
@@ -89,12 +72,12 @@ export const Header: React.FC<HeaderProps> = ({
 
         <nav className="hidden items-center gap-6 md:flex">
           {coreItems.map((item) =>
-            item.id === "products" ? (
+            item.id === "products" || item.id === "routes" ? (
               <a
                 key={item.id}
-                href="/products"
+                href={`/${item.id}`}
                 className={`border-b pb-1 text-[12px] transition-colors ${
-                  activeTab === "products"
+                  activeTab === item.id
                     ? "border-[#b8f6dd] text-white"
                     : "border-transparent text-[#8b989e] hover:text-white"
                 }`}
@@ -127,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : "border-transparent text-[#8b989e] hover:text-white"
               }`}
             >
-              Protocol
+              More
               <ChevronDown className="h-3 w-3" />
             </button>
             {showMore && (
@@ -184,31 +167,22 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
           ) : (
-            <ButtonColorful
-              label={connectingWallet ? "Connecting" : "Connect"}
-              appearance="transparent"
-              size="sm"
-              showArrow={false}
-              icon={Wallet}
-              onClick={handleConnectWalletClick}
-              disabled={connectingWallet}
-              className="h-8 px-2.5 text-[11px]"
-            />
+            user ? null : (
+              <button
+                type="button"
+                onClick={() => setActiveTab("console")}
+                onPointerEnter={() => preloadRoute("console")}
+                className="h-8 border border-[#b8f6dd]/40 bg-[#b8f6dd] px-3 text-[12px] font-medium text-[#070a0f] transition hover:bg-[#d2fbe9]"
+              >
+                Sign in
+              </button>
+            )
           )}
           <a
             href="/docs"
             className="hidden px-2 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#87959b] transition-colors hover:text-[#b8f6dd] sm:block"
           >
             Docs
-          </a>
-          <a
-            href="https://app.aragon.org/dao/ethereum-sepolia/0xf0e51fB0FFBD8ef36281b6f643E0f7953BD5111a"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-1.5 text-[#77858b] transition-colors hover:text-white"
-            title="Aragon DAO"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
       </div>
@@ -218,12 +192,12 @@ export const Header: React.FC<HeaderProps> = ({
         className="no-scrollbar sticky top-0 z-50 flex gap-5 overflow-x-auto border-t border-white/5 bg-[#070a0f]/95 px-4 py-2.5 backdrop-blur-xl md:hidden"
       >
         {allItems.map((item) =>
-          item.id === "products" ? (
+          item.id === "products" || item.id === "routes" ? (
             <a
               key={item.id}
-              href="/products"
+              href={`/${item.id}`}
               className={`shrink-0 border-b pb-1 text-[11px] transition-colors ${
-                activeTab === "products"
+                activeTab === item.id
                   ? "border-[#b8f6dd] text-white"
                   : "border-transparent text-[#8b989e] hover:text-white"
               }`}

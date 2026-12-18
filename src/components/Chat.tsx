@@ -226,7 +226,7 @@ export interface ModelConfig {
 export const AVAILABLE_MODELS: ModelConfig[] = [
   {
     id: "qwen3.5-4b-uncensored-64k",
-    name: "Bulbasaur Qwen 3.5 4B Uncensored (64K)",
+    name: "Qwen 3.5 4B (64K)",
     tag: "Bare-Metal Resident Node",
     category: "bare-metal",
     promptRate: 0.05,
@@ -238,7 +238,7 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
     context: "65,536 tokens (64K)",
     contextTokens: 65536,
     speed: "~52 TPS",
-    provider: "Prague Node 01 (Bulbasaur Bare-Metal)",
+    provider: "Prague node",
     isOfficialBridge: false,
     description: "Resident Bare-Metal cluster in Prague. Zero reload latency, uncensored institutional precision.",
   },
@@ -281,7 +281,7 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   {
     // TEMPORARY (2026-11-28): Bonsai 2.5 27B test on the Bulbasaur GPU.
     id: "bonsai-2.5-27b",
-    name: "Bulbasaur Bonsai 2.5 27B (24K) · Temporary",
+    name: "Bonsai 2.5 27B (24K)",
     tag: "Bare-Metal Reasoning Test",
     category: "bare-metal",
     promptRate: 0.10,
@@ -293,7 +293,7 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
     context: "24,576 tokens (24K)",
     contextTokens: 24576,
     speed: "~33 TPS",
-    provider: "Prague Node 01 (Bulbasaur Bare-Metal)",
+    provider: "Prague node",
     isOfficialBridge: false,
     description: "Ternary Bonsai 2.5 27B (Qwen3.8-27B base, 1.76-bit) on the Prague GTX 1070 Ti. Thinking by default; slower than the 4B.",
   },
@@ -313,30 +313,10 @@ const routeModel = (name: string): ModelConfig => ({
 
 
 const STARTER_PROMPTS = [
-  {
-    title: "Fee math",
-    subtitle: "Unit economics",
-    prompt:
-      "Compare the 50 bps Verxl protocol fee with a 950 bps aggregator on a $1,000 compute bill. Show the arithmetic, the implied provider payout and the caveat that these are protocol parameters.",
-  },
-  {
-    title: "Client-side encryption",
-    subtitle: "Privacy architecture",
-    prompt:
-      "Explain how Verxl encrypts chat messages in the browser, how the wallet-derived key works, what Postgres can store, and what the operator can still see.",
-  },
-  {
-    title: "Model routing",
-    subtitle: "Fleet and latency",
-    prompt:
-      "Compare the three Verxl models, their context windows, measured TTFT and when each one is routed. Distinguish the Prague bare-metal host from the official bridges and state the limits.",
-  },
-  {
-    title: "Settlement receipt",
-    subtitle: "USDC on Sepolia",
-    prompt:
-      "Walk through what a Verxl inference receipt contains, how USDC settlement works on Sepolia, and which parts are deliberately not live on mainnet.",
-  },
+  { title: "Explain something", subtitle: "In plain words", prompt: "Explain how a large language model decides what to write next, in plain words, with one simple example." },
+  { title: "Write an email", subtitle: "Short and polite", prompt: "Write a short, polite email asking my landlord to fix a leaking tap this week." },
+  { title: "Fix my code", subtitle: "Find the bug", prompt: "Here is some code that does not work. Find the bug and explain the fix:\n\n" },
+  { title: "Plan a trip", subtitle: "Three days", prompt: "Plan three relaxed days in Prague for two people who like food, walks and museums." },
 ];
 
 const TREASURY_WALLET = "0x14f10A865e277C0B1949e18Dd9856602DB11742b";
@@ -1986,7 +1966,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           costUsd: totalCost,
           ttftMs: firstTokenTime || undefined,
           tps: Math.round((estCompletionTokens / (totalLatency / 1000)) * 10) / 10,
-          provider: "Prague Node 01 (Bulbasaur Bare-Metal)",
+          provider: "Prague node",
           failed: requestFailed || undefined,
           context: contextStats,
         },
@@ -2322,10 +2302,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           {cryptoError && <div className="px-1 font-mono text-[8px] leading-snug text-[#d99a9a]">{cryptoError}</div>}
           {syncError && <div className="px-1 font-mono text-[8px] leading-snug text-[#d99a9a]">{syncError}</div>}
 
-          <div className="flex items-center justify-between px-1 py-1">
+          {user && <div className="flex items-center justify-between px-1 py-1">
             <div className="flex items-baseline gap-1.5">
               <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#65737b]">Balance</span>
-              <span className="font-mono text-[11px] text-[#b8f6dd]">${balanceUsd.toFixed(4)}</span>
+              <span className="font-mono text-[11px] text-[#b8f6dd]">${balanceUsd.toFixed(balanceUsd >= 1 || balanceUsd === 0 ? 2 : 4)}</span>
             </div>
             <button
               onClick={() => setShowDepositModal(true)}
@@ -2333,7 +2313,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             >
               Deposit
             </button>
-          </div>
+          </div>}
 
           {/* User ID / Sign In */}
           {user ? (
@@ -2992,11 +2972,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
             <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
               <span title={`${fmtTokens(contextStats.left)} tokens left · ${compactAt ? `auto-compact ${fmtTokens(compactAt)}` : "no auto-compact"}`}>
-                50 bps · ctx {fmtTokens(contextStats.used)}/{fmtTokens(contextLimit)}
+                ctx {fmtTokens(contextStats.used)}/{fmtTokens(contextLimit)}
               </span>
-              <button onClick={() => setShowDepositModal(true)} className="transition hover:text-[#b8f6dd]">
-                ${balanceUsd.toFixed(4)} USD
-              </button>
+              {user && <button onClick={() => setShowDepositModal(true)} className="transition hover:text-[#b8f6dd]">
+                ${balanceUsd.toFixed(balanceUsd >= 1 || balanceUsd === 0 ? 2 : 4)} USD
+              </button>}
             </div>
           </div>
         </div>

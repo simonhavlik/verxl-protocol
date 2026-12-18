@@ -102,11 +102,11 @@ export const ProductRail: React.FC<ProductRailProps> = ({
             type="button"
             onClick={onConnectWallet}
             className="group relative flex h-9 w-9 items-center justify-center text-[#65737b] transition hover:text-[#b8f6dd]"
-            aria-label="Connect wallet"
+            aria-label="Sign in with a wallet"
           >
             <Wallet className="h-4 w-4" />
             <span className="pointer-events-none absolute left-full z-50 ml-2 whitespace-nowrap border border-white/[0.1] bg-[#0b1117] px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#d7e2de] opacity-0 shadow-xl transition group-hover:opacity-100">
-              Connect wallet
+              Sign in with a wallet
             </span>
           </button>
         ) : null}

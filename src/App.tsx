@@ -204,7 +204,7 @@ function getTabFromPath(): string {
   if (path.includes("governance") || path.includes("dao")) return "governance";
   if (path.includes("unsubscribe")) return "unsubscribe";
   if (path.includes("notice")) return "notice";
-  if (path.includes("privacy") || path.includes("terms") || path.includes("legal") || path.includes("mica") || path.includes("charter") || path.includes("ip")) return "legal";
+  if (path.includes("privacy") || path.includes("terms") || path.includes("legal") || path.includes("mica") || path.includes("charter") || path === "/ip") return "legal";
   return "overview";
 }
 
