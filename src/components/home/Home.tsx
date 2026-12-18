@@ -21,10 +21,10 @@ const DOORS: Door[] = [
 const D = (id: string) => DOORS.find((d) => d.id === id)!;
 
 // ------------------------------------------------------------------ hooks
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+export const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** 0→1 while a tall section scrolls past its pinned viewport. */
-function useProgress<T extends HTMLElement>() {
+export function useProgress<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [p, setP] = useState(0);
   useEffect(() => {
@@ -46,7 +46,7 @@ function useProgress<T extends HTMLElement>() {
   return [ref, reduced() ? 1 : p] as const;
 }
 
-function useInView<T extends HTMLElement>(margin = "0px") {
+export function useInView<T extends HTMLElement>(margin = "0px") {
   const ref = useRef<T>(null);
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -58,7 +58,7 @@ function useInView<T extends HTMLElement>(margin = "0px") {
 }
 
 /** Adds .on to .vh-rv children once they are seen. */
-function useReveal() {
+export function useReveal() {
   useEffect(() => {
     const els = Array.from(document.querySelectorAll(".vh-rv"));
     if (!("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("on")); return; }
@@ -67,9 +67,9 @@ function useReveal() {
   }, []);
 }
 
-const seg = (p: number, a: number, b: number) => Math.min(1, Math.max(0, (p - a) / (b - a)));
-const typed = (s: string, f: number) => s.slice(0, Math.round(s.length * f));
-function rng(seed: number) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const seg = (p: number, a: number, b: number) => Math.min(1, Math.max(0, (p - a) / (b - a)));
+export const typed = (s: string, f: number) => s.slice(0, Math.round(s.length * f));
+export function rng(seed: number) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ------------------------------------------------------------------ hero field
 /** A field of tokens on a perspective plane, rippling where the cursor is and carrying pulses toward the doors. */
@@ -123,7 +123,7 @@ const Field: React.FC = () => {
   return <canvas ref={ref} aria-hidden />;
 };
 
-const Spotlight: React.FC = () => {
+export const Spotlight: React.FC = () => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(hover: none)").matches || reduced()) return;
@@ -192,7 +192,7 @@ const Scene: React.FC<{ id: string; kicker: string; title: React.ReactNode; copy
   );
 };
 
-const Win: React.FC<{ title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }> = ({ title, children, className = "", style }) => (
+export const Win: React.FC<{ title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }> = ({ title, children, className = "", style }) => (
   <div className={`vh-win ${className}`} style={style}><div className="bar"><i /><i /><i /><b>{title}</b></div>{children}</div>
 );
 
@@ -205,7 +205,7 @@ const CHAT_A = [
 ];
 const CIPHER = "AES-256-GCM 9f2c1e7a b84d03f6 51ee9a20 c7d6f1b8 3a90e4c2 7fb1d5a6 e20c98f3 4d6a1b7e 08c3f9d2 b1e47a65 93fd02c8 6e1a5b9d f40c27e8 1d9b6a3f c58e2014";
 
-const ChatApp: React.FC<{ p: number }> = ({ p }) => {
+export const ChatApp: React.FC<{ p: number }> = ({ p }) => {
   const q = seg(p, 0.12, 0.28), a = seg(p, 0.3, 0.82), lock = seg(p, 0.82, 0.95);
   const full = CHAT_A.join("\n\n"); const shown = typed(full, a);
   const models = ["Qwen 3.5 4B Uncensored", "Bonsai 2.5 27B", "GPT-5.2 · your ChatGPT plan", "my-route"];
@@ -264,7 +264,7 @@ const DIFF: [string, string][] = [
   ["+", "  return noRoute(steps);"],
   [" ", "}"],
 ];
-const CodeApp: React.FC<{ p: number }> = ({ p }) => {
+export const CodeApp: React.FC<{ p: number }> = ({ p }) => {
   const moved = p > 0.7;
   const t = tint(moved ? 28 : 158);
   const steps = [
@@ -346,7 +346,7 @@ function candles(seed: number, base: number, n = 96): Candle[] {
 }
 const fmt = (x: number) => `$${x.toFixed(x < 0.1 ? 4 : 3)}`;
 
-const Market: React.FC<{ live: boolean }> = ({ live }) => {
+export const Market: React.FC<{ live: boolean }> = ({ live }) => {
   const picks = useMemo(() => ["qwen3.5-4b-uncensored", "bonsai-2.5-27b", "lfm3-1.7b", "gpt-oss-20b", "qwen3-coder-30b", "gemma4-12b"].map((id) => LOCAL_MODELS.find((m) => m.id === id)!).filter(Boolean), []);
   const [sel, setSel] = useState(0);
   const [tf, setTf] = useState<"1H" | "1D" | "1W">("1D");
@@ -499,7 +499,7 @@ const stream = await client.chat.completions.create({
   stream: true,
 });`,
 };
-const ApiApp: React.FC<{ p: number }> = ({ p }) => {
+export const ApiApp: React.FC<{ p: number }> = ({ p }) => {
   const [lang, setLang] = useState<keyof typeof SNIPS>("curl");
   const s1 = seg(p, 0.15, 0.35), s2 = seg(p, 0.35, 0.5), s3 = seg(p, 0.5, 0.85);
   const rows = [
