@@ -842,7 +842,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             <span className="w-1 h-1 bg-[#b8f6dd] text-[#07110d]" />
             Live
           </span>
-          <span>Settlement account</span>
+          <span>Payment address</span>
           <span>·</span>
           <span>USDC on Arbitrum</span>
           <span>·</span>
