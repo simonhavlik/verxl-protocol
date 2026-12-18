@@ -89,3 +89,15 @@ export function contextFor(m: LocalModel, h: Hardware): number {
   return Math.min(ctx, m.maxCtx);
 }
 export const fits = (m: LocalModel, h: Hardware) => usableMem(h) >= m.mem;
+
+/** Parameters in billions, for filtering. Read from the name where it says, else known sizes. */
+const KNOWN_PARAMS: Record<string, number> = {
+  "lfm2.5-thinking": 1.2, granite4: 3.4, "devstral-small-2": 24, "glm-4.7-flash": 30, "nemotron-3-nano": 30,
+  "deepseek-v4.1-flash": 284, "mimo-v2.6-flash": 309, "qwen3.5-4b-uncensored-64k": 4, "bonsai-2.5-27b": 27,
+};
+export function paramsOf(id: string, name = ""): number | null {
+  const bare = id.replace(/^local\//, "");
+  if (KNOWN_PARAMS[bare] != null) return KNOWN_PARAMS[bare];
+  const m = /(\d+(?:\.\d+)?)\s*B\b/i.exec(name) || /-(\d+(?:\.\d+)?)b\b/i.exec(bare);
+  return m ? Number(m[1]) : null;
+}

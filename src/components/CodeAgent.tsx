@@ -1,10 +1,10 @@
 // Verxl Code: pi (the coding agent) driven from the Verxl page. Pi runs only on the person's own computer, inside the
 // Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
 // and Code points to the desktop app.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Marked } from "marked";
-import { isTempDisabled, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 import { ago, machineTint } from "../lib/machines";
+import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
 
 // same look as Chat (markdown, chat-prose), but raw HTML in model output is shown as text, never rendered
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -61,6 +61,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
+  const [picking, setPicking] = useState(false);
   const [model, setModel] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_model") || ""; } catch { return ""; } });
   const [think, setThink] = useState<string>("medium");
   const link = useRef<Link | null>(null);
@@ -395,7 +396,6 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   </>);
 
   const canLocal = Boolean(native());
-  const modelOpts = useMemo(() => (models.some((m) => m.id === model) || !model ? models : [{ id: model, name: model }, ...models]), [models, model]);
 
   const Switch = (
     <div className="flex shrink-0 border border-white/15 font-mono text-[11px]">
@@ -422,12 +422,20 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       {(devices || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
     </select>
   ) : null;
+  const modelName = (models.find((m) => m.id === model) || { name: model || "Choose a model" }).name;
   const modelSel = (cls: string) => (
-    <select value={model} onChange={(e) => pickModel(e.target.value)} className={cls} aria-label="Model">
-      {/* TEMPORARY (2026-11-30): only the bulbasaur model runs for now */}
-      {modelOpts.map((m) => <option key={m.id} value={m.id} disabled={isTempDisabled(m.id)} className="bg-[#0a0f14] text-white">{m.name}{isTempDisabled(m.id) ? ` (${TEMP_DISABLED_LABEL})` : ""}</option>)}
-    </select>
+    <button type="button" onClick={() => setPicking(true)} className={`${cls} flex items-center gap-1.5 text-left`} aria-label="Model" title="Choose a model">
+      <span className="truncate">{modelName}</span><span className="shrink-0 text-[#65737b]">▾</span>
+    </button>
   );
+  const pickFromBrowser = async (m: CatalogModel) => {
+    setPicking(false);
+    if (status === "ready" && !models.some((x) => x.id === m.id)) {
+      setErr(`${m.name} isn't loaded in Code yet. Code loads your models when it starts; restart Code (or the app) to pick it up.`);
+      return;
+    }
+    await pickModel(m.id);
+  };
 
   let body: React.ReactNode;
   if (viewing) {
@@ -503,6 +511,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
 
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100">
+      {picking && <ModelBrowser mode="modal" token={token} value={model} onClose={() => setPicking(false)} onPick={(m) => { void pickFromBrowser(m); }} pickLabel="Use in Code" />}
       {showList && <button type="button" aria-label="Close sessions" className="absolute inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setShowList(false)} />}
       {showSide && (
         <aside className={`${showList ? "flex" : "hidden"} z-40 w-[84vw] max-w-[320px] shrink-0 select-none flex-col overflow-hidden border-r border-white/[0.07] bg-[#080c10] max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:shadow-2xl lg:flex lg:w-[248px]`}>

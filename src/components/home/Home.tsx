@@ -13,7 +13,7 @@ type Door = { id: string; label: string; verb: string; description: string; icon
 const DOORS: Door[] = [
   { id: "chat", label: "Chat", verb: "Talk to it.", description: "Every model in one private conversation. Encrypted on your device first.", icon: MessageSquare, tab: "chat" },
   { id: "code", label: "Code", verb: "Code with it.", description: "An agent that works in your folder, on your machine. Drive it from your phone.", icon: TerminalSquare, tab: "products", href: "/products" },
-  { id: "share", label: "Share a model", verb: "Share yours.", description: "Your graphics card earns while you sleep. You keep 99.5% of every token.", icon: Cpu, tab: "share" },
+  { id: "share", label: "Share a model", verb: "Share yours.", description: "Your graphics card earns while you sleep. You keep 95% of every token.", icon: Cpu, tab: "share" },
   { id: "api", label: "Get the API", verb: "Build on it.", description: "One OpenAI-compatible key. Your plans, your hardware, automatic fallback.", icon: Braces, tab: "console" },
 ];
 
@@ -462,7 +462,7 @@ const ShareApp: React.FC<{ p: number }> = ({ p }) => {
             <div className="bg-[#090d12] p-2.5"><div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737b]">Earned tonight</div><div className="mt-0.5 font-mono text-[17px] text-white">${(earn * 3.8417).toFixed(4)}</div></div>
             <div className="bg-[#090d12] p-2.5"><div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737b]">Tokens served</div><div className="mt-0.5 font-mono text-[17px] text-white">{Math.round(earn * 12_840_000).toLocaleString("en")}</div></div>
           </div>
-          <div className="mt-2 font-mono text-[9.5px] text-[#65737b]">5% under market · you keep 99.5%</div>
+          <div className="mt-2 font-mono text-[9.5px] text-[#65737b]">5% under market · you keep 95%</div>
         </div>
       </div>
       <Market live={live} />
@@ -554,7 +554,7 @@ const Numbers: React.FC = () => {
   useEffect(() => { if (!on) return; let raf = 0; const t0 = performance.now(); const f = (t: number) => { const k = Math.min(1, (t - t0) / 1400); setN(1 - Math.pow(1 - k, 3)); if (k < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [on]);
   const items = [
     ["1", "key for your ChatGPT plan, your API keys, your computers and shared models"],
-    [`${(99.5 * n).toFixed(1)}%`, "of every token to whoever shares the model"],
+    [`${Math.round(95 * n)}%`, "of every token to whoever shares the model"],
     [String(Math.round(LOCAL_MODELS.length * n)), "open models you can run and sell from home"],
     ["0", "readable bytes of your chats on our servers"],
   ];

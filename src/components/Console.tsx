@@ -1,3 +1,5 @@
+import { AdminLogs } from "./AdminLogs";
+import { AdminRegistryTab } from "./AdminRegistryTab";
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -171,6 +173,8 @@ export const Console: React.FC = () => {
   // Compute Provider Fleet & Model Routing State
   const [providerNodes, setProviderNodes] = useState<ProviderNode[]>([]);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [tab, setTab] = useState<"overview" | "keys" | "usage" | "provide" | "admin">(() => { try { const h = window.location.hash.slice(1); return (["overview", "keys", "usage", "provide", "admin"].includes(h) ? h : "overview") as any; } catch { return "overview"; } });
+  useEffect(() => { if (!user) return; try { history.replaceState(null, "", `#${tab}`); } catch {} }, [tab, user]);
   const [loadingProviders, setLoadingProviders] = useState(false);
   const [showNodeModal, setShowNodeModal] = useState(false);
   const [savingNode, setSavingNode] = useState(false);
@@ -1755,6 +1759,14 @@ main();`,
         </div>
       )}
 
+      {user && (
+        <nav className="sticky top-[52px] z-20 -mx-1 flex gap-1 overflow-x-auto border-b border-white/[0.08] bg-[#070a0f]/90 px-1 py-2 backdrop-blur" aria-label="API sections">
+          {([["overview", "Overview"], ["keys", "Keys"], ["usage", "Usage"], ["provide", "Provide"], ...(isAdminUser ? [["admin", "Admin"]] : [])] as [string, string][]).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setTab(id as any)}
+              className={`shrink-0 px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/[0.08] text-white" : "text-[#8b989e] hover:text-white"} ${id === "admin" ? "ml-auto text-[#c9b8f6]" : ""}`}>{label}</button>
+          ))}
+        </nav>
+      )}
       {/* SECURITY RECOMMENDATION CARD */}
       {user && (!user.two_factor_enabled || !user.has_password) && (
         <div className="bg-gradient-to-r from-amber-950/30 via-[#0a0e17] to-amber-950/10 border border-amber-500/50 rounded-[3px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
@@ -1791,6 +1803,7 @@ main();`,
         </div>
       )}
 
+      {tab === "overview" && (<>
       {/* SECTION 2: BALANCE & DEPOSIT CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {/* Card 1: Available Balance */}
@@ -1850,6 +1863,8 @@ main();`,
         </div>
       </div>
 
+      </>)}
+      {tab === "keys" && (<>
       {/* SECTION 3: API KEYS MANAGEMENT */}
       <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-md">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -2004,6 +2019,8 @@ main();`,
         )}
       </div>
 
+      </>)}
+      {tab === "admin" && isAdminUser && (<>
       {/* SECTION 3.5: ADMIN CONTROL — PUBLIC DEMO & GRANT KEYS */}
       {(user?.email?.toLowerCase() === "me@simonhavlik.com" || user?.is_admin) && (
         <div className="bg-[#0a0e17] border-2 border-purple-500/40 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-xl relative overflow-hidden">
@@ -2235,6 +2252,16 @@ main();`,
         </div>
       )}
 
+      </>)}
+      {tab === "admin" && isAdminUser && (
+        <div className="space-y-4">
+          <div><h3 className="text-[15px] text-white">Provider requests</h3><p className="text-[12.5px] text-[#8b989e]">Approve, edit or reject applications from providers who want to serve models on Verxl.</p></div>
+          <AdminRegistryTab />
+          <div><h3 className="text-[15px] text-white">Logs</h3><p className="text-[12.5px] text-[#8b989e]">The demo model in full, billed calls, route steps and shared-model calls.</p></div>
+          <AdminLogs />
+        </div>
+      )}
+      {tab === "provide" && (<>
       {/* SECTION 3.5: COMPUTE PROVIDER FLEET & MODEL ROUTING */}
       {user && (
         <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-4 shadow-md">
@@ -2548,11 +2575,15 @@ main();`,
         </div>
       )}
 
+      </>)}
+      {tab === "overview" && (<>
       {/* Routing lives on its own page now */}
       <a href="/routes" className="block border border-white/10 px-4 py-3 text-[13px] text-[#C9D3D1] hover:border-[#b8f6dd]/50">
         Routes, providers and sign-ins have moved to <span className="text-[#b8f6dd]">verxl.com/routes</span> →
       </a>
 
+      </>)}
+      {tab === "overview" && (<>
       {/* SECTION 4: INTEGRATION CODE SNIPPETS */}
       <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 sm:p-5 space-y-3 shadow-md">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
@@ -2597,6 +2628,8 @@ main();`,
         </div>
       </div>
 
+      </>)}
+      {tab === "usage" && (<>
       {/* SECTION 5: RECENT INFERENCE AUDIT LOG */}
       {user && usage.length > 0 && (
         <div className="bg-[#0a0e17] border border-blue-500/20 rounded-[3px] p-4 space-y-3 shadow-md">
@@ -2637,6 +2670,7 @@ main();`,
         </div>
       )}
 
+      </>)}
       {/* MODAL 1: DEPOSIT USDC ON ARBITRUM (1-CLICK METAMASK & ANTI-SNATCHING PROOF) */}
       {showDepositModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-3 sm:p-4 backdrop-blur-sm overflow-y-auto">

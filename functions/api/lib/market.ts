@@ -1,5 +1,5 @@
 // The shared-model market: people share models from their own Ollama (Verxl app → Share), callers use them as
-// "local/<model>" and pay per token; the sharer gets 99.5% (50 bps protocol fee, like every verxl provider).
+// "local/<model>" and pay per token; the sharer gets 95% (a 5% platform fee on shared models).
 //
 // Pricing, per model:
 //   market price = median of the fixed prices of the people sharing it right now; with nobody on a fixed price,
@@ -12,7 +12,7 @@ import { execPg, queryPg } from "./db";
 import { ensureSchema, identify, relayHttp } from "./routing";
 
 export type Offer = { mode: "under" | "market" | "fixed"; price_in: number; price_out: number };
-const FEE = 0.005;
+const FEE = 0.05;
 const JSONH = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
 let ready: Promise<void> | null = null;
