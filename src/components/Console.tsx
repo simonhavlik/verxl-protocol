@@ -1,4 +1,5 @@
 import { AdminConsole } from "./AdminConsole";
+import { ApiSignedOut } from "./ApiSignedOut";
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -1283,6 +1284,27 @@ async function main() {
 }
 main();`,
   };
+
+  if (!user) {
+    const onWallet = async () => {
+      try {
+        setStatusMsg({ type: "info", text: "Connecting your wallet…" });
+        const accounts = await connectMetaMask();
+        const account = accounts?.[0];
+        if (!account) { setStatusMsg({ type: "error", text: "The wallet did not return an account." }); return; }
+        const res = await loginWithWallet(account);
+        setStatusMsg(res.success ? null : { type: "error", text: res.error || "Wallet sign-in failed." });
+      } catch (err: any) { setStatusMsg({ type: "error", text: err?.message || "Wallet sign-in was cancelled." }); }
+    };
+    return (
+      <ApiSignedOut statusMsg={statusMsg} emailInput={emailInput} setEmailInput={setEmailInput} passwordInput={passwordInput} setPasswordInput={setPasswordInput}
+        otpInput={otpInput} setOtpInput={setOtpInput} otpSent={otpSent} setOtpSent={setOtpSent} otpSending={otpSending} loading={loading}
+        authMode={authMode as any} setAuthMode={(m) => { setAuthMode(m); setLoginRequires2fa(false); }} loginRequires2fa={loginRequires2fa} cancel2fa={() => { setLoginRequires2fa(false); setLoginChallengeToken(null); }}
+        loginTotpInput={loginTotpInput} setLoginTotpInput={setLoginTotpInput} loginRecoveryInput={loginRecoveryInput} setLoginRecoveryInput={setLoginRecoveryInput}
+        useRecoveryLogin={useRecoveryLogin} setUseRecoveryLogin={setUseRecoveryLogin} loginSubmitting={loginSubmitting}
+        onSendOtp={handleSendOtp} onVerifyOtp={handleVerifyOtp} onPasswordLogin={handlePasswordLogin} onVerify2fa={handleVerifyLogin2fa} onWallet={onWallet} />
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-col font-mono text-slate-200">
