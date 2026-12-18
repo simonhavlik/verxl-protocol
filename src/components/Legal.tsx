@@ -309,7 +309,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 external link — for example Etherscan, Aragon, GitHub, a model provider or a search provider — that
                 third party receives your request and IP address. Search queries and inference prompts are sent to the
                 provider you select; see Section 2.1 for upstream model retention. The market prices on the home page are
-                fetched by our server from Binance's public market-data service, so your browser does not contact Binance.
+                fetched by our server from Kraken's public market data, so your browser does not contact an exchange.
               </p>
             </div>
 
