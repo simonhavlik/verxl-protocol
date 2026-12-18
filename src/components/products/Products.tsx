@@ -257,18 +257,18 @@ const Phone: React.FC<{ p: number }> = ({ p }) => {
           <span className="ml-auto"><Pill c={MACHINE.hue}>{MACHINE.name}</Pill></span>
         </div>
         <div className="flex gap-1 overflow-hidden px-3 py-2">{[["studio-mac", "#b8f6dd"], ["bulbasaur", "#9ab8d9"], ["laptop", "#4c585e"]].map(([n, c], k) => <span key={n} className={`whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[9px] ${k === 0 ? "text-white" : "text-[#65737b]"}`} style={{ borderColor: k === 0 ? `${c}88` : "rgba(255,255,255,.08)" }}>{n}</span>)}</div>
-        <div className="flex flex-1 flex-col justify-end gap-1.5 overflow-hidden px-3 pb-2 [&>*]:shrink-0">
+        <div className="flex min-w-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-3 pb-2 [&>*]:shrink-0">
           {p > 0.08 && <div className="vh-pop ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-[#1d3a30] px-3 py-2 text-[11.5px] leading-[17px] text-white">{ask}</div>}
           {mirror.map((s, k) => (
-            <div key={k} className="vh-pop flex items-center gap-1.5 font-mono text-[9.5px] text-[#8b989e]">
+            <div key={k} className="vh-pop flex min-w-0 items-center gap-1.5 font-mono text-[9.5px] text-[#8b989e]">
               <span className={s.k === "fail" ? "text-[#ff8a8a]" : s.k === "ok" ? "text-[#7ee2b8]" : "text-[#b8f6dd]"}>{s.k === "fail" ? "✗" : s.k === "ok" ? "✓" : s.k === "edit" ? "✎" : s.k === "read" ? "◇" : "▶"}</span>
-              <span className="truncate">{s.k === "fail" || s.k === "ok" ? s.t.slice(2) : `${s.t} ${s.m}`}</span>
+              <span className="min-w-0 truncate">{s.k === "fail" || s.k === "ok" ? s.t.slice(2) : `${s.t} ${s.m}`}</span>
             </div>
           ))}
           {p > 0.86 && <div className="vh-pop max-w-[92%] rounded-2xl rounded-bl-md bg-white/[0.07] px-3 py-2 text-[11.5px] leading-[17px] text-[#dfe7e4]">Fixed and committed. All 214 tests pass.</div>}
         </div>
         <div className="mx-3 mb-4 flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px]">
-          <span className={typing > 0 && typing < 1 ? "text-white" : "text-[#65737b]"}>{typing > 0 && typing < 1 ? typed(ask, typing) : "Message studio-mac"}{typing > 0 && typing < 1 && <span className="vh-caret" />}</span>
+          <span className={`min-w-0 truncate ${typing > 0 && typing < 1 ? "text-white" : "text-[#65737b]"}`}>{typing > 0 && typing < 1 ? typed(ask, typing) : "Message studio-mac"}{typing > 0 && typing < 1 && <span className="vh-caret" />}</span>
           <span className="ml-auto rounded-full bg-[#b8f6dd] p-1 text-[#07110d]"><ArrowRight className="h-2.5 w-2.5" /></span>
         </div>
       </div>
@@ -470,24 +470,28 @@ const PiBand: React.FC = () => {
   const [ref, on] = useInView<HTMLDivElement>();
   const [k, setK] = useState(0);
   useEffect(() => { if (!on) return; let raf = 0; const t0 = performance.now(); const f = (t: number) => { const v = Math.min(1, (t - t0) / 1600); setK(ease(v)); if (v < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [on]);
-  const tools = [["read", "opens a file, or part of it"], ["write", "creates a file"], ["edit", "changes exact lines"], ["bash", "runs anything your shell can"]];
+  const tools = [["read", "opens a file, or part of it"], ["write", "creates a file"], ["edit", "changes exact lines"], ["bash", "runs tests, git, anything your shell can"]];
   return (
     <section ref={ref} className="mx-auto max-w-[1400px] px-5 py-24 sm:px-8">
       <div className="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-14">
         <div className="vh-rv">
           <div className="vh-kicker">Powered by pi</div>
-          <h2 className="vh-h2 mt-4 text-white">The lean agent.<br /><em>Your context is for code.</em></h2>
-          <p className="vh-copy mt-6 max-w-[470px]">Verxl Code runs pi, the open-source coding agent with the smallest footprint we know of. Its instructions and tools fit in about a thousand tokens. Everything else in the window is your project, so cheap and small models code well, and big ones cost less per task.</p>
+          <h2 className="vh-h2 mt-4 text-white">pi needs 1,000 tokens.<br /><em>Your code gets the rest.</em></h2>
+          <p className="vh-copy mt-6 max-w-[470px]">Every request a coding agent sends repeats its instructions and tool definitions, and you pay for them each time. pi's take under 1,000 tokens in total. A single browser MCP server takes 13,700 to 18,000, and pi supports no MCP at all. Fewer tokens per request means lower bills, faster answers, and room in the window for your files, so even small models can do real work.</p>
           <a href="https://github.com/badlogic/pi-mono" target="_blank" rel="noopener" className="mt-6 inline-flex items-center gap-2 font-mono text-[11px] text-[#8b989e] hover:text-white">pi on GitHub ↗</a>
         </div>
         <div className="vh-rv space-y-3" style={{ transitionDelay: ".08s" }}>
           <div className="vh-win p-5">
-            <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[#65737b]"><span>A 128k context window, at the start of a session</span><span className="text-[#b8f6dd]">{Math.round(99 * k)}% free</span></div>
-            <div className="mt-3 flex h-9 overflow-hidden rounded-md border border-white/10 bg-[#06090d]">
-              <div className="flex items-center justify-center bg-[#b8f6dd] font-mono text-[9px] text-[#07110d]" style={{ width: `${Math.max(1.2, 0.8 * k)}%` }} />
-              <div className="vp-free flex flex-1 items-center pl-3 font-mono text-[10.5px] text-[#8b989e]" style={{ opacity: k }}>your code, your files, your conversation</div>
+            <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[#65737b]"><span>Tokens sent with every request, before your code</span><span className="text-[#b8f6dd]">per request</span></div>
+            <div className="mt-4 space-y-3">
+              {([["pi", 1000, "#b8f6dd", "under 1,000"], ["Playwright MCP, 21 tools", 13700, "#8b989e", "13,700"], ["Chrome DevTools MCP, 26 tools", 18000, "#8b989e", "18,000"]] as const).map(([n, v, c, l]) => (
+                <div key={n}>
+                  <div className="flex justify-between font-mono text-[10.5px]"><span className={n === "pi" ? "text-white" : "text-[#8b989e]"}>{n}</span><span style={{ color: c }}>{l}</span></div>
+                  <div className="mt-1 h-2.5 overflow-hidden rounded-sm bg-white/[0.04]"><div className="h-full rounded-sm" style={{ width: `${(v / 18000) * 100 * k}%`, minWidth: k ? 4 : 0, background: c, opacity: n === "pi" ? 1 : 0.45 }} /></div>
+                </div>
+              ))}
             </div>
-            <div className="mt-2 flex items-center gap-2 font-mono text-[10px] text-[#65737b]"><span className="inline-block h-2 w-2 bg-[#b8f6dd]" />pi's instructions and tools · about 1k tokens</div>
+            <div className="mt-3 font-mono text-[9.5px] text-[#4c585e]">Figures from pi's author, Mario Zechner (mariozechner.at, Nov 2025)</div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="vh-win p-5">
@@ -515,7 +519,7 @@ const PiBand: React.FC = () => {
 const Downloads: React.FC<{ os: OS | null }> = ({ os }) => (
   <section id="downloads" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-24 sm:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="vh-rv"><div className="vh-kicker">Download</div><h2 className="vh-h2 mt-4 text-white">Get Verxl.</h2></div>
+      <div className="vh-rv"><div className="vh-kicker">Download</div><h2 className="vh-h2 mt-4 text-white">Download Verxl.</h2></div>
       <div className="vh-rv flex flex-wrap gap-4 font-mono text-[11px] text-[#8b989e]"><span className="text-white">v0.4.0</span><a href={REL} target="_blank" rel="noopener" className="hover:text-white">Release notes ↗</a><a href={`${REL}/download/SHA256SUMS`} target="_blank" rel="noopener" className="hover:text-white">SHA-256 checksums ↗</a><a href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener" className="hover:text-white">Source ↗</a></div>
     </div>
     <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -584,8 +588,8 @@ export const Products: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
         <div className="mx-auto max-w-[1400px] px-5 pb-16 pt-14 sm:px-8 lg:pt-20">
           <div className="vh-fade font-mono text-[11px] uppercase tracking-[0.24em] text-[#b8f6dd]/80">Verxl for macOS · Windows · Linux · Android</div>
           <h1 className="vh-h1 vp-h1 mt-5 text-white">
-            <span className="l"><span>One app.</span></span>
-            <span className="l"><span className="text-[#6f7d83]">Every model.</span></span>
+            <span className="l"><span>Chat, code, share.</span></span>
+            <span className="l"><span className="text-[#6f7d83]">One app, every model.</span></span>
           </h1>
           <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
             <p className="vh-fade max-w-[640px] text-[17px] leading-7 text-[#a9b6b2] sm:text-[19px] sm:leading-8" style={{ animationDelay: ".3s" }}>
@@ -616,7 +620,7 @@ export const Products: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
         </div>
       </section>
 
-      <PScene id="code" wideArt secs={13} kicker="Code · powered by pi" title={<>Text it from the train.<br /><em>It codes on your desk.</em></>}
+      <PScene id="code" wideArt secs={13} kicker="Code · powered by pi" title={<>Code from your phone.<br /><em>It runs on your computer.</em></>}
         copy={<>Verxl Code runs pi in a folder on your own computer. Your phone sends the message; your desktop reads, edits, runs the tests and commits. You watch every step live, from anywhere.</>}
         ctas={<><Main /><button type="button" onClick={() => document.getElementById("pi")?.scrollIntoView({ behavior: "smooth" })} className="vh-ghost">Why pi</button></>}>
         {(p) => (
@@ -632,7 +636,7 @@ export const Products: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
 
       <div id="pi" className="scroll-mt-16"><PiBand /></div>
 
-      <PScene id="share" flip secs={12} kicker="Share" title={<>Your graphics card<br /><em>has a night job.</em></>}
+      <PScene id="share" flip secs={12} kicker="Share" title={<>Share your GPU.<br /><em>Earn 95% of every token.</em></>}
         copy={<>Verxl looks at your hardware and shows the models that fit. Download one, flip the switch, go to bed. People across Verxl call it while you're away, and you're paid per token at the market price. You keep 95%.</>}
         side={<div className="mt-7 grid max-w-[470px] grid-cols-3 gap-px overflow-hidden rounded-lg border border-white/10 bg-white/10 font-mono">{[["95%", "of every token to you"], ["Market", "price, set by sharers"], ["Away", "only, if you want"]].map(([a, b]) => <div key={a} className="bg-[#05070b] p-3"><div className="text-[18px] text-white">{a}</div><div className="mt-1 text-[10px] leading-4 text-[#65737b]">{b}</div></div>)}</div>}
         ctas={<><Main /><a href="/share#market" className="vh-ghost">See the market</a></>}>
@@ -641,13 +645,13 @@ export const Products: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
 
       <MarketBand />
 
-      <PScene id="chat" secs={11} kicker="Chat" title={<>Every model.<br /><em>Nothing readable on our side.</em></>}
+      <PScene id="chat" secs={11} kicker="Chat" title={<>Every model in one chat.<br /><em>Encrypted on your device.</em></>}
         copy={<>Open the picker and every model is there, with live prices: official ones, Verxl's own GPU, models people share, your own routes. Each message is encrypted on your device before it leaves, and our server keeps only ciphertext.</>}
         ctas={<><Main /><button type="button" onClick={() => onNavigate("chat")} className="vh-ghost">Try it in the browser</button></>}>
         {(p) => <Chrome title="Verxl — Chat"><ChatPanel p={p} tall /></Chrome>}
       </PScene>
 
-      <PScene id="routes" flip secs={9} kicker="Routes" title={<>Your subscriptions.<br /><em>One key, never down.</em></>}
+      <PScene id="routes" flip secs={9} kicker="Routes" title={<>Use the plans you pay for.<br /><em>The next one answers if one fails.</em></>}
         copy={<>Sign in with your ChatGPT plan, add the keys you already pay for, put them in order. When one is rate-limited or down, the next answers and your app never notices. The calls leave from your own computer.</>}
         ctas={<><Main /><a href="/byok" className="vh-ghost">How routes work</a></>}>
         {(p) => <Chrome title="Verxl — Routes"><RoutePanel p={p} tall /></Chrome>}
@@ -658,7 +662,7 @@ export const Products: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
 
       <section className="relative overflow-hidden border-t border-white/[0.06] py-28 text-center">
         <div className="vp-glow bottom" aria-hidden />
-        <h2 className="vh-rv vh-h2 text-white">Put it on your desk.</h2>
+        <h2 className="vh-rv vh-h2 text-white">Install once.<br /><em>Sign in everywhere.</em></h2>
         <p className="vh-rv mx-auto mt-5 max-w-[520px] text-[17px] leading-7 text-[#a9b6b2]">One download. Chat, Code and Share, signed in on every device you own.</p>
         <div className="vh-rv mt-9 flex flex-wrap justify-center gap-3"><Main big /><a href="#downloads" className="vh-ghost">All platforms</a></div>
       </section>
