@@ -1,5 +1,18 @@
-import { CORS_HEADERS } from "../lib/auth";
+import { CORS_HEADERS, verifySessionToken } from "../lib/auth";
 import { db } from "../lib/db";
+import { isAdmin } from "../lib/routing";
+
+// Provider payouts: Verxl paying the operators it buys compute from. Only the operator who owns a provider (or an
+// admin) can see its earnings or ask for a payout, and money only ever goes to the payout address saved on that
+// provider, never to an address named in the request.
+const deny = (error: string, status: number) => new Response(JSON.stringify({ error }), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+async function caller(request: Request): Promise<{ id: string; admin: boolean } | Response> {
+  const h = request.headers.get("Authorization") || "";
+  if (!h.startsWith("Bearer ")) return deny("Sign in first.", 401);
+  const payload: any = await verifySessionToken(h.slice(7).trim()).catch(() => null);
+  if (!payload || !payload.sub) return deny("Your session has expired. Sign in again.", 401);
+  return { id: String(payload.sub), admin: await isAdmin(String(payload.sub)).catch(() => false) };
+}
 
 interface Env {}
 
@@ -10,10 +23,13 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 // GET /api/provider/payout?provider_id=...
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { request } = context;
+  const me = await caller(request);
+  if (me instanceof Response) return me;
   const url = new URL(request.url);
   const providerId = url.searchParams.get("provider_id");
 
   if (!providerId) {
+    if (!me.admin) return deny("Pass provider_id.", 400);
     // Return all providers summary
     const allProviders = await db.prepare(
       "SELECT id, name, payout_address, total_earned_usd, pending_payout_usd, created_at FROM providers"
@@ -26,12 +42,12 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   }
 
   const provider = await db.prepare(
-    "SELECT id, name, payout_address, total_earned_usd, pending_payout_usd, created_at FROM providers WHERE id = ?"
+    "SELECT id, name, user_id, payout_address, total_earned_usd, pending_payout_usd, created_at FROM providers WHERE id = ?"
   )
     .bind(providerId)
-    .first();
+    .first<any>();
 
-  if (!provider) {
+  if (!provider || (!me.admin && provider.user_id !== me.id)) {
     return new Response(
       JSON.stringify({ error: `Provider '${providerId}' not found in registry.` }),
       { status: 404, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
@@ -58,6 +74,8 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 // POST /api/provider/payout
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request } = context;
+  const me = await caller(request);
+  if (me instanceof Response) return me;
 
   let body: any;
   try {
@@ -71,7 +89,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const providerId = typeof body.provider_id === "string" ? body.provider_id.trim() : "";
   const requestedAmount = typeof body.amount_usd === "number" ? body.amount_usd : parseFloat(body.amount_usd);
-  const payoutAddress = typeof body.payout_address === "string" ? body.payout_address.trim() : "";
 
   if (!providerId) {
     return new Response(JSON.stringify({ error: "provider_id is required" }), {
@@ -90,12 +107,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
   }
 
-  // 1. Look up provider in Charizard PostgreSQL
+  // 1. Look up the provider
   const provider = await db.prepare(
-    "SELECT id, name, payout_address, pending_payout_usd, total_earned_usd FROM providers WHERE id = ?"
+    "SELECT id, name, user_id, payout_address, pending_payout_usd, total_earned_usd FROM providers WHERE id = ?"
   )
     .bind(providerId)
     .first<{
+      user_id: string | null;
       id: string;
       name: string;
       payout_address: string;
@@ -103,9 +121,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       total_earned_usd: number;
     }>();
 
-  if (!provider) {
+  if (!provider || (!me.admin && provider.user_id !== me.id)) {
     return new Response(
-      JSON.stringify({ error: `Provider '${providerId}' not registered.` }),
+      JSON.stringify({ error: `Provider '${providerId}' not found under your account.` }),
       { status: 404, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
     );
   }
@@ -120,10 +138,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
   }
 
-  const destinationAddress = payoutAddress || provider.payout_address;
-  if (!destinationAddress || !destinationAddress.startsWith("0x") || destinationAddress.length !== 42) {
+  const destinationAddress = String(provider.payout_address || "");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(destinationAddress)) {
     return new Response(
-      JSON.stringify({ error: "Valid Ethereum/Arbitrum payout address required (0x...)" }),
+      JSON.stringify({ error: "Save a payout address (0x…) on this provider first, under API → Sharing." }),
       { status: 400, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
     );
   }
@@ -135,11 +153,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const payoutId = `pay_${crypto.randomUUID()}`;
 
   // 3. Atomically update provider pending balance & insert payout record
-  await db.prepare(
-    "UPDATE providers SET pending_payout_usd = pending_payout_usd - ? WHERE id = ?"
+  // deduct only if the balance still covers it, so two requests at once can't both be paid
+  const taken = await db.prepare(
+    "UPDATE providers SET pending_payout_usd = pending_payout_usd - ? WHERE id = ? AND pending_payout_usd >= ? RETURNING id"
   )
-    .bind(requestedAmount, providerId)
-    .run();
+    .bind(requestedAmount, providerId, requestedAmount)
+    .first();
+  if (!taken) return deny("Your available balance changed. Reload and try again.", 409);
 
   await db.prepare(
     "INSERT INTO payout_requests (id, provider_id, recipient_address, amount_usd, status, created_at) VALUES (?, ?, ?, ?, 'QUEUED', CURRENT_TIMESTAMP)"

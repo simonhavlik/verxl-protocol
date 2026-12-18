@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Scale, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
-const LEGAL_VERSION = "2026-10-31";
+const LEGAL_VERSION = "2026-12-18";
 
 type GateStatus = "idle" | "checking" | "required" | "accepted" | "error";
 

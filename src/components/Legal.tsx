@@ -416,7 +416,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 Terms of Service & Disclaimer of Liability
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
-                Last Updated: October 31, 2026 · Governing Law: Czech Republic (EU)
+                Last Updated: December 18, 2026 · Governing Law: Czech Republic (EU)
               </div>
             </div>
             <span className="text-[10px] text-[#e9c98a] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 rounded-lg font-mono">
@@ -429,10 +429,10 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
             <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-3 text-[#e9c98a] text-xs space-y-1 font-mono">
               <div className="font-medium flex items-center gap-1.5 text-[#e9c98a]">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-[#e9c98a]" />
-                <span>Critical Notice: Software Protocol Only — No Fiduciary Duty; the Operator Holds Settlement Balances</span>
+                <span>Notice: prepaid credit, not a financial service</span>
               </div>
               <p className="text-[11px] leading-relaxed">
-                Verxl Protocol is an open-source decentralized clearing software router. By interacting with the smart contracts, APIs or website, you acknowledge that compute clearing is software-driven, that balances are held by the operator and credited to your account, and that you are at least 18 years old. You assume all operational, financial and technological risks.
+                Verxl Protocol is an open-source decentralized clearing software router. By interacting with the smart contracts, APIs or website, you acknowledge that USDC you pay is a prepayment to Verxl for its services, turned into credit on your account (section 11), and that you are at least 18 years old. You assume all operational, financial and technological risks.
               </p>
             </div>
 
@@ -446,9 +446,9 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 Verxl Protocol provides a decentralized technical coordination switch connecting autonomous AI developers with independent compute clusters. Verxl Protocol:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
-                <li>Does <strong>not</strong> own, operate, or maintain third-party GPU clusters or hardware servers.</li>
+                <li>Runs some models on its own hardware and buys the rest from independent providers, whom it pays for the calls they answer.</li>
                 <li>Does <strong>not</strong> act as a broker, financial advisor, bank, exchange or investment firm.</li>
-                <li>Receives settlement funds into an operator-controlled protocol settlement account and credits them to an internal balance; it does not hold user funds in an immutable or smart-contract vault.</li>
+                <li>Sells its services for prepaid credit bought in USDC (section 11); it does not hold crypto-assets on anyone's behalf.</li>
                 <li>Charges a fixed 50 basis point (0.5%) protocol fee on inference volume; the fee is settled through the same account.</li>
               </ul>
             </div>
@@ -567,7 +567,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 rights that cannot be waived. Digital services are supplied immediately upon your request. By starting
                 a paid inference request, you request immediate performance and acknowledge that, to the extent permitted
                 by law, the statutory 14-day withdrawal right for distance contracts does not apply once the digital
-                service has been fully performed. This does not affect your rights in respect of defective digital
+                service has been fully performed. Credit you bought but haven't used can be refunded under section 11. This does not affect your rights in respect of defective digital
                 content or services. Complaints can be sent to <code className="text-[#b8f6dd]">support@verxl.com</code>;
                 we will respond within 30 days.
               </p>
@@ -593,19 +593,34 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
             <div className="space-y-1.5">
               <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
                 <span className="text-[#b8f6dd]">11.</span>
-                <span>Fees, Payments, Balances & Custody of Settlement Funds</span>
+                <span>Prices, Prepaid Credit, Refunds and Provider Payouts</span>
               </h2>
               <p>
-                The protocol clearing fee is 50 basis points (0.5%) of the applicable compute charge, unless a model
-                page states otherwise. Payments are made in USDC on Arbitrum to the published settlement address. USDC
-                received is credited to your internal balance and is held by the operator until it is spent on
-                inference or a payout is made; it is not held in a smart contract and no on-chain claim is created in
-                your favour. There is no self-service withdrawal function: return of an unused balance requires a
-                manual request to <code className="text-[#b8f6dd]">support@verxl.com</code> and is not guaranteed. We
-                never take possession of your wallet or your private keys. Blockchain transactions are irreversible;
-                network fees are separate. You are responsible for any taxes applicable to you. Except where mandatory
-                law requires otherwise, consumed compute and clearing fees are non-refundable. You are responsible for
-                complying with sanctions, export-control and local law in your jurisdiction.
+                <strong>Prices.</strong> You pay the price shown for each model, which includes Verxl's fee of 0.5% of
+                the compute charge unless a model page states otherwise.
+                <br /><br />
+                <strong>Paying in USDC buys prepaid credit.</strong> When you send USDC on Arbitrum to Verxl's published
+                payment address, you pay Verxl for its services in advance. Verxl becomes the owner of the USDC and adds
+                credit to your account at 1 USD of credit for 1 USDC received. Credit is a prepayment for Verxl's
+                services and nothing else. It is not a deposit, not electronic money and not a crypto-asset, earns no
+                interest, can't be sent to another account and can't be exchanged for crypto-assets. Verxl does not
+                keep crypto-assets for you and does not transfer crypto-assets on your behalf. We never take possession
+                of your wallet or your private keys.
+                <br /><br />
+                <strong>Refunds.</strong> You can ask for a refund of credit you haven't used by writing to{" "}
+                <code className="text-[#b8f6dd]">support@verxl.com</code>, for example when you close your account,
+                when the service failed you, or under your statutory rights as a consumer. A refund is paid in USDC on
+                Arbitrum to the wallet the original payment came from, less the network fee, within 30 days. Credit used
+                for calls that were answered isn't refundable except where the law requires it.
+                <br /><br />
+                <strong>Provider payouts.</strong> People and companies who serve models through Verxl are Verxl's
+                suppliers. Verxl buys their compute and pays them for calls they answered, from its own funds, to the
+                payout address saved on their provider account. Earnings from sharing a computer are added to the
+                sharer's credit.
+                <br /><br />
+                Blockchain transactions are irreversible and network fees are separate. You are responsible for any
+                taxes that apply to you and for complying with sanctions, export-control and local law in your
+                jurisdiction.
               </p>
             </div>
 
@@ -691,19 +706,20 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
             <div className="space-y-1.5">
               <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
                 <span className="text-[#b8f6dd]">1.</span>
-                <span>Scope of MiCA and the Current Settlement Model</span>
+                <span>Scope of MiCA and how Verxl takes payment</span>
               </h2>
               <p>
                 MiCA applies to the crypto-asset services listed in Article 3(1)(16) of Regulation (EU) 2023/1114 and requires authorisation under Article 59 to provide them within the Union. Two of those services are relevant to any platform that keeps a prepaid balance and pays compute providers: <em>custody and administration of crypto-assets on behalf of clients</em>, and <em>transfer services for crypto-assets on behalf of clients</em>.
               </p>
               <p>
-                Recital 22 excludes only services that are provided in a <em>fully decentralised manner without any intermediary</em>. Verxl does not rely on that exclusion for the current settlement path, because that path has an identified operator, a protocol fee and an operator-controlled settlement account.
+                Verxl provides neither. It sells its own service, access to AI models, and accepts USDC as payment for it, as any merchant may. USDC you pay becomes Verxl's own money and buys prepaid credit at 1 USD per 1 USDC (Terms, section 11). Verxl does not keep crypto-assets for its users and does not move crypto-assets on their behalf.
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
-                <li><strong>Settlement account, not a vault:</strong> funds transferred to the protocol settlement account are credited to an internal balance. That balance is a claim against the operator, not an on-chain asset, and it is not covered by any deposit guarantee or investor compensation scheme.</li>
+                <li><strong>Prepaid credit:</strong> credit can only be spent on Verxl's services. It can't be sent to another account or exchanged for crypto-assets, and it is not covered by any deposit guarantee or investor compensation scheme. Unused credit can be refunded on request, only to the wallet that paid for it.</li>
+                <li><strong>Provider payouts:</strong> compute providers are Verxl's suppliers. Verxl pays them from its own funds for the calls they answered, to the payout address saved on their provider account.</li>
                 <li><strong>No trading or exchange service:</strong> Verxl does not operate a trading platform, does not exchange crypto-assets for funds with clients, and does not execute client orders.</li>
                 <li><strong>Testnet token:</strong> $VRXL is an experimental utility and governance token deployed on Ethereum Sepolia. It has no market value, is not listed on any trading venue and is not offered for sale.</li>
-                <li><strong>Direction of travel:</strong> the protocol is being moved to direct settlement, in which the requesting user pays the compute provider without an operator holding client funds, and authorisation will be obtained wherever the resulting activity requires it.</li>
+                <li><strong>Review:</strong> if Verxl ever adds a service that keeps or transfers crypto-assets for users, it will first obtain the authorisation that service requires.</li>
               </ul>
               <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] text-[10.5px] font-mono text-slate-400 space-y-1 mt-2">
                 <div className="text-white font-medium">Important Jurisdictional Separation: MiCA vs. Data Privacy (GDPR / AI Act)</div>

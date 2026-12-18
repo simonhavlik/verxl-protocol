@@ -44,7 +44,7 @@ export const CommandPalette: React.FC = () => {
     { title: "API overview", group: "Go to", hint: "Balance, quickstart", words: "console developer dashboard", run: () => go("/console#overview") },
     { title: "API keys", group: "Go to", hint: "Create, rename, revoke", words: "key token secret create new", run: () => go("/console#keys") },
     { title: "Usage", group: "Go to", hint: "Recent calls and cost", words: "history logs tokens spend calls", run: () => go("/console#usage") },
-    { title: "Billing", group: "Go to", hint: "Balance, add funds, withdraw", words: "usdc deposit money pay payout funds", run: () => go("/console#billing") },
+    { title: "Billing", group: "Go to", hint: "Credit, add funds, refunds", words: "usdc deposit money pay payout funds", run: () => go("/console#billing") },
     { title: "Routes", group: "Go to", hint: "Your providers, keys and fallbacks", words: "chatgpt plan openrouter byok provider fallback chain", run: () => go("/routes") },
     { title: "Share your computer", group: "Go to", hint: "Earn 95% per token", words: "share gpu ollama earn host", run: () => go("/share") },
     { title: "Models", group: "Go to", hint: "Every model and its price", words: "registry catalogue catalog list price context", run: () => go("/registry") },
@@ -58,7 +58,7 @@ export const CommandPalette: React.FC = () => {
     { title: "Change password", group: "Settings", words: "password security", run: () => go("/console#security") },
     { title: "Add or change email", group: "Settings", words: "email otp recovery", run: () => go("/console#security") },
     { title: "Add funds", group: "Settings", words: "deposit usdc top up balance", run: () => go("/console#billing") },
-    { title: "Withdraw earnings", group: "Settings", words: "payout withdraw provider earnings", run: () => go("/console#billing") },
+    { title: "Request a provider payout", group: "Settings", words: "payout withdraw provider earnings", run: () => go("/console#billing") },
     { title: "Sharing endpoints", group: "Settings", hint: "Serve models from a server or URL", words: "provider node endpoint bridge", run: () => go("/console#provide") },
 
     ...(user
