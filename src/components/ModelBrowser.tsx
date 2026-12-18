@@ -2,6 +2,7 @@
 // what it can do and what it costs, with the price history where there is one. Used as the model picker in Chat and
 // Code (modal) and as the model list on the Registry page (inline).
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X, Check, Copy, Users, Cpu, ShieldCheck, Server, Route as RouteIcon, Sparkles } from "lucide-react";
 import { PriceChart, Spark } from "./SharePage";
 import { isTempDisabled, TEMP_DISABLED_LABEL } from "../lib/tempModels";
@@ -256,7 +257,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
   );
 
   if (mode === "page") return <div className="overflow-hidden rounded-[4px] border border-white/10 bg-[#0a0f14]">{body}</div>;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }} role="dialog" aria-modal="true" aria-label="Choose a model">
       <div className="flex h-[min(820px,92vh)] w-full max-w-[1180px] flex-col overflow-hidden rounded-[8px] border border-white/[0.12] bg-[#0a0f14] shadow-[0_40px_120px_-20px_rgba(0,0,0,.9)]">
         <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2.5">
@@ -274,7 +275,8 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
