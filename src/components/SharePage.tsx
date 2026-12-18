@@ -373,8 +373,8 @@ export const SharePage: React.FC = () => {
         </div>
         <dl className="mt-9 grid grid-cols-2 gap-px overflow-hidden border border-white/10 bg-white/10 sm:grid-cols-4">
           {[
-            ["Sharing now", market ? String(sharingNow) : "…", "computers online"],
-            ["Models live", market ? String(modelsLive) : "…", `of ${LOCAL_MODELS.length} in the catalogue`],
+            ["Sharing now", !market ? "…" : sharingNow ? String(sharingNow) : "None yet", market && !sharingNow ? "be the first to share" : "computers online"],
+            ["Models", market && modelsLive ? `${modelsLive} live` : String(LOCAL_MODELS.length), market && modelsLive ? `of ${LOCAL_MODELS.length} in the catalogue` : "in the catalogue, ready to share"],
             ["Cheapest now", cheapest ? usd(cheapest.best_out) : "—", cheapest ? `${cheapest.name} · per 1M out` : "per 1M output tokens"],
             ["Your cut", "95%", "verxl keeps 5%"],
           ].map(([k, v, s]) => (
