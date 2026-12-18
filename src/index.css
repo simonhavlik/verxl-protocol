@@ -1210,3 +1210,20 @@ td, th, .tabular, .font-mono {
 @media (prefers-reduced-motion: reduce) {
   .product-view { animation: none; }
 }
+
+/* playground answer: readable markdown */
+.vp-md p { margin: 0 0 .9em; }
+.vp-md h1, .vp-md h2, .vp-md h3 { color: #fff; font-weight: 600; letter-spacing: -.02em; margin: 1.3em 0 .5em; }
+.vp-md h1 { font-size: 1.35em; } .vp-md h2 { font-size: 1.2em; } .vp-md h3 { font-size: 1.05em; }
+.vp-md ul, .vp-md ol { margin: 0 0 .9em; padding-left: 1.3em; } .vp-md ul { list-style: disc; } .vp-md ol { list-style: decimal; }
+.vp-md li { margin: .25em 0; } .vp-md strong { color: #fff; }
+.vp-md code { font-family: "JetBrains Mono", monospace; font-size: .88em; background: rgba(255,255,255,.06); padding: .1em .35em; border-radius: 4px; }
+.vp-md pre { background: #080b10; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 0 0 1em; }
+.vp-md pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.6; }
+.vp-md table { width: 100%; border-collapse: collapse; margin: 0 0 1em; font-size: .92em; } .vp-md th, .vp-md td { border: 1px solid rgba(255,255,255,.08); padding: 6px 10px; text-align: left; }
+.vp-md a { color: #b8f6dd; text-decoration: underline; text-underline-offset: 3px; }
+.vp-md blockquote { border-left: 2px solid rgba(255,255,255,.15); padding-left: 1em; color: #a9b6b2; }
+.vp-shimmer { background: linear-gradient(90deg, #65737b 0%, #eef3f1 50%, #65737b 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: vp-shim 1.6s linear infinite; }
+@keyframes vp-shim { to { background-position: -200% 0; } }
+.vh-caret::after { content: ""; display: inline-block; width: 7px; height: 1.05em; margin-left: 2px; vertical-align: -2px; background: #b8f6dd; animation: vh-blink 1s steps(1) infinite; }
+@keyframes vh-blink { 50% { opacity: 0; } }

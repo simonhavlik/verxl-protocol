@@ -12,7 +12,7 @@ import {
 import { INITIAL_PROVIDERS, INITIAL_AUDIT_LOGS } from "../data/mockData";
 import { ProductGlassRail } from "./ProductGlassRail";
 import { ButtonColorful } from "./ui/button-colorful";
-const Playground = lazy(() => import("./Playground").then((m) => ({ default: m.Playground })));
+const Playground = lazy(() => import("./PlaygroundLegacy").then((m) => ({ default: m.Playground })));
 const RouteMap = lazy(() => import("./RouteMap").then((m) => ({ default: m.RouteMap })));
 const EfficiencyFrontier = lazy(() => import("./EfficiencyFrontier").then((m) => ({ default: m.EfficiencyFrontier })));
 const MarketRail = lazy(() => import("./MarketRail").then((m) => ({ default: m.MarketRail })));
