@@ -132,6 +132,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.06] bg-[#b8f6dd]/[0.04] px-5 py-2 text-[12.5px] text-[#a9b6b2]">
               <span>Free without an account: <span className="text-white">{models?.find((m) => m.id === demo)?.name || demo}</span>, 40 requests every 10 minutes.</span>
               <a href="/api" className="text-[#b8f6dd] hover:underline">Sign in for every model →</a>
+              <span className="basis-full text-[11px] text-[#65737b]">Free demo messages and answers are stored for up to 12 months to stop abuse. <a href="/privacy" className="underline hover:text-white">Privacy</a></span>
             </div>
           )}
 

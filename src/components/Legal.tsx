@@ -101,11 +101,11 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 Verxl Protocol Privacy Policy
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
-                Effective Date: October 31, 2026 · Designed for Regulation (EU) 2016/679 (GDPR)
+                Effective Date: December 18, 2026 · Designed for Regulation (EU) 2016/679 (GDPR)
               </div>
             </div>
             <span className="text-[10px] text-emerald-400 border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 rounded-[2px] font-mono">
-              Zero Persistent Prompt Logging
+              No Prompt Logging for Signed-In Traffic
             </span>
           </div>
 
@@ -135,10 +135,10 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 <span>Core Architectural Principle: Zero Prompt Retention</span>
               </h2>
               <p>
-                Verxl Protocol is architecturally engineered on a <strong>stateless in-transit routing paradigm</strong>. When a client application dispatches prompts or completion requests to the routing endpoint (<code className="text-cyan-300">api.verxl.com/v1/chat/completions</code>), the payload is processed strictly in volatile random-access memory (RAM) across edge nodes:
+                Verxl Protocol is architecturally engineered on a <strong>stateless in-transit routing paradigm</strong>. When a client application dispatches prompts or completion requests to the routing endpoint (<code className="text-cyan-300">verxl.com/v1/chat/completions</code>), the payload is processed strictly in volatile random-access memory (RAM) across edge nodes:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
-                <li><strong>No Disk Persistence:</strong> Raw prompt content, system instructions, and completion tokens are streamed in-flight and are never written to hard drives, persistent storage, or telemetry archives.</li>
+                <li><strong>No Disk Persistence:</strong> For signed-in API requests, raw prompt content, system instructions and completion tokens are streamed in-flight and are not written to disk or telemetry archives. Saved chats are stored only as envelopes encrypted in your browser. The one exception is the free demo without an account, described under the data we collect.</li>
                 <li><strong>No Machine Learning Training:</strong> Neither Verxl Protocol nor its edge routers harvest, store, or reuse user prompts to train or fine-tune neural networks or commercial AI models.</li>
                 <li><strong>Autonomous Edge Clearing:</strong> Only deterministic metadata (token counts, timestamp, fee calculation in basis points) is registered to our transaction ledger on Charizard PostgreSQL to settle provider balances.</li>
               </ul>
@@ -206,6 +206,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 with a key held by the service so it can be returned to your account on another device and used by the
                 search proxy; it is not used for any other purpose. Chat message content is different: it is encrypted
                 in your browser and cannot be decrypted by the service.
+              </p>
+              <p>
+                <strong>Free demo (no account):</strong> when you use the free demo without signing in, we store the
+                message you sent, the answer, the model, your IP address, the approximate location derived from it
+                (country, region, city), the browser user agent and the referring site. We keep this to stop abuse of
+                the free tier and to fix failures (legitimate interest, Art. 6(1)(f) GDPR). It is deleted after 12
+                months. Signed-in API and chat traffic is not stored this way. If you do not want this, sign in or do
+                not use the demo, and you can ask us to delete your demo records at support@verxl.com.
               </p>
               <p>
                 <strong>Legal acceptance records:</strong> your confirmation that you are 18+, the Terms/Privacy
@@ -300,7 +308,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 may receive your IP address and wallet address under MetaMask's own privacy policy. When you follow an
                 external link — for example Etherscan, Aragon, GitHub, a model provider or a search provider — that
                 third party receives your request and IP address. Search queries and inference prompts are sent to the
-                provider you select; see Section 2.1 for upstream model retention.
+                provider you select; see Section 2.1 for upstream model retention. The market prices on the home page are
+                fetched by our server from Binance's public market-data service, so your browser does not contact Binance.
               </p>
             </div>
 
