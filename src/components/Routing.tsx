@@ -215,7 +215,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                 <span className="text-[12.5px] text-[#F3F6F5]">{t}</span>
               </div>
               <p className="text-[11px] text-[#8B989E] mt-1.5 leading-relaxed">{d}</p>
-              {act && <button type="button" className={`${C.btn} mt-2 bg-[#B8F6DD] text-[#070A0F] border-[#B8F6DD] hover:text-[#070A0F]`} onClick={act}>{n === "1" ? "Add a provider" : "Create a route"}</button>}
+              {act && <button type="button" className="mt-2 px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9]" onClick={act}>{n === "1" ? "Add a provider" : "Create a route"}</button>}
             </li>
           ))}
         </ol>
@@ -474,7 +474,7 @@ const ProviderEditor: React.FC<{
       {!isVerxl && <input className={`${C.input} w-full`} type="password" autoComplete="off" placeholder={provider?.has_key ? `key ••${provider.key_last4} (type to replace)` : pre?.key_optional ? "API key (optional)" : "API key"} value={key} onChange={(e) => setKey(e.target.value)} />}
       {!isVerxl && (
         <div className="flex items-center gap-1" title="Your own caps, so a free account isn't overused">
-          <span className={C.label}>caps</span>
+          <span className={`${C.label} whitespace-nowrap`}>optional limits</span>
           {(["per_min", "per_hour", "per_day"] as const).map((c) => (
             <input key={c} className={`${C.input} w-full`} inputMode="numeric" placeholder={c === "per_min" ? "/min" : c === "per_hour" ? "/h" : "/day"} value={caps[c]}
               onChange={(e) => setCaps((x) => ({ ...x, [c]: e.target.value.replace(/\D/g, "") }))} />
@@ -483,7 +483,7 @@ const ProviderEditor: React.FC<{
       )}
       {pre?.note && !provider && <p className="text-[10px] text-[#65737B]">{pre.note}</p>}
       <div className="flex gap-1.5">
-        <button type="button" className={`${C.btn} bg-[#5F8A7A] text-[#070A0F] border-[#5F8A7A]`} disabled={busy} onClick={save}>{provider ? "Save" : "Add"}</button>
+        <button type="button" className="px-3 py-1 text-[10px] font-mono uppercase tracking-[0.1em] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40" disabled={busy} onClick={save}>{provider ? "Save" : `Add ${pre?.name || "provider"}`}</button>
         {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
         <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
       </div>
