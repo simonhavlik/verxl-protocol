@@ -1,8 +1,10 @@
-# Shared models are checked before anyone gets them
-**Only the official Ollama can share.** Before a model goes out, the app checks the program answering on Ollama's port. On macOS it must be Ollama.app signed by Ollama; on Windows, Ollama signed by Ollama Inc. On Linux, the official install from ollama.com at a released version. Homebrew and self-built Ollama can't share. A KV cache squeezed below 8 bits doesn't pass either.
+# Verxl now updates itself
+**Automatic updates.** The app checks for a new version a minute after it starts and every six hours. It downloads the build for your computer, checks it against the release's SHA-256 checksums and installs it once nothing is running through it: no shared answer in progress and no Code turn. Then it restarts. The tray menu shows the version and has Check for updates.
 
-**Only the published model can share.** Each shared model is compared with what ollama.com publishes for its tag: same weights, same default settings, same template. Weight files are hashed once and their size is checked every 20 seconds. Copies made on this computer, renamed models, Ollama Cloud models and outdated downloads aren't offered, and the Share page says why, with the fix.
+**Your devices on the Share page.** The app now reports its version and why it is or isn't sharing: off, waiting until you're away, a model still being checked, Ollama not running, or an app that needs updating. verxl.com/share shows this for each of your computers and refreshes every few seconds.
 
-**Everyone serving a model serves the same files.** Verxl sends a request only to computers whose model passed, and only when their files match what most people sharing that model run. Older versions of the app no longer share; update to keep earning.
+**Faster status.** With "Only when I'm away" on, the app notices you leaving or coming back within seconds instead of on the next 20-second check, and a change you make shows up in the market right away.
 
-Desktop builds are unsigned. macOS: open once, then System Settings → Privacy & Security → Open Anyway. Windows: SmartScreen may warn.
+**Install from the terminal.** `curl -fsSL https://verxl.com/install.sh | bash` on macOS and Linux, `irm https://verxl.com/install.ps1 | iex` in PowerShell on Windows. Both check the SHA-256 before installing.
+
+Copies older than 0.4.2 can't update themselves, so install this version once by hand or with the command above.

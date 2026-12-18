@@ -520,7 +520,7 @@ const Downloads: React.FC<{ os: OS | null }> = ({ os }) => (
   <section id="downloads" className="mx-auto max-w-[1400px] scroll-mt-20 px-5 py-24 sm:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="vh-rv"><div className="vh-kicker">Download</div><h2 className="vh-h2 mt-4 text-white">Download Verxl.</h2></div>
-      <div className="vh-rv flex flex-wrap gap-4 font-mono text-[11px] text-[#8b989e]"><span className="text-white">v0.4.0</span><a href={REL} target="_blank" rel="noopener" className="hover:text-white">Release notes ↗</a><a href={`${REL}/download/SHA256SUMS`} target="_blank" rel="noopener" className="hover:text-white">SHA-256 checksums ↗</a><a href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener" className="hover:text-white">Source ↗</a></div>
+      <div className="vh-rv flex flex-wrap gap-4 font-mono text-[11px] text-[#8b989e]"><span className="text-white">Latest release</span><a href={REL} target="_blank" rel="noopener" className="hover:text-white">Release notes ↗</a><a href={`${REL}/download/SHA256SUMS`} target="_blank" rel="noopener" className="hover:text-white">SHA-256 checksums ↗</a><a href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener" className="hover:text-white">Source ↗</a></div>
     </div>
     <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {BUILDS.map((b, k) => { const mine = b.os === os; return (
@@ -539,12 +539,13 @@ const Downloads: React.FC<{ os: OS | null }> = ({ os }) => (
         </a>
       ); })}
     </div>
+    <InstallCommands os={os || ""} />
     <div className="vh-rv mt-3 flex flex-wrap items-center gap-4 rounded-[14px] border border-white/10 bg-[#080b10] px-6 py-5">
       <Globe className="h-5 w-5 text-[#8b989e]" strokeWidth={1.4} />
       <div className="min-w-0 flex-1"><div className="text-[14px] text-white">iPhone, iPad, anything else</div><div className="text-[12.5px] text-[#8b989e]">The same workspace in the browser. In Safari tap Share, then Add to Home Screen.</div></div>
       <a href="/chat?app=1" className="vh-ghost rounded-full">Open the web app</a>
     </div>
-    <p className="mt-5 max-w-[900px] text-[12px] leading-6 text-[#65737b]">Desktop builds are not code-signed yet, which is why macOS and Windows ask once. Every file has a SHA-256 checksum on the release page. Code runs only in the desktop apps, on your own computer. Android and the web drive it remotely.</p>
+    <p className="mt-5 max-w-[900px] text-[12px] leading-6 text-[#65737b]">Desktop builds are not code-signed yet, which is why macOS and Windows ask once. After installing, the app updates itself. Every file has a SHA-256 checksum on the release page. Code runs only in the desktop apps, on your own computer. Android and the web drive it remotely.</p>
   </section>
 );
 
@@ -684,3 +685,30 @@ const MarketBand: React.FC = () => {
   );
 };
 
+
+// One-line install for people who'd rather use a terminal: downloads the latest release, checks its SHA-256, installs.
+const INSTALL = [
+  { os: "macos", label: "macOS", cmd: "curl -fsSL https://verxl.com/install.sh | bash" },
+  { os: "linux", label: "Linux", cmd: "curl -fsSL https://verxl.com/install.sh | bash" },
+  { os: "windows", label: "Windows", cmd: "irm https://verxl.com/install.ps1 | iex" },
+];
+function InstallCommands({ os }: { os: string }) {
+  const [tab, setTab] = React.useState(INSTALL.some((x) => x.os === os) ? os : "macos");
+  const [copied, setCopied] = React.useState(false);
+  const cur = INSTALL.find((x) => x.os === tab) || INSTALL[0];
+  return (
+    <div className="vh-rv mt-3 rounded-[14px] border border-white/10 bg-[#080b10] px-6 py-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><div className="text-[14px] text-white">Install from the terminal</div><div className="text-[12.5px] text-[#8b989e]">Downloads the latest version, checks its SHA-256 and installs it.</div></div>
+        <div className="flex gap-1">
+          {INSTALL.map((x) => <button key={x.os} type="button" onClick={() => setTab(x.os)} className={`rounded-full px-3 py-1 text-[12px] ${tab === x.os ? "bg-white/10 text-white" : "text-[#8b989e] hover:text-white"}`}>{x.label}</button>)}
+        </div>
+      </div>
+      <div className="mt-4 flex items-center gap-3 rounded-lg border border-white/[0.08] bg-black/40 px-4 py-3">
+        <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-nowrap font-mono text-[13px] text-white">{cur.cmd}</code>
+        <button type="button" onClick={() => { void navigator.clipboard.writeText(cur.cmd); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="shrink-0 text-[12.5px] text-[#b8f6dd] hover:text-white">{copied ? "Copied" : "Copy"}</button>
+      </div>
+      {tab === "windows" && <div className="mt-2 text-[12px] text-[#65737b]">Run it in PowerShell.</div>}
+    </div>
+  );
+}

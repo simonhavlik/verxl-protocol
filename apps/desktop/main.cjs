@@ -5,6 +5,7 @@ const agentHost = require("./agent-host.cjs");
 const { makeNode } = require("./node-egress.cjs");
 const provider = require("./provider.cjs");
 const compliance = require("./compliance.cjs");
+const { makeUpdater } = require("./updater.cjs");
 
 const APP_URL = "https://verxl.com/chat?app=1";
 const ALLOWED_ORIGIN = "https://verxl.com";
@@ -78,7 +79,9 @@ function webAccess() {
 }
 
 let agent = null; // { pi, cwd, token }
+let lastAgentAt = 0, lastServeAt = 0;
 function broadcast(line) {
+  lastAgentAt = Date.now();
   for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:agent-record", line);
   if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ msg: JSON.parse(line) })); } catch {} }
 }
@@ -126,7 +129,7 @@ const served = []; // this session's served calls
 const server = provider.makeServer({
   shared: () => (getSettings().share && getSettings().share.enabled ? getSettings().share.models || [] : []),
   send: (o) => relaySend({ egress: o }),
-  onServed: (x) => { served.unshift({ ...x, at: Date.now() }); served.length = Math.min(served.length, 50); },
+  onServed: (x) => { lastServeAt = Date.now(); served.unshift({ ...x, at: Date.now() }); served.length = Math.min(served.length, 50); },
 });
 let ollamaUp = false, lastProviderState = "";
 function providerState() {
@@ -138,7 +141,8 @@ function providerState() {
   const snap = compliance.snapshot();
   const verified = {};
   for (const m of chosen) { const v = snap.models[m.id]; if (v) verified[m.id] = { ok: v.ok, reason: v.reason, params: v.params, quant: v.quant, ctx: v.ctx, format: v.format, layers_hash: v.layers_hash }; }
-  return { serves: models, available: Boolean(sh.enabled && ollamaUp && models.length && (!sh.idleOnly || idle)), verified, ollama_ok: snap.build.ok };
+  return { serves: models, available: Boolean(sh.enabled && ollamaUp && models.length && (!sh.idleOnly || idle)), verified, ollama_ok: snap.build.ok,
+           enabled: Boolean(sh.enabled), idle_only: Boolean(sh.idleOnly), idle, ollama_running: ollamaUp, chosen: chosen.map((m) => m.id), build_reason: snap.build.ok ? "" : String(snap.build.reason || "") };
 }
 const sharedModels = () => { const sh = getSettings().share || {}; return sh.enabled ? sh.models || [] : []; };
 async function runCompliance(force) {
@@ -154,6 +158,8 @@ async function providerTick(skipCheck) {
   if (key !== lastProviderState) { lastProviderState = key; relaySend({ provider_status: st }); updateTray(); }
 }
 setInterval(() => { void providerTick(); }, 20000).unref?.();
+// idle-only sharing: notice "away" and "back" within seconds, not on the next 20 s tick
+setInterval(() => { const sh = getSettings().share || {}; if (sh.enabled && sh.idleOnly) void providerTick(true); }, 4000).unref?.();
 const progress = (ch, data) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:provider-progress", { ch, ...data }); };
 ipcMain.handle("verxl:provider-info", async (event) => {
   guard(event);
@@ -206,7 +212,7 @@ async function startRelay(token) {
   const ws = new WebSocket(url);
   relay = ws;
   let openedAt = 0;
-  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, node: getSettings().node !== false, ...providerState() })); };
+  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, version: app.getVersion(), node: getSettings().node !== false, ...providerState() })); };
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
@@ -310,6 +316,15 @@ function listSessions(cwd) {
   return out.sort((a, b) => b.mtime - a.mtime).slice(0, 50);
 }
 
+// self-update: see updater.cjs
+const updater = makeUpdater({
+  app, fetchImpl: (url, init) => net.fetch(url, init),
+  isBusy: () => node.busy() > 0 || Date.now() - lastServeAt < 60000 || Date.now() - lastAgentAt < 120000,
+  onState: (st) => { updateTray(); for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:update-state", st); },
+});
+ipcMain.handle("verxl:update-info", (event) => { guard(event); return updater.state(); });
+ipcMain.handle("verxl:update-check", async (event) => { guard(event); return updater.check({ force: true }); });
+
 let tray = null, quitting = false;
 function makeTray() {
   if (tray) return;
@@ -319,6 +334,8 @@ function makeTray() {
     updateTray();
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: "Open Verxl", click: () => showWindow() },
+      { label: `Version ${app.getVersion()}`, enabled: false },
+      { label: "Check for updates", click: () => void updater.check({ force: true }) },
       { type: "separator" },
       { label: "Quit", click: () => { quitting = true; app.quit(); } },
     ]));
@@ -381,6 +398,7 @@ app.whenReady().then(() => {
   const t = loadToken();
   if (t) { void startRelay(t); startAgent({ token: t }).catch(() => {}); }
   if (getSettings().background) makeTray();
+  updater.start();
   if (!process.argv.includes("--hidden") && !app.getLoginItemSettings().wasOpenedAsHidden) createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
