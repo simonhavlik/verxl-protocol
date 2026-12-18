@@ -77,52 +77,66 @@ export const onRequestOptions: PagesFunction<Env> = async () => {
 // Free demo history: one row per demo exchange (question and answer, where it came from), saved once the answer is done.
 let demoTableReady = false;
 type DemoLog = { finish: (response: string | null, outcome: string) => void };
+// The row is written as soon as the request is accepted (outcome "started"), then completed by finish().
+// A visitor who closes the tab mid-answer still leaves the question in the admin log.
 function makeDemoLog(context: any, ip: string, body: any, messages: any[], keyName: string | null = null): DemoLog {
   const request: Request = context.request;
   let done = false;
+  const started: Promise<number | null> = (async () => {
+    try {
+      if (!demoTableReady) {
+        await db.prepare(
+          "CREATE TABLE IF NOT EXISTS verxl.demo_requests (id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), ip text, country text, region text, city text, site text, origin text, user_agent text, model text, prompt text, response text, outcome text)"
+        ).run();
+        await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS response text").run();
+        await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS outcome text").run();
+        await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS key_name text").run();
+        await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS finished_at timestamptz").run();
+        demoTableReady = true;
+      }
+      const cf = ((request as any).cf || {}) as Record<string, any>;
+      const origin = request.headers.get("Origin") || request.headers.get("Referer") || "";
+      let host = "";
+      try { host = new URL(origin).hostname.replace(/^www\./, ""); } catch {}
+      const site = host === "verxl.com" || host.endsWith(".verxl.com") ? "verxl.com"
+        : host === "simonhavlik.com" || host.endsWith(".simonhavlik.com") ? "simonhavlik.com"
+        : host || "unknown";
+      const lastUser = [...messages].reverse().find((m: any) => m && m.role === "user");
+      const c = lastUser?.content;
+      const prompt = (typeof c === "string" ? c : JSON.stringify(c ?? "")).slice(0, 4000);
+      const row = await db.prepare(
+        "INSERT INTO verxl.demo_requests (ip, country, region, city, site, origin, user_agent, model, prompt, outcome, key_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?) RETURNING id"
+      ).bind(
+        ip,
+        request.headers.get("CF-IPCountry") || cf.country || null,
+        cf.region || null,
+        cf.city || null,
+        site,
+        origin.slice(0, 300) || null,
+        (request.headers.get("User-Agent") || "").slice(0, 300) || null,
+        String(body?.model ?? "").slice(0, 100) || null,
+        prompt || null,
+        keyName
+      ).first<{ id: number | string }>();
+      return row ? Number(row.id) : null;
+    } catch (err) {
+      console.error("demo history save failed", err instanceof Error ? err.message : err);
+      return null;
+    }
+  })();
+  context.waitUntil(started);
   return {
     finish(response, outcome) {
       if (done) return;
       done = true;
       context.waitUntil((async () => {
+        const id = await started;
+        if (id == null) return;
         try {
-          if (!demoTableReady) {
-            await db.prepare(
-              "CREATE TABLE IF NOT EXISTS verxl.demo_requests (id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), ip text, country text, region text, city text, site text, origin text, user_agent text, model text, prompt text, response text, outcome text)"
-            ).run();
-            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS response text").run();
-            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS outcome text").run();
-            await db.prepare("ALTER TABLE verxl.demo_requests ADD COLUMN IF NOT EXISTS key_name text").run();
-            demoTableReady = true;
-          }
-          const cf = ((request as any).cf || {}) as Record<string, any>;
-          const origin = request.headers.get("Origin") || request.headers.get("Referer") || "";
-          let host = "";
-          try { host = new URL(origin).hostname.replace(/^www\./, ""); } catch {}
-          const site = host === "verxl.com" || host.endsWith(".verxl.com") ? "verxl.com"
-            : host === "simonhavlik.com" || host.endsWith(".simonhavlik.com") ? "simonhavlik.com"
-            : host || "unknown";
-          const lastUser = [...messages].reverse().find((m: any) => m && m.role === "user");
-          const c = lastUser?.content;
-          const prompt = (typeof c === "string" ? c : JSON.stringify(c ?? "")).slice(0, 4000);
-          await db.prepare(
-            "INSERT INTO verxl.demo_requests (ip, country, region, city, site, origin, user_agent, model, prompt, response, outcome, key_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-          ).bind(
-            ip,
-            request.headers.get("CF-IPCountry") || cf.country || null,
-            cf.region || null,
-            cf.city || null,
-            site,
-            origin.slice(0, 300) || null,
-            (request.headers.get("User-Agent") || "").slice(0, 300) || null,
-            String(body?.model ?? "").slice(0, 100) || null,
-            prompt || null,
-            response ? response.slice(0, 20000) : null,
-            outcome,
-            keyName
-          ).run();
+          await db.prepare("UPDATE verxl.demo_requests SET response = ?, outcome = ?, finished_at = now() WHERE id = ?")
+            .bind(response ? response.slice(0, 20000) : null, outcome, id).run();
         } catch (err) {
-          console.error("demo history save failed", err instanceof Error ? err.message : err);
+          console.error("demo history update failed", err instanceof Error ? err.message : err);
         }
       })());
     },
