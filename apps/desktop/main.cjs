@@ -3,6 +3,7 @@ const path = require("path");
 const { app, BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
 const agentHost = require("./agent-host.cjs");
 const { makeNode } = require("./node-egress.cjs");
+const provider = require("./provider.cjs");
 
 const APP_URL = "https://verxl.com/chat?app=1";
 const ALLOWED_ORIGIN = "https://verxl.com";
@@ -46,7 +47,7 @@ const DEFAULT_CWD = () => path.join(os.homedir(), "Verxl Code");
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 const settingsFile = () => path.join(DATA(), "settings.json");
 let settings = null;
-function getSettings() { if (!settings) settings = { autostart: true, background: true, node: true, cwd: "", ...readJson(settingsFile(), {}) }; return settings; }
+function getSettings() { if (!settings) settings = { autostart: true, background: true, node: true, cwd: "", share: { enabled: false, idleOnly: true, optimise: true, models: [] }, ...readJson(settingsFile(), {}) }; return settings; }
 function saveSettings(patch) {
   settings = { ...getSettings(), ...patch };
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
@@ -118,6 +119,54 @@ const node = makeNode({
   send: (o) => { if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ egress: o })); } catch {} } },
   onUse: (u) => { nodeLog.unshift({ ...u, at: Date.now() }); nodeLog.length = Math.min(nodeLog.length, 20); updateTray(); },
 });
+// Share models: serve the person's chosen Ollama models to other verxl users (see provider.cjs).
+const relaySend = (o) => { if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify(o)); } catch {} } };
+const served = []; // this session's served calls
+const server = provider.makeServer({
+  shared: () => (getSettings().share && getSettings().share.enabled ? getSettings().share.models || [] : []),
+  send: (o) => relaySend({ egress: o }),
+  onServed: (x) => { served.unshift({ ...x, at: Date.now() }); served.length = Math.min(served.length, 50); },
+});
+let ollamaUp = false, lastProviderState = "";
+function providerState() {
+  const sh = getSettings().share || {};
+  const idle = (() => { try { return require("electron").powerMonitor.getSystemIdleTime() >= 180; } catch { return true; } })();
+  const models = sh.enabled ? (sh.models || []).map((m) => m.id) : [];
+  return { serves: models, available: Boolean(sh.enabled && ollamaUp && models.length && (!sh.idleOnly || idle)) };
+}
+async function providerTick() {
+  ollamaUp = (await provider.status().catch(() => ({ running: false }))).running;
+  const st = providerState(); const key = JSON.stringify(st);
+  if (key !== lastProviderState) { lastProviderState = key; relaySend({ provider_status: st }); updateTray(); }
+}
+setInterval(() => { void providerTick(); }, 20000).unref?.();
+const progress = (ch, data) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send("verxl:provider-progress", { ch, ...data }); };
+ipcMain.handle("verxl:provider-info", async (event) => {
+  guard(event);
+  const [hw, st, local] = await Promise.all([provider.hardware(), provider.status(), provider.localModels()]);
+  ollamaUp = st.running;
+  return { hardware: hw, ollama: st, local, share: getSettings().share, state: providerState(), served: served.slice(0, 20), platform: process.platform };
+});
+ipcMain.handle("verxl:provider-start", async (event) => { guard(event); const r = await provider.start(Boolean((getSettings().share || {}).optimise)); void providerTick(); return r; });
+ipcMain.handle("verxl:provider-install", async (event) => { guard(event); const r = await provider.install((p) => progress("install", p), net); void providerTick(); return r; });
+ipcMain.handle("verxl:provider-pull", async (event, tag) => { guard(event); return provider.pull(String(tag), (p) => progress("pull", p)); });
+ipcMain.handle("verxl:provider-cancel", async (event, tag) => { guard(event); provider.cancelPull(String(tag)); return true; });
+ipcMain.handle("verxl:provider-remove", async (event, tag) => { guard(event); await provider.remove(String(tag)); return provider.localModels(); });
+ipcMain.handle("verxl:provider-share", async (event, patch) => {
+  guard(event);
+  const cur = getSettings().share || {};
+  const next = { ...cur };
+  if (patch && typeof patch.enabled === "boolean") next.enabled = patch.enabled;
+  if (patch && typeof patch.idleOnly === "boolean") next.idleOnly = patch.idleOnly;
+  if (patch && typeof patch.optimise === "boolean") next.optimise = patch.optimise;
+  if (patch && Array.isArray(patch.models)) {
+    next.models = patch.models.filter((m) => m && typeof m.id === "string" && typeof m.tag === "string")
+      .map((m) => ({ id: m.id.slice(0, 64), tag: m.tag.slice(0, 200), ctx: Math.max(2048, Math.min(262144, Number(m.ctx) || 8192)) })).slice(0, 12);
+  }
+  saveSettings({ share: next });
+  lastProviderState = ""; await providerTick();
+  return { share: next, state: providerState() };
+});
 let relay = null, relayToken = "", relayRetry = null, relayUrl = null, relayDelay = 10000, relayDeadToken = "";
 const RELAY_MAX_DELAY = 10 * 60 * 1000;
 function retryRelay(token) {
@@ -141,10 +190,16 @@ async function startRelay(token) {
   const ws = new WebSocket(url);
   relay = ws;
   let openedAt = 0;
-  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, node: getSettings().node !== false })); };
+  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, node: getSettings().node !== false, ...providerState() })); };
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
+    if (m && m.serve) {
+      if (providerState().available) server.handle(m.serve);
+      else ws.send(JSON.stringify({ egress: { type: "egress_fail", id: m.serve.id, error: "not sharing right now" } }));
+      return;
+    }
+    if (m && m.egress && m.egress.type === "egress_abort") server.handle(m.egress); // stops a served answer too
     if (m && m.egress) { if (getSettings().node !== false) node.handle(m.egress); else ws.send(JSON.stringify({ egress: { type: "egress_fail", id: m.egress.id, error: "this device is switched off for routes" } })); return; }
     if (!m || !m.msg) return;
     const send = (msg) => { try { ws.send(JSON.stringify({ to: m.from, msg })); } catch {} };

@@ -1,5 +1,5 @@
 import React from "react";
-import { KeyRound, Route, MessageSquare, Server, Terminal } from "lucide-react";
+import { KeyRound, Route, MessageSquare, Server, Terminal, Cpu } from "lucide-react";
 import { preloadRoute } from "../lib/routePreload";
 
 interface MobileAppNavProps {
@@ -13,6 +13,7 @@ const items = [
   { id: "registry", label: "Registry", icon: Server },
   { id: "console", label: "API", icon: KeyRound },
   { id: "routes", label: "Routes", icon: Route },
+  { id: "share", label: "Share", icon: Cpu },
 ];
 
 export const MobileAppNav: React.FC<MobileAppNavProps> = ({ activeTab, onNavigate }) => {

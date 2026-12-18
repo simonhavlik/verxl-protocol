@@ -49,6 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
   const coreItems = [
     { id: "overview", label: "Overview" },
     { id: "products", label: "Products" },
+    { id: "share", label: "Share" },
     { id: "playground", label: "Playground" },
     { id: "chat", label: "Chat" },
     { id: "console", label: "API" },

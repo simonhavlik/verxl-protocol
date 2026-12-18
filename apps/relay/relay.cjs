@@ -6,6 +6,9 @@
 //     Which device: "sticky" (keep the device that worked last, switch only when it is offline, rate-limited or
 //     blocked) or "order" (the person's waterfall). Only verxl.com may ask (X-Relay-Key); each app then checks
 //     the destination itself.
+//  3. Shared models: people who share their Ollama models announce them ({ serves, available }); verxl.com asks for
+//     the market (GET /relay/market) and sends a paid request to one chosen device (POST /relay/serve). The device
+//     only runs models its owner shares, on its own Ollama.
 // Env: PORT (8788), VERXL_BASE (https://verxl.com), RELAY_KEY (shared with verxl.com), RELAY_DATA (state file).
 const http = require("http");
 const fs = require("fs");
@@ -152,6 +155,44 @@ async function handleEgress(req, res) {
   res.end(JSON.stringify({ error: list.length ? "None of your devices could make the call." : "None of your devices is online.", tried: job.tried }));
 }
 
+const cleanServes = (x) => (Array.isArray(x) ? x.map((v) => String(v).slice(0, 64)).filter(Boolean).slice(0, 12) : []);
+/** Every device sharing models right now, across all people. */
+function market() {
+  const out = [];
+  for (const [uid, b] of users) for (const [id, h] of b.hosts) {
+    if (!h.serves || !h.serves.length || h.ws.readyState !== 1) continue;
+    out.push({ uid, device: id, name: h.name, serves: h.serves, available: h.available, busy: h.busy || 0 });
+  }
+  return out;
+}
+/** Send one request to one sharing device; streams its answer, or 503 if it can't take it. */
+async function handleServe(req, res) {
+  let raw = "";
+  for await (const c of req) { raw += c; if (raw.length > 12 * 1024 * 1024) { res.writeHead(413); return res.end(); } }
+  let j; try { j = JSON.parse(raw); } catch { res.writeHead(400); return res.end(); }
+  const b = users.get(String(j.uid || ""));
+  const h = b && b.hosts.get(String(j.device || ""));
+  const model = String(j.model || "");
+  if (!h || h.ws.readyState !== 1 || !h.available || !(h.serves || []).includes(model)) {
+    res.writeHead(503, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ error: "That device isn't sharing this model right now." }));
+  }
+  const rid = crypto.randomUUID();
+  let started = false;
+  const send = (o) => { try { h.ws.send(JSON.stringify(o)); } catch {} };
+  h.busy = (h.busy || 0) + 1;
+  const done = () => { if (pendingEgress.delete(rid)) h.busy = Math.max(0, (h.busy || 1) - 1); };
+  const t = setTimeout(() => { if (!started) { send({ egress: { type: "egress_abort", id: rid } }); done(); res.writeHead(504); res.end(); } }, 90000);
+  pendingEgress.set(rid, {
+    ws: h.ws,
+    onHead: (m) => { started = true; clearTimeout(t); res.writeHead(m.status, { "Content-Type": m.content_type || "text/event-stream", "X-Verxl-Device-Name": encodeURIComponent(h.name), "Cache-Control": "no-cache" }); },
+    onChunk: (m) => { if (!res.writableEnded) res.write(String(m.data || "")); },
+    onEnd: () => { done(); if (!res.writableEnded) res.end(); },
+    onFail: (m) => { clearTimeout(t); done(); if (!started) { res.writeHead(503, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: String(m.error || "failed") })); } else if (!res.writableEnded) res.end(); },
+  });
+  res.on("close", () => { if (pendingEgress.has(rid)) { send({ egress: { type: "egress_abort", id: rid } }); done(); } });
+  send({ serve: { type: "serve", id: rid, model, body: typeof j.body === "string" ? j.body : "" } });
+}
+
 function listDevices(uid) {
   const st = userState(uid);
   const b = users.get(uid);
@@ -172,9 +213,11 @@ const keyOk = (req) => {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://relay");
   if (u.pathname === "/relay/health") { res.writeHead(200); return res.end(); }
-  if (u.pathname !== "/relay/egress" && u.pathname !== "/relay/devices") { res.writeHead(404); return res.end(); }
+  if (!["/relay/egress", "/relay/devices", "/relay/market", "/relay/serve"].includes(u.pathname)) { res.writeHead(404); return res.end(); }
   if (!keyOk(req)) { res.writeHead(401); return res.end(); }
   try {
+    if (u.pathname === "/relay/market") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ devices: market() })); }
+    if (u.pathname === "/relay/serve" && req.method === "POST") return await handleServe(req, res);
     if (u.pathname === "/relay/egress" && req.method === "POST") return await handleEgress(req, res);
     const uid = String(u.searchParams.get("uid") || "");
     if (!uid) { res.writeHead(400); return res.end(); }
@@ -218,7 +261,7 @@ wss.on("connection", (ws, req) => {
         const name = String(h.name || "Computer").slice(0, 60);
         const platform = String(h.platform || "").slice(0, 20);
         const node = h.node === true;
-        b.hosts.set(id, { ws, name, node, platform });
+        b.hosts.set(id, { ws, name, node, platform, serves: cleanServes(h.serves), available: h.available === true, busy: 0 });
         const st = userState(uid);
         st.devices[id] = { ...(st.devices[id] || {}), name, platform, node, last_seen: Date.now() };
         save();
@@ -245,6 +288,9 @@ wss.on("connection", (ws, req) => {
       else if (e.type === "egress_chunk") p.onChunk(e);
       else if (e.type === "egress_end") p.onEnd(e);
       else if (e.type === "egress_fail") p.onFail(e);
+    } else if (m.provider_status) {
+      const h = b.hosts.get(me.id);
+      if (h) { h.serves = cleanServes(m.provider_status.serves); h.available = m.provider_status.available === true; }
     } else if (m.node_status) {
       // the app switched "let my routes use this device" on or off
       const h = b.hosts.get(me.id);

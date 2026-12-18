@@ -15,6 +15,7 @@ import { ProductRail } from "./components/ProductRail";
 import { MobileAppNav } from "./components/MobileAppNav";
 
 // Code-split interior tabs for instant mobile initial page loads & sub-200ms TTI
+const SharePage = lazy(() => import("./components/SharePage").then((m) => ({ default: m.SharePage })));
 const Chat = lazy(() => import("./components/Chat").then((m) => ({ default: m.Chat })));
 const Playground = lazy(() => import("./components/Playground").then((m) => ({ default: m.Playground })));
 const Registry = lazy(() => import("./components/Registry").then((m) => ({ default: m.Registry })));
@@ -186,6 +187,7 @@ function getTabFromPath(): string {
   if (typeof window === "undefined") return "overview";
   const path = window.location.pathname.toLowerCase();
   if (path.startsWith("/routes")) return "routes";
+  if (path.startsWith("/share")) return "share";
   if (path.startsWith("/byok")) return "byok";
   if (path.startsWith("/protocol")) return "protocol";
   if (path.includes("chat")) return "chat";
@@ -223,7 +225,7 @@ export default function App() {
     }
     try { return sessionStorage.getItem("vrxl_app_mode") === "1"; } catch { return false; }
   });
-  const isProductRoute = ["routes", "chat", "playground", "registry", "console"].includes(activeTab);
+  const isProductRoute = ["routes", "share", "chat", "playground", "registry", "console"].includes(activeTab);
   const isLegalRoute = ["legal", "privacy", "terms", "mica", "charter", "unsubscribe", "notice"].includes(activeTab);
 
   // Sync tab changes with browser URL
@@ -342,6 +344,7 @@ export default function App() {
                     <TabErrorBoundary activeTab={activeTab}>
                       <Suspense fallback={<TabLoadingFallback />}>
                         {activeTab === "routes" && <RoutesApp />}
+                        {activeTab === "share" && <SharePage />}
                         {activeTab === "playground" && <Playground onNavigate={handleTabChange} />}
                         {activeTab === "registry" && (
                           <Registry

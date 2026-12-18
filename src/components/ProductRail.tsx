@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, KeyRound, Route, MessageSquare, Server, Terminal, Wallet } from "lucide-react";
+import { ArrowLeft, KeyRound, Route, MessageSquare, Server, Terminal, Wallet, Cpu } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { preloadRoute } from "../lib/routePreload";
 
@@ -17,6 +17,7 @@ const items = [
   { id: "registry", label: "Registry", icon: Server },
   { id: "console", label: "API", icon: KeyRound },
   { id: "routes", label: "Routes", icon: Route },
+  { id: "share", label: "Share", icon: Cpu },
 ];
 
 export const ProductRail: React.FC<ProductRailProps> = ({

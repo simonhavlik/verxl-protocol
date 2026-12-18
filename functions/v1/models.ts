@@ -4,6 +4,8 @@
 import { routeContext } from "../api/lib/context";
 import { db, queryPg } from "../api/lib/db";
 import { ensureSchema, identify } from "../api/lib/routing";
+import { marketNow } from "../api/lib/market";
+import { localModel } from "../api/lib/localModels";
 
 interface Env {}
 
@@ -243,6 +245,23 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     }
   } catch {
     // routes are an extra; the public list must work without them
+  }
+
+  // Models people are sharing from their own computers right now (Verxl app → Share).
+  try {
+    const live = (await marketNow(context.env)).filter((m) => m.available > 0);
+    for (const mk of live) {
+      const lm = localModel(mk.id)!;
+      const best = mk.sellers.find((x) => x.available)!;
+      models = [...models, {
+        id: `local/${mk.id}`, object: "model", created: 1797552000, owned_by: "verxl-sharers", permission: [], root: lm.tag, name: `${lm.name} (shared)`,
+        tier: `Shared by ${mk.available} ${mk.available === 1 ? "person" : "people"} · from $${best.price_in}/$${best.price_out} per 1M`,
+        context_length: 32768, is_official_bridge: false, capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
+        pricing: { prompt_per_million: best.price_in, completion_per_million: best.price_out }, uncensored: Boolean(lm.uncensored),
+      } as any];
+    }
+  } catch {
+    // the market is an extra too
   }
 
   return new Response(
