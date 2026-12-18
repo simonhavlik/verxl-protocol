@@ -32,6 +32,7 @@ export default defineConfig({
         consoleDir: path.resolve(__dirname, "console/index.html"),
         routesDir: path.resolve(__dirname, "routes/index.html"),
         shareDir: path.resolve(__dirname, "share/index.html"),
+        oldhomeDir: path.resolve(__dirname, "oldhome/index.html"),
         byokDir: path.resolve(__dirname, "byok/index.html"),
         protocolDir: path.resolve(__dirname, "protocol/index.html"),
         productsDir: path.resolve(__dirname, "products/index.html"),
