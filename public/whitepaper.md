@@ -486,7 +486,32 @@ Because the minimum required stake is $1,000\text{ \$VRXL}$ and an average hourl
 
 ---
 
-## 10. Conclusion
+## 10. Peer-Shared Inference Market
+
+Any member can turn a personal computer into a provider. The Verxl desktop app detects the GPU or Apple unified memory, recommends open-weight models that fit, downloads them through Ollama and announces them to the relay. Callers address these models as `local/<model>` on the same OpenAI-compatible endpoint.
+
+```
+price_under = 0.95 · P_market
+P_market    = median(fixed offers) | last recorded | reference
+seller      = argmin price over available devices
+sharer 95% · protocol fee 5% · own device free
+```
+
+Sharers choose 5% under the market (default), at the market, or a fixed price. Prices are snapshotted hourly and published as a 30-day history. A request goes to the cheapest device that is online and idle; sharers can serve only while away (three minutes idle). Device identifiers are hashed at the relay. Providers on the professional network keep the 50 bps rate.
+
+## 11. Native Applications & Device Nodes
+
+macOS, Windows, Linux (Electron) and Android builds are produced and checksummed by GitHub Actions. Desktop builds include Code: the pi agent loop working in a folder on the user's machine. A phone or browser can drive Code on any of the member's connected computers through the relay, which forwards messages between a member's own devices and executes nothing. Code sessions are stored encrypted and tinted by machine. A headless node (`verxl-node`) gives servers the same device role and carries route calls from their own connection.
+
+## 12. Routing Profiles (Bring Your Own Keys)
+
+A route is an ordered list of steps (subscription sign-ins, API keys, OpenAI-compatible servers, Verxl models, peer-shared models). Per step the member chooses skip or wait when busy. The route name is the model id; responses carry `X-Verxl-Served-By`. Egress can be sticky to one device, ordered across devices, or fall back to the cloud. Every hop is recorded and summarised; routing a member's own keys carries no protocol fee.
+
+## 13. Live Quality Oracle (Current Implementation)
+
+Until on-chain probing (Section 3) is deployed, a server-side oracle sends every served model a fixed canary prompt with a known answer every ten minutes and publishes 24-hour uptime, correctness and p50/p90 latency at `/oracle`. Queue-full responses count as busy, not failure.
+
+## 14. Conclusion
 
 Verxl Protocol dismantles the rent-seeking monopoly of centralized AI model aggregators. By combining a fixed **0.5% protocol fee** with non-custodial smart contracts, seed-locked deterministic quality auditing, and Aragon OSx decentralized governance, Verxl provides developers with a 94% cheaper inference rail while enabling GPU data centers to monetize idle capacity trustlessly.
 

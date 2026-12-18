@@ -174,9 +174,10 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
             <span className="text-[#8fa39b]">Fast by design.</span>
           </h1>
 
-          <p className="max-w-[430px] text-[15px] leading-[1.65] text-[#a9b6bd]">
-            A private, fast and affordable API and chat layer for AI, built on independent providers.
-            Affordable by architecture: 50 bps on compute, 99.5% to providers.
+          <p className="max-w-[460px] text-[15px] leading-[1.65] text-[#a9b6bd]">
+            One place for every AI model. Encrypted chat, a coding agent that works on your own computer, a marketplace where people share
+            the models running on their hardware, and routes that put your own subscriptions behind one key. Providers keep 99.5%; people
+            sharing from home keep 95%.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -197,6 +198,8 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[9.5px] text-[#7d8a92]">
             <span>Prague bare metal</span>
+            <span>·</span>
+            <span>shared computers</span>
             <span>·</span>
             <span>50 bps</span>
             <span>·</span>
@@ -225,10 +228,35 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
       </button>
       <div className={mobileExpanded ? "" : "max-lg:hidden"}>
 
-      {/* Team */}
+      {/* What Verxl is today */}
       <section className="py-16">
         <SectionIntro
           index="01"
+          kicker="What it is"
+          title={<>Five ways in.<br /><span className="text-[#8fa39b]">One account.</span></>}
+          copy="Each part works alone. Together they share one key, one balance and one list of models."
+        />
+        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            ["Chat", "/chat", "Every model in one conversation, encrypted in your browser before it is stored. The model picker filters by who runs a model, its size, how many people share it and its price history."],
+            ["Code", "/products#code", "pi, a lean coding agent, working in a folder on your own computer. Start a job from your phone; files, shell and API calls stay on the machine you chose. Sessions sync encrypted, tinted per machine."],
+            ["Share", "/share", "Turn a Mac or PC into a provider with one switch. The app checks your memory, downloads models that fit, and serves them when you are away. Price just under the market, at it, or your own."],
+            ["Model marketplace", "/registry", "Official bridges, Verxl's own GPU, community providers and models shared from home, side by side with live prices, a 30-day chart and who is selling right now."],
+            ["Routes", "/byok", "Your ChatGPT plan and API keys in the order you choose, with skip-or-wait per step. Calls can leave from your own computers. Nothing on top for your own keys."],
+            ["Apps and API", "/products", "macOS, Windows, Linux and Android apps, and one OpenAI-compatible endpoint. A quality oracle checks every model every ten minutes and publishes the raw results."],
+          ].map(([t, href, d]) => (
+            <a key={t} href={href} className="group bg-[#080c12] p-6 transition-colors hover:bg-[#0c1219]">
+              <div className="flex items-center justify-between"><h3 className="text-[20px] font-medium tracking-[-0.02em] text-[#f3f6f5]">{t}</h3><ArrowUpRight className="h-4 w-4 text-[#65737b] transition group-hover:text-[#b8f6dd]" /></div>
+              <p className="mt-3 text-[13.5px] leading-relaxed text-[#a9b6bd]">{d}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {/* Team */}
+      <section className="py-16">
+        <SectionIntro
+          index="02"
           kicker="The creators"
           title={<>Three roles.<br /><span className="text-[#8fa39b]">One project.</span></>}
           copy="Verxl is a VŠE Praha applied blockchain project. Architecture, verification and governance operate as one small team."
@@ -309,7 +337,7 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
       {/* Commitments */}
       <section className="py-16">
         <SectionIntro
-          index="02"
+          index="03"
           kicker="What we mean"
           title={<>Three claims.<br /><span className="text-[#8fa39b]">With limits.</span></>}
           copy="Private, fast and affordable are only useful if they can be checked. Each claim below has a mechanism and a boundary."
@@ -355,7 +383,7 @@ export const Vision: React.FC<VisionProps> = ({ onNavigate }) => {
       {/* Privacy & anonymity */}
       <section className="py-16">
         <SectionIntro
-          index="03"
+          index="04"
           kicker="Privacy & anonymity"
           title={<>Private by architecture.<br /><span className="text-[#8fa39b]">Anonymous by default.</span></>}
           copy="Chats are ciphertext in the browser. The database stores no message text; an API key opens usage, not history; upstream calls use Verxl-held credentials."

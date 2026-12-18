@@ -78,3 +78,16 @@
   .vh *, .vh *::before, .vh *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
   .vh-h1 .l > span, .vh-fade, .vh-rv { transform: none !important; opacity: 1 !important; }
 }
+
+/* five doors: one row on wide screens, compact tiles on phones (all of them, still animated) */
+.vh-doors.lg-rail { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1023px) { .vh-doors.lg-rail { grid-template-columns: repeat(6, minmax(0, 1fr)); } .vh-doors.lg-rail > * > .lg-tile { grid-column: span 2; } .vh-doors.lg-rail > *:nth-child(n+4) > .lg-tile { grid-column: span 3; } }
+@media (max-width: 640px) {
+  .vh-hero > div { padding-top: 28px; padding-bottom: 40px; }
+  .vh-doors { margin-top: 24px !important; }
+  .vh-doors.lg-rail { gap: 6px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .vh-doors .lg-tile { min-height: 112px !important; padding: 10px !important; }
+  .vh-doors .lg-icon { width: 32px !important; height: 32px !important; margin-top: 6px !important; }
+  .vh-doors .lg-label { font-size: 14px !important; }
+  .vh-doors .lg-desc { font-size: 9px !important; line-height: 1.3 !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}

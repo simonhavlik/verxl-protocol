@@ -129,6 +129,9 @@ export const WhitepaperContent: React.FC = () => {
           <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
             Verxl Protocol (<code className="text-blue-300 not-italic font-mono">verxl.com</code>) is a decentralized AI inference router and compute marketplace governed by the Verxl Aragon DAO on Ethereum Sepolia. Verxl replaces rent-seeking fiat intermediaries with a fixed 0.5% protocol routing fee (50 bps)—compressing intermediary fee drag by over 94%. By pairing a globally distributed Cloudflare Edge Worker with an Autonomous AI Quality Oracle executing seed-locked deterministic probe queries, Verxl continuously benchmarks Time to First Token (TTFT), tokens-per-second (TPS), and output perplexity. Dishonest providers forfeit their staked $VRXL collateral through automated smart contract slashing, while routing fees are received into the protocol settlement account.
           </p>
+          <p className="text-xs sm:text-[13.5px] text-slate-300 leading-relaxed font-serif italic">
+            Beyond professional providers, Verxl lets any member share open-weight models from a personal computer on a peer market priced against its own median (Section 10), ships native applications with an on-device coding agent and device nodes (Section 11), and routes members' own subscriptions and keys behind a single key with ordered fallback (Section 12). A live canary oracle publishes per-model uptime and latency today (Section 13).
+          </p>
         </div>
 
         {/* Section 1 */}
@@ -564,7 +567,70 @@ OCTOBER             NOVEMBER            DECEMBER           JANUARY
         {/* Section 10 */}
         <section className="space-y-3 pt-2">
           <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
-            10. Conclusion
+            10. Peer-Shared Inference Market
+          </h3>
+          <p className="text-[13.5px] text-slate-300">
+            Any member can turn a personal computer into a provider. The Verxl desktop app detects the GPU or Apple unified memory, recommends open-weight models that fit, downloads them through Ollama and announces them to the relay. Callers address these models as <code className="text-blue-300">local/&lt;model&gt;</code> on the same OpenAI-compatible endpoint.
+          </p>
+          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 space-y-1">
+            <div>{"price_under  = 0.95 · P_market"}</div>
+            <div>{"P_market     = median(fixed offers) | last recorded | reference"}</div>
+            <div>{"seller       = argmin price over available devices"}</div>
+            <div className="text-emerald-400 text-xs pt-1">{"sharer receives 95% · protocol fee 5% · own device free"}</div>
+          </div>
+          <p className="text-[13.5px] text-slate-300">
+            Each sharer picks one of three pricing modes: 5% under the market (default), at the market, or a fixed price. The market price is the median of fixed offers, so sellers who undercut set the reference. Prices are snapshotted hourly and published as a 30-day history. A request goes to the cheapest device that is online and idle; sharers can restrict serving to periods when they are away from the keyboard (three minutes of inactivity). Device identifiers are hashed before they leave the relay. The 5% fee on peer-shared inference funds relay capacity and settlement; providers on the professional network keep the 50 bps rate of Section 1.
+          </p>
+
+        </section>
+
+        {/* Section 11 */}
+        <section className="space-y-3 pt-2">
+          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+            11. Native Applications & Device Nodes
+          </h3>
+          <p className="text-[13.5px] text-slate-300">
+            The same workspace ships for macOS, Windows, Linux (Electron) and Android, built and checksummed by GitHub Actions. Desktop builds include Code: the pi agent loop running in a folder on the user's machine, with read, edit and shell tools. A phone or browser can drive Code on any of the user's connected computers through the relay, which forwards messages between a member's own devices and executes nothing itself.
+          </p>
+          <p className="text-[13.5px] text-slate-300">
+            Code sessions are stored encrypted and tinted by machine, so a conversation started on one computer can be resumed on another. A headless node (<code className="text-blue-300">verxl-node</code>) offers the same device role for servers: it signs in with an API key and carries the member's route calls from that machine's own connection.
+          </p>
+
+        </section>
+
+        {/* Section 12 */}
+        <section className="space-y-3 pt-2">
+          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+            12. Routing Profiles (Bring Your Own Keys)
+          </h3>
+          <p className="text-[13.5px] text-slate-300">
+            A route is an ordered list of steps, each a provider the member connected (a subscription sign-in, an API key, any OpenAI-compatible server, a Verxl model or a peer-shared model). Per step the member chooses whether a busy upstream is skipped or waited for. The route's name is used as the model id; the response carries <code className="text-blue-300">X-Verxl-Served-By</code>.
+          </p>
+          <div className="bg-[#05070b] border border-slate-800 p-3 rounded-[2px] font-mono text-xs sm:text-sm text-blue-300 space-y-1">
+            <div>{"for step in route: r = call(step); if r.ok: return r; if r.busy and step.wait: queue"}</div>
+            <div className="text-slate-400 text-xs">{"egress: sticky (one device) | ordered (first online device) | cloud fallback"}</div>
+          </div>
+          <p className="text-[13.5px] text-slate-300">
+            Every hop is recorded (outcome, status, latency) and summarised per model and per app. Routing a member's own keys carries no protocol fee; only Verxl and peer-shared models are metered.
+          </p>
+
+        </section>
+
+        {/* Section 13 */}
+        <section className="space-y-3 pt-2">
+          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+            13. Live Quality Oracle (Current Implementation)
+          </h3>
+          <p className="text-[13.5px] text-slate-300">
+            Until on-chain probing of Section 3 is deployed, a server-side oracle sends every served model a fixed canary prompt with a known one-word answer every ten minutes. It records answered, correct, HTTP status and latency, and publishes 24-hour uptime, correctness and p50/p90 latency at <code className="text-blue-300">/oracle</code>. A queue-full response is recorded as busy, separately from failure.
+          </p>
+
+        </section>
+
+        {/* Section 14 */}
+        <section className="space-y-3 pt-2">
+          <h3 className="text-base sm:text-lg font-bold text-white uppercase tracking-wide border-b border-slate-800/60 pb-1.5 font-mono">
+            14. Conclusion
           </h3>
           <p className="text-[13.5px] text-slate-300 leading-relaxed">
             Verxl Protocol dismantles the rent-seeking monopoly of centralized AI model aggregators. By combining a fixed 0.5% protocol fee with smart-contract-governed provider staking, seed-locked deterministic quality auditing, and Aragon OSx decentralized governance, Verxl provides developers with a 94% cheaper inference rail while enabling GPU data centers to monetize idle capacity.

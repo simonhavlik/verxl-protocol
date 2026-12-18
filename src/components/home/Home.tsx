@@ -13,9 +13,12 @@ type Door = { id: string; label: string; verb: string; description: string; icon
 const DOORS: Door[] = [
   { id: "chat", label: "Chat", verb: "Talk to it.", description: "Every model in one private conversation. Encrypted on your device first.", icon: MessageSquare, tab: "chat" },
   { id: "code", label: "Code", verb: "Code with it.", description: "An agent that works in your folder, on your machine. Drive it from your phone.", icon: TerminalSquare, tab: "products", href: "/products" },
-  { id: "share", label: "Share a model", verb: "Share yours.", description: "Your graphics card earns while you sleep. You keep 95% of every token.", icon: Cpu, tab: "share" },
-  { id: "api", label: "Get the API", verb: "Build on it.", description: "One OpenAI-compatible key. Your plans, your hardware, automatic fallback.", icon: Braces, tab: "console" },
+  { id: "share", label: "Share a model", verb: "Share yours.", description: "Run a model on your own computer and anyone on Verxl can use it. One switch.", icon: Cpu, tab: "share" },
+  { id: "route", label: "Route it", verb: "Route it.", description: "Bring your ChatGPT plan and your own API keys. One key, automatic fallback.", icon: GitBranch, tab: "byok", href: "/byok" },
+  { id: "api", label: "Get the API", verb: "Build on it.", description: "One OpenAI-compatible key for every model. 0.5% on top, nothing else.", icon: Braces, tab: "console" },
 ];
+
+const D = (id: string) => DOORS.find((d) => d.id === id)!;
 
 // ------------------------------------------------------------------ hooks
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -137,7 +140,7 @@ const Spotlight: React.FC = () => {
 const Hero: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
   const [i, setI] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => { if (reduced()) return; const t = setInterval(() => setI((x) => (x + 1) % 4), 2600); return () => clearInterval(t); }, []);
+  useEffect(() => { if (reduced()) return; const t = setInterval(() => setI((x) => (x + 1) % DOORS.length), 2600); return () => clearInterval(t); }, []);
   const active = hover ?? i;
   return (
     <section className="vh-hero">
@@ -148,12 +151,12 @@ const Hero: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
           <span className="l"><span>Every model.</span></span>
           <span className="l"><span>
             <span className="vh-cycle" aria-live="polite">
-              {DOORS.map((d, k) => <span key={d.id} className={k === active ? "in" : k === (active + 3) % 4 ? "out" : "wait"} aria-hidden={k !== active}>{d.verb}</span>)}
+              {DOORS.map((d, k) => <span key={d.id} className={k === active ? "in" : k === (active + DOORS.length - 1) % DOORS.length ? "out" : "wait"} aria-hidden={k !== active}>{d.verb}</span>)}
             </span>
           </span></span>
         </h1>
         <p className="vh-fade mt-8 max-w-[620px] text-[17px] leading-7 text-[#a9b6b2] sm:text-[19px] sm:leading-8" style={{ animationDelay: ".35s" }}>
-          Private chat. A coding agent on your own computer. A market for the models on your graphics card. One key for all of it.
+          Private chat. A coding agent on your own computer. Models people share from home. Your own subscriptions, routed. One key for all of it.
         </p>
         <div className="vh-doors lg-rail mt-10 vh-fade" style={{ animationDelay: ".5s" }} onPointerLeave={() => setHover(null)}>
           {DOORS.map((d, k) => (
@@ -462,7 +465,7 @@ const ShareApp: React.FC<{ p: number }> = ({ p }) => {
             <div className="bg-[#090d12] p-2.5"><div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737b]">Earned tonight</div><div className="mt-0.5 font-mono text-[17px] text-white">${(earn * 3.8417).toFixed(4)}</div></div>
             <div className="bg-[#090d12] p-2.5"><div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737b]">Tokens served</div><div className="mt-0.5 font-mono text-[17px] text-white">{Math.round(earn * 12_840_000).toLocaleString("en")}</div></div>
           </div>
-          <div className="mt-2 font-mono text-[9.5px] text-[#65737b]">5% under market · you keep 95%</div>
+          <div className="mt-2 font-mono text-[9.5px] text-[#65737b]">priced just under the market</div>
         </div>
       </div>
       <Market live={live} />
@@ -554,8 +557,8 @@ const Numbers: React.FC = () => {
   useEffect(() => { if (!on) return; let raf = 0; const t0 = performance.now(); const f = (t: number) => { const k = Math.min(1, (t - t0) / 1400); setN(1 - Math.pow(1 - k, 3)); if (k < 1) raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [on]);
   const items = [
     ["1", "key for your ChatGPT plan, your API keys, your computers and shared models"],
-    [`${Math.round(95 * n)}%`, "of every token to whoever shares the model"],
-    [String(Math.round(LOCAL_MODELS.length * n)), "open models you can run and sell from home"],
+    [`${(0.5 * n).toFixed(1)}%`, "on top of what the model costs. That is the whole fee."],
+    [String(Math.round(LOCAL_MODELS.length * n)), "open models you can run on your own computer and share with everyone"],
     ["0", "readable bytes of your chats on our servers"],
   ];
   return (
@@ -573,19 +576,20 @@ const Tiles: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
   const tiles = [
     { d: DOORS[0], h: "Chat", s: "Every model. Nothing readable on our side.", g: "radial-gradient(600px 300px at 30% 0%, rgba(184,246,221,.16), transparent 70%)" },
     { d: DOORS[1], h: "Code", s: "Your folder. Your machine. Any screen.", g: "radial-gradient(600px 300px at 70% 0%, rgba(154,184,217,.18), transparent 70%)" },
-    { d: DOORS[2], h: "Share", s: "Idle hardware becomes income.", g: "radial-gradient(600px 300px at 30% 0%, rgba(232,211,138,.16), transparent 70%)" },
-    { d: DOORS[3], h: "API", s: "One key. It falls back so you don't.", g: "radial-gradient(600px 300px at 70% 0%, rgba(255,138,138,.12), transparent 70%)" },
+    { d: D("share"), h: "Share", s: "Your computer, serving the world while you are away.", g: "radial-gradient(600px 300px at 30% 0%, rgba(232,211,138,.16), transparent 70%)" },
+    { d: D("api"), h: "API", s: "One key. It falls back so you don't.", g: "radial-gradient(600px 300px at 70% 0%, rgba(255,138,138,.12), transparent 70%)" },
+    { d: D("route"), h: "Route", s: "Your ChatGPT plan and your keys, behind one key that never goes down.", g: "radial-gradient(900px 300px at 50% 0%, rgba(201,184,246,.14), transparent 70%)", wide: true },
   ];
   return (
     <section className="mx-auto grid max-w-[1400px] gap-3 px-5 pb-28 sm:px-8 md:grid-cols-2">
-      {tiles.map(({ d, h, s, g }, k) => (
-        <div key={h} className="vh-rv group relative overflow-hidden rounded-[18px] border border-white/10 bg-[#080b10] px-8 pb-10 pt-12 text-center transition-colors hover:border-white/25" style={{ backgroundImage: g, transitionDelay: `${k * 60}ms` }}>
+      {tiles.map(({ d, h, s, g, wide }: any, k) => (
+        <div key={h} className={`${wide ? "md:col-span-2" : ""} vh-rv group relative overflow-hidden rounded-[18px] border border-white/10 bg-[#080b10] px-8 pb-10 pt-12 text-center transition-colors hover:border-white/25`} style={{ backgroundImage: g, transitionDelay: `${k * 60}ms` }}>
           <d.icon className="mx-auto h-7 w-7 text-white/80 transition-transform duration-500 group-hover:-translate-y-1 group-hover:scale-110" strokeWidth={1.3} />
           <h3 className="mt-5 text-[clamp(2.2rem,4vw,3.4rem)] font-semibold tracking-[-0.045em] text-white">{h}</h3>
           <p className="mt-2 text-[17px] text-[#a9b6b2]">{s}</p>
           <div className="mt-7 flex justify-center gap-3">
-            <button type="button" onClick={() => go(onNavigate, d)} className="vh-cta rounded-full">{d.id === "share" ? "Start sharing" : d.id === "api" ? "Get a key" : d.id === "code" ? "Download" : "Open Chat"}</button>
-            <button type="button" onClick={() => document.getElementById(d.id)?.scrollIntoView({ behavior: "smooth" })} className="vh-ghost rounded-full">See it work</button>
+            <button type="button" onClick={() => go(onNavigate, d)} className="vh-cta rounded-full">{d.id === "share" ? "Start sharing" : d.id === "api" ? "Get a key" : d.id === "code" ? "Download" : d.id === "route" ? "Build a route" : "Open Chat"}</button>
+            {d.id === "route" ? <a href="/byok#how" className="vh-ghost rounded-full">How it works</a> : <button type="button" onClick={() => document.getElementById(d.id)?.scrollIntoView({ behavior: "smooth" })} className="vh-ghost rounded-full">See it work</button>}
           </div>
         </div>
       ))}
@@ -616,13 +620,13 @@ export const Home: React.FC<{ onNavigate: Nav }> = ({ onNavigate }) => {
 
       <Scene id="share" kicker="03 · Share" title={<>Your graphics card<br /><em>has a night job.</em></>}
         copy="Download a model, flip one switch, go to bed. Verxl serves it to people who need it, only while you're away, and pays you per token. Price it 5% under the market and win the traffic, or set your own."
-        ctas={<>{cta(DOORS[2], "Start sharing")}<a href="/share#market" className="vh-ghost">See the market</a></>}>
+        ctas={<>{cta(D("share"), "Start sharing")}<a href="/share#market" className="vh-ghost">See the market</a></>}>
         {(p) => <ShareApp p={p} />}
       </Scene>
 
       <Scene id="api" flip kicker="04 · API" title={<>One key.<br /><em>Never a dead end.</em></>}
         copy="Point any OpenAI SDK at Verxl. Arrange your ChatGPT plan, your API keys, your own computers and shared models into a route. When one is rate-limited or down, the next answers, and your app never notices."
-        ctas={<>{cta(DOORS[3], "Get a key")}<a href="/docs" className="vh-ghost">Read the docs</a></>}>
+        ctas={<>{cta(D("api"), "Get a key")}<a href="/docs" className="vh-ghost">Read the docs</a></>}>
         {(p) => <ApiApp p={p} />}
       </Scene>
 
