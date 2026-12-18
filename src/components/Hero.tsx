@@ -626,7 +626,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                             Prague Bare-Metal Cluster 01 [SELECTED]
                           </div>
                           <div className="text-slate-400 text-[10px]">
-                            Bulbasaur Vulkan Host · Bare-Metal · Zero-Logging
+                            Prague GPU node · no prompt logging for signed-in use
                           </div>
                         </div>
                         <div className="text-right">
