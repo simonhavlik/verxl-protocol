@@ -12,7 +12,7 @@ import { Radio, WifiOff } from "lucide-react";
  * last verified snapshot on screen and labels its age instead of inventing data.
  */
 
-const BINANCE = "/api/prices"; // proxied, so the exchange never sees visitors
+const BINANCE = "/api/prices"; // our server fetches prices, so no exchange sees visitors
 const ARBITRUM_RPC = "https://arb1.arbitrum.io/rpc";
 const CACHE_KEY = "vrxl.marketRail.v1";
 const TICKER_MS = 30_000;
@@ -54,9 +54,9 @@ interface Snapshot {
 }
 
 const ASSETS: AssetSpec[] = [
-  { pair: "ETHUSDT", base: "ETH", quote: "USDT", note: "L1 GAS TOKEN", peg: false },
-  { pair: "ARBUSDT", base: "ARB", quote: "USDT", note: "SETTLEMENT CHAIN", peg: false },
-  { pair: "USDCUSDT", base: "USDC", quote: "USDT", note: "SETTLEMENT ASSET", peg: true },
+  { pair: "ETHUSDT", base: "ETH", quote: "USD", note: "L1 GAS TOKEN", peg: false },
+  { pair: "ARBUSDT", base: "ARB", quote: "USD", note: "SETTLEMENT CHAIN", peg: false },
+  { pair: "USDCUSDT", base: "USDC", quote: "USD", note: "SETTLEMENT ASSET", peg: true },
 ];
 
 function decimalsFor(price: number) {
@@ -435,7 +435,7 @@ export const MarketRail: React.FC = () => {
           <span className="market-rail__title">SETTLEMENT RAIL</span>
           <span className="market-rail__div">/</span>
           <span className="market-rail__sub">LIVE SPOT AND CHAIN TELEMETRY</span>
-          <span className="market-rail__source">BINANCE SPOT · ARBITRUM ONE</span>
+          <span className="market-rail__source">KRAKEN SPOT · ARBITRUM ONE</span>
         </div>
 
         <div className="market-rail__meta">
