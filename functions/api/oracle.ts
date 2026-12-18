@@ -18,23 +18,34 @@ async function ensure() {
   ready = true;
 }
 
-type Target = { id: string; name: string; provider: string; kind: string; url: string; headers: Record<string, string>; upstream: string };
+type Target = { id: string; name: string; provider: string; kind: string; url: string; headers: Record<string, string>; upstream: string; ping?: boolean };
 async function targets(env: any): Promise<Target[]> {
   const node1 = { "Content-Type": "application/json", Authorization: `Bearer ${env?.NODE1_API_KEY || ""}`, "X-If-Busy": "skip" };
-  const out: Target[] = [{ id: "bonsai-2.5-27b", name: "Bonsai 2.5 27B", provider: "Verxl · bulbasaur", kind: "verxl", url: "https://node1.verxl.com/v1/chat/completions", headers: node1, upstream: "bonsai-2.5-27b" }];
+  const out: Target[] = [{ id: "bonsai-2.5-27b", name: "Bonsai 2.5 27B", provider: "Verxl · bulbasaur", kind: "verxl", url: "https://node1.verxl.com/v1/models", headers: node1, upstream: "bonsai-2.5-27b", ping: true }];
   for (const m of (await getCatalog()).values()) {
     if (m.isOfficialBridge) continue; // official APIs cost real money per call; the oracle never probes them
     const isNode1 = (m.baseUrl || "").trim().toLowerCase() === "node1";
-    const url = isNode1 ? "https://node1.verxl.com/v1/chat/completions" : providerChatUrl(m.baseUrl);
+    const url = isNode1 ? "https://node1.verxl.com/v1/models" : providerChatUrl(m.baseUrl);
     if (!url || out.some((t) => t.id === m.id)) continue;
     const headers: Record<string, string> = isNode1 ? node1 : { "Content-Type": "application/json", ...(m.apiKey ? { Authorization: `Bearer ${m.apiKey}` } : {}) };
-    out.push({ id: m.id, name: m.id, provider: m.providerName, kind: m.isOfficialBridge ? "official" : isNode1 ? "verxl" : "provider", url, headers, upstream: m.modelId });
+    out.push({ id: m.id, name: m.id, provider: m.providerName, kind: m.isOfficialBridge ? "official" : isNode1 ? "verxl" : "provider", url, headers, upstream: m.modelId, ping: isNode1 });
   }
   return out;
 }
 
 async function probe(t: Target) {
   const started = Date.now();
+  if (t.ping) {
+    // Our own machines: is the computer on and serving this model? A model list, no GPU work.
+    try {
+      const r = await fetch(t.url, { headers: { Authorization: t.headers.Authorization || "" }, signal: AbortSignal.timeout(10000) });
+      const j: any = await r.json().catch(() => ({}));
+      const listed = (j.data || []).some((m: any) => m.id === t.upstream || (m.aliases || []).includes(t.upstream));
+      return { ok: r.ok && listed, correct: r.ok && listed, status: r.status, ms: Date.now() - started, note: r.ok ? (listed ? "online" : "machine on, model not loaded") : "machine unreachable" };
+    } catch {
+      return { ok: false, correct: false, status: 0, ms: Date.now() - started, note: "machine unreachable" };
+    }
+  }
   try {
     const r = await fetch(t.url, { method: "POST", headers: t.headers, signal: AbortSignal.timeout(45000),
       body: JSON.stringify({ model: t.upstream, stream: false, max_tokens: 400, temperature: 0, messages: [{ role: "user", content: `Reply with exactly one word: ${WORD}` }] }) });

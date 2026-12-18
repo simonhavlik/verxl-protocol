@@ -47,7 +47,7 @@ export const Oracle: React.FC = () => {
           <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#65737b]"><Radar className="h-3.5 w-3.5 text-[#b8f6dd]" />Quality oracle</div>
           <h1 className="mt-3 text-[44px] font-medium leading-[0.95] tracking-[-0.045em] text-white sm:text-[60px]">Every model,<br /><span className="text-[#8fa39b]">checked every ten minutes.</span></h1>
           <p className="mt-5 max-w-[56ch] text-[15.5px] leading-relaxed text-[#8b989e]">
-            The oracle sends each model running on Verxl hardware or a community provider the same question with a known answer. It records whether the model answered, whether the answer was right, and how long it took. A model that is up but busy counts as busy, not down. You see the raw results below.
+            Community providers get the same question with a known answer every ten minutes: did the model answer, was the answer right, how long did it take. Verxl's own machines are only checked for being on and serving. You see the raw results below.
           </p>
         </div>
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[6px] border border-white/10 bg-white/10">
@@ -97,8 +97,8 @@ export const Oracle: React.FC = () => {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-3">
-        {[["Same question, every model", "One fixed prompt with a known one-word answer. A model that answers with something else is marked incorrect, even if it was fast. Thinking models get room to think first."],
-          ["Busy is not down", "Verxl's own GPU queues requests. When it is full the oracle gets told so at once and records busy, in amber, instead of a failure."],
+        {[["Same question for every provider", "One fixed prompt with a known one-word answer. A provider whose model answers with something else is marked incorrect, even if it was fast. Thinking models get room to think first."],
+          ["Our own machines", "Verxl's GPU is checked for being on and serving its model, nothing more. No test questions, no load on the hardware. Official APIs are not probed at all."],
           ["Shared models", "Models people share from home come and go with their owners. For them the oracle shows who is sharing right now; the request path itself is the one checked above."]].map(([t, d]) => (
           <div key={t} className="border-l-2 border-[#5f8a7a] pl-4"><div className="text-[15px] text-white">{t}</div><p className="mt-1 text-[13.5px] leading-relaxed text-[#8b989e]">{d}</p></div>
         ))}

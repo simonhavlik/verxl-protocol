@@ -509,7 +509,7 @@ A route is an ordered list of steps (subscription sign-ins, API keys, OpenAI-com
 
 ## 13. Live Quality Oracle (Current Implementation)
 
-Until on-chain probing (Section 3) is deployed, a server-side oracle sends every served model a fixed canary prompt with a known answer every ten minutes and publishes 24-hour uptime, correctness and p50/p90 latency at `/oracle`. Queue-full responses count as busy, not failure.
+Until on-chain probing (Section 3) is deployed, a server-side oracle sends every community provider a fixed canary prompt with a known answer every ten minutes (Verxl's own machines get a liveness check only; official APIs are not probed) and publishes 24-hour uptime, correctness and p50/p90 latency at `/oracle`. Queue-full responses count as busy, not failure.
 
 ## 14. Conclusion
 
