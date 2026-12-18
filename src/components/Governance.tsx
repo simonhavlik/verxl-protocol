@@ -21,9 +21,9 @@ function statusOf(p: Proposal) {
 }
 
 const PLAN = [
-  { k: "Live on Sepolia", d: "An Aragon OSx DAO with a 2 of 3 multisig. Proposals and votes are real transactions on a test network, so they cost nothing and are worth nothing.", now: true },
+  { k: "Live on Sepolia", d: "An Aragon OSx DAO where the three founders vote with a test VRXL token. Proposals and votes are real transactions on a test network, so they cost nothing and are worth nothing.", now: true },
   { k: "In the app today", d: "Fees, payouts and provider onboarding are run by the Verxl team, not by votes. The DAO records decisions; it does not execute them yet." },
-  { k: "Planned", d: "A token for staking by providers, slashing for dishonest ones, and fee changes decided by vote. None of it is issued or deployed. Dates depend on the test run." },
+  { k: "Planned", d: "A real token for staking by providers, slashing for dishonest ones, and fee changes decided by vote. None of it is issued or deployed. Dates depend on the test run." },
 ];
 const SUPPLY = [["Compute providers", 40, "#b8f6dd"], ["DAO treasury", 30, "#9ab8d9"], ["Core contributors, 24 months vesting", 20, "#c9b8f6"], ["Community and test run", 10, "#e8d38a"]] as const;
 
@@ -50,7 +50,7 @@ export const Governance: React.FC = () => {
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#e8d38a]" strokeWidth={1.6} />
           <div>
             <div className="text-[16px] font-medium text-white">This is a test. Nothing here has value.</div>
-            <p className="mt-2 max-w-[820px] text-[14px] leading-6 text-[#c9c3a8]">The DAO runs on Ethereum Sepolia, a test network. Its ETH is test ETH. There is no Verxl token: no sale, no airdrop, no listing, and nothing to buy. Anyone offering you one is not us. Proposals here are rehearsals and do not bind how Verxl is run. Verxl began as a university project at the Prague University of Economics and Business.</p>
+            <p className="mt-2 max-w-[820px] text-[14px] leading-6 text-[#c9c3a8]">The DAO runs on Ethereum Sepolia, a test network. Its ETH is test ETH. The VRXL voting token exists only on Sepolia and only the three founders hold it: there is no sale, no airdrop, no listing, and nothing to buy. Anyone offering you one is not us. Proposals here are rehearsals and do not bind how Verxl is run. Verxl began as a university project at the Prague University of Economics and Business.</p>
           </div>
         </div>
       </section>
@@ -69,7 +69,7 @@ export const Governance: React.FC = () => {
             </div>
           </div>
           <div className="bg-[#05070b] p-6"><div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#65737b]">Treasury</div><div className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-white">{stats ? stats.treasury_eth.toFixed(3) : "—"} <span className="text-[14px] font-normal text-[#8b989e]">test ETH</span></div><div className="mt-1 text-[12px] text-[#65737b]">Worth nothing by design</div></div>
-          <div className="bg-[#05070b] p-6"><div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#65737b]">To pass</div><div className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-white">2 of 3</div><div className="mt-1 text-[12px] text-[#65737b]">signers, while we test</div></div>
+          <div className="bg-[#05070b] p-6"><div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#65737b]">To pass</div><div className="mt-2 text-[28px] font-semibold tracking-[-0.03em] text-white">2 of 3</div><div className="mt-1 text-[12px] text-[#65737b]">founders, while we test</div></div>
         </div>
       </section>
 
