@@ -1536,7 +1536,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     // TEMPORARY (2026-11-30): only the bulbasaur model runs; the composer offers a switch.
     if (isTempDisabled(targetSession.model)) return;
     // routes use the user's own providers, so they need no balance
-    if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model)) {
+    if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model) && targetSession.model !== "bonsai-2.5-27b" && !String(targetSession.model).startsWith("local/")) {
       setShowDepositModal(true);
       return;
     }

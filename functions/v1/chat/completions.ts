@@ -26,6 +26,8 @@ let upstreamGatewayKeyCache: { value: string; expiresAt: number } | null = null;
 const DEMO_RATE_LIMIT_MAX = 40;
 const DEMO_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
+// Models anyone signed in may call with no balance, at no charge (temporary, while paid providers are closed).
+const FREE_MODELS = new Set<string>(["bonsai-2.5-27b"]);
 const SUPPORTED_MODELS = [
   "qwen3.5-4b-uncensored-64k",
   "deepseek-v4.1-flash",
@@ -363,7 +365,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Standard live keys require positive account balance.
     // Admin grant keys are FREE (no payment required)!
-    if (!isGrantKey && Number(record.balance_usd) <= 0.0) {
+    if (!isGrantKey && !FREE_MODELS.has(requestedModel) && Number(record.balance_usd) <= 0.0) {
       return new Response(
         JSON.stringify({
           error: {
@@ -434,7 +436,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    if (Number(userRecord.balance_usd) <= 0.0) {
+    if (!FREE_MODELS.has(requestedModel) && Number(userRecord.balance_usd) <= 0.0) {
       return new Response(
         JSON.stringify({
           error: {
@@ -603,10 +605,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     promptRatePerM = isDeepSeekPeak ? 0.30 : 0.15;
     completionRatePerM = isDeepSeekPeak ? 1.20 : 0.60;
   } else if (requestedModel === "bonsai-2.5-27b") {
-    // TEMPORARY: Bonsai 2.5 27B on the Bulbasaur GPU (bare-metal, flat rate)
+    // TEMPORARY (2026-12-18): Bonsai 2.5 27B is free for everyone while the paid providers are closed.
+    // To bill it again: restore 0.10 / 0.30 here and remove it from FREE_MODELS.
     providerId = "bulbasaur-prague-01";
-    promptRatePerM = 0.10;
-    completionRatePerM = 0.30;
+    promptRatePerM = FREE_MODELS.has("bonsai-2.5-27b") ? 0 : 0.10;
+    completionRatePerM = FREE_MODELS.has("bonsai-2.5-27b") ? 0 : 0.30;
   } else {
     // Bulbasaur Qwen 3.5 4B Uncensored (Bare-Metal - Flat Rate, No Special Hours)
     providerId = "bulbasaur-prague-01";
