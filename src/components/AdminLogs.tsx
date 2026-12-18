@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 
 const TYPES = [
   { id: "demo", label: "Demo model", hint: "Every free demo question and answer, in full." },
+  { id: "keys", label: "Demo & grant keys", hint: "Every call made with a demo or grant key, all time." },
   { id: "usage", label: "Billed calls", hint: "Calls charged to a balance." },
   { id: "routing", label: "Route steps", hint: "Each step a route tried, with outcome." },
   { id: "shared", label: "Shared models", hint: "Calls served from people's computers." },
@@ -17,6 +18,7 @@ export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; l
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
+  const [keys, setKeys] = useState<any[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; l
       const j: any = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       setRows((cur) => (more ? [...cur, ...(j.rows || [])] : j.rows || []));
-      setNext(j.next || null); if (j.stats) setStats(j.stats); if (j.error) setErr(j.error);
+      setNext(j.next || null); if (j.stats) setStats(j.stats); if (j.keys) setKeys(j.keys); if (j.error) setErr(j.error);
     } catch (e: any) { setErr(String(e.message || e)); }
     finally { setBusy(false); }
   }, [token, type, q, next]);
@@ -58,6 +60,23 @@ export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; l
           <span><span className="text-white">{stats.day}</span> today</span><span><span className="text-white">{stats.ips_day}</span> visitors today</span><span><span className="text-white">{stats.total}</span> all time</span>
         </div>
       )}
+      {type === "keys" && keys.length > 0 && (
+        <div className="overflow-x-auto border-b border-white/[0.07]">
+          <table className="w-full font-mono text-[11px]">
+            <thead><tr className="text-left text-[9px] uppercase tracking-[0.12em] text-[#4c585e]">{["Key", "Calls", "Tokens", "Spent / limit", "First call", "Last call", ""].map((h) => <th key={h} className="px-4 py-2 font-normal">{h}</th>)}</tr></thead>
+            <tbody>{keys.map((k) => (
+              <tr key={k.id} className="border-t border-white/[0.04] text-[#a9b6b2]">
+                <td className="px-4 py-2"><button type="button" onClick={() => { setQ(k.id); setTimeout(() => void load(false), 0); }} className="text-left text-white hover:text-[#b8f6dd]">{k.name || k.id}</button><div className="text-[10px] text-[#65737b]">{k.key_prefix}</div></td>
+                <td className="px-4 py-2 text-white">{k.calls}</td><td className="px-4 py-2">{Number(k.tokens).toLocaleString()}</td>
+                <td className="px-4 py-2">${Number(k.spent || 0).toFixed(4)}{k.spend_limit ? ` / $${Number(k.spend_limit).toFixed(2)}` : ""}</td>
+                <td className="px-4 py-2">{k.first_call ? when(k.first_call) : "—"}</td><td className="px-4 py-2">{k.last_call ? when(k.last_call) : "—"}</td>
+                <td className="px-4 py-2">{k.is_active ? <span className="text-[#b8f6dd]">active</span> : <span className="text-[#65737b]">revoked</span>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <div className="px-4 pb-2 text-[10.5px] text-[#65737b]">Click a key to see only its calls. Question and answer text for key calls is in the demo history, tagged with the key, from 18 Dec 2026 on.</div>
+        </div>
+      )}
       {err && <div className="px-4 py-2 text-[12px] text-[#d99a9a]">{err}</div>}
       <div className="max-h-[640px] overflow-y-auto">
         {rows.map((r) => {
@@ -72,6 +91,7 @@ export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; l
                     <div>{[r.city, r.country].filter(Boolean).join(", ") || "—"}</div>
                     <div className="truncate">{(r.site || r.origin || "").replace(/^https?:\/\//, "")}</div>
                     <div className={r.outcome === "ok" ? "text-[#65737b]" : "text-[#e39a9a]"}>{r.outcome || "—"} · {r.model}</div>
+                    {r.key_name && <div className="text-[#c9b8f6]">key: {r.key_name}</div>}
                   </div>
                   <button type="button" onClick={() => toggle(id)} className="min-w-0 space-y-2 text-left">
                     <div className="max-w-[85%] rounded-[10px] rounded-br-[3px] bg-[#b8f6dd]/10 px-3 py-2 text-[13px] leading-5 text-white"><div className={isOpen ? "whitespace-pre-wrap break-words" : "line-clamp-3 break-words"}>{r.prompt}</div></div>
@@ -85,10 +105,10 @@ export const AdminLogs: React.FC<{ initialType?: (typeof TYPES)[number]["id"]; l
                 {isOpen ? <ChevronDown className="h-3.5 w-3.5 text-[#65737b]" /> : <ChevronRight className="h-3.5 w-3.5 text-[#65737b]" />}
                 <span className="font-mono text-[10.5px] text-[#65737b]">{when(r.created_at)}</span>
                 <span className="truncate text-[12.5px] text-[#dfe7e4]">
-                  {type === "usage" ? `${r.model} · ${r.email || r.wallet_address || "unknown"}` : type === "routing" ? `${r.profile || "—"} → ${r.provider_id || "?"} ${r.model ? `(${r.model})` : ""} · ${r.email || ""}` : `local/${r.model_id} · ${r.caller || "?"} → ${r.device || "?"}`}
+                  {type === "keys" ? `${r.name || r.key_prefix} · ${r.model}` : type === "usage" ? `${r.model} · ${r.email || r.wallet_address || "unknown"}` : type === "routing" ? `${r.profile || "—"} → ${r.provider_id || "?"} ${r.model ? `(${r.model})` : ""} · ${r.email || ""}` : `local/${r.model_id} · ${r.caller || "?"} → ${r.device || "?"}`}
                 </span>
                 <span className="font-mono text-[10.5px] text-[#8b989e]">
-                  {type === "usage" ? `$${Number(r.cost || 0).toFixed(5)}` : type === "routing" ? `${r.outcome}${r.status_code ? ` ${r.status_code}` : ""}${r.latency_ms ? ` · ${r.latency_ms} ms` : ""}` : `$${Number(r.cost || 0).toFixed(5)} · ${r.ms} ms`}
+                  {type === "keys" ? `${(r.prompt_tokens || 0) + (r.completion_tokens || 0)} tok · $${Number(r.cost || 0).toFixed(5)}` : type === "usage" ? `$${Number(r.cost || 0).toFixed(5)}` : type === "routing" ? `${r.outcome}${r.status_code ? ` ${r.status_code}` : ""}${r.latency_ms ? ` · ${r.latency_ms} ms` : ""}` : `$${Number(r.cost || 0).toFixed(5)} · ${r.ms} ms`}
                 </span>
               </button>
               {isOpen && (
