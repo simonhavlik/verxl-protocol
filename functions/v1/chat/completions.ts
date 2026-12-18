@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: /v1/chat/completions
 // Non-Custodial OpenAI API Drop-in Proxy with 50 bps Protocol Fee & Real-time Balance Clearing
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
-import { demoModel } from "../../api/lib/settings";
+import { bonsaiPrice, demoModel } from "../../api/lib/settings";
 import { serveLocal } from "../../api/lib/market";
 import { tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
@@ -26,8 +26,6 @@ let upstreamGatewayKeyCache: { value: string; expiresAt: number } | null = null;
 const DEMO_RATE_LIMIT_MAX = 40;
 const DEMO_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
-// Models anyone signed in may call with no balance, at no charge (temporary, while paid providers are closed).
-const FREE_MODELS = new Set<string>(["bonsai-2.5-27b"]);
 const SUPPORTED_MODELS = [
   "qwen3.5-4b-uncensored-64k",
   "deepseek-v4.1-flash",
@@ -304,6 +302,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   // 2. Authentication & Balance Verification
   const authHeader = request.headers.get("Authorization");
+  const bonsaiRates = requestedModel === "bonsai-2.5-27b" ? await bonsaiPrice() : { in: 0, out: 0 };
+  const bonsaiFree = requestedModel === "bonsai-2.5-27b" && !(bonsaiRates.in > 0 || bonsaiRates.out > 0);
   let authenticatedUser: {
     id: string;
     balance_usd: number;
@@ -365,7 +365,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Standard live keys require positive account balance.
     // Admin grant keys are FREE (no payment required)!
-    if (!isGrantKey && !FREE_MODELS.has(requestedModel) && Number(record.balance_usd) <= 0.0) {
+    if (!isGrantKey && !bonsaiFree && Number(record.balance_usd) <= 0.0) {
       return new Response(
         JSON.stringify({
           error: {
@@ -436,7 +436,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    if (!FREE_MODELS.has(requestedModel) && Number(userRecord.balance_usd) <= 0.0) {
+    if (!bonsaiFree && Number(userRecord.balance_usd) <= 0.0) {
       return new Response(
         JSON.stringify({
           error: {
@@ -605,11 +605,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     promptRatePerM = isDeepSeekPeak ? 0.30 : 0.15;
     completionRatePerM = isDeepSeekPeak ? 1.20 : 0.60;
   } else if (requestedModel === "bonsai-2.5-27b") {
-    // TEMPORARY (2026-12-18): Bonsai 2.5 27B is free for everyone while the paid providers are closed.
-    // To bill it again: restore 0.10 / 0.30 here and remove it from FREE_MODELS.
+    // Bonsai 2.5 27B: price set in Admin, Demo (setting bonsai_price, USD per 1M tokens; 0 = free).
     providerId = "bulbasaur-prague-01";
-    promptRatePerM = FREE_MODELS.has("bonsai-2.5-27b") ? 0 : 0.10;
-    completionRatePerM = FREE_MODELS.has("bonsai-2.5-27b") ? 0 : 0.30;
+    promptRatePerM = bonsaiRates.in;
+    completionRatePerM = bonsaiRates.out;
   } else {
     // Bulbasaur Qwen 3.5 4B Uncensored (Bare-Metal - Flat Rate, No Special Hours)
     providerId = "bulbasaur-prague-01";

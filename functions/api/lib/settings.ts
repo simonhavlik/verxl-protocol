@@ -26,3 +26,5 @@ export async function setSetting(key: string, value: unknown) {
 }
 export const DEFAULT_DEMO_MODEL = "bonsai-2.5-27b";
 export const demoModel = () => getSetting<string>("demo_model", DEFAULT_DEMO_MODEL);
+/** Bonsai's price in USD per 1M tokens, set by the admin. 0 = free (and no balance needed). */
+export const bonsaiPrice = () => getSetting<{ in: number; out: number }>("bonsai_price", { in: 0, out: 0 });
