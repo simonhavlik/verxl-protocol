@@ -1019,6 +1019,16 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const [showModelDropdown, setShowModelDropdown] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  // search (⌘K) can open Chat's settings or Code directly
+  useEffect(() => {
+    const settings = () => setShowSettingsModal(true);
+    const code = () => setMode("code");
+    window.addEventListener("verxl:chat-settings", settings);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setShowSettingsModal(false); };
+    window.addEventListener("keydown", esc);
+    window.addEventListener("verxl:open-code", code);
+    return () => { window.removeEventListener("verxl:chat-settings", settings); window.removeEventListener("verxl:open-code", code); window.removeEventListener("keydown", esc); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [settingsTab, setSettingsTab] = useState<"general" | "search" | "mcp" | "account">("general");
   const [showSearchKey, setShowSearchKey] = useState(false);
   const [mcpManualName, setMcpManualName] = useState("");
@@ -1139,10 +1149,6 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         e.preventDefault();
         createNewSession();
         return;
-      }
-      if (!e.shiftKey && key === "k") {
-        e.preventDefault();
-        textareaRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -2144,8 +2150,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   return (
     <div
       className={`relative flex min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100 max-lg:mx-0 max-lg:mt-0 max-lg:mb-0 lg:h-dvh lg:min-h-0 ${
-        appMode ? "h-[calc(100dvh-56px)]" : "h-[calc(100dvh-121px)]"
-      }`}
+ appMode ? "h-[calc(100dvh-56px)]" : "h-[calc(100dvh-121px)]"
+ }`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragActive(true);
@@ -2161,7 +2167,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     >
       {dragActive && (
         <div className="absolute inset-0 z-50 bg-[#8fa39b]/10 border-2 border-dashed border-[#b8f6dd] flex items-center justify-center pointer-events-none">
-          <div className="text-sm font-mono text-[#d7f8ec]">Drop files to attach</div>
+          <div className="text-sm text-[#d7f8ec]">Drop files to attach</div>
         </div>
       )}
       {sidebarOpen && (
@@ -2177,14 +2183,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       {/* ============================================================== */}
       <aside
         className={`${
-          sidebarOpen ? "w-[84vw] max-w-[320px] lg:w-[248px]" : "w-0"
-        } transition-all duration-200 shrink-0 border-r border-white/[0.07] bg-[#080c10] flex flex-col overflow-hidden select-none z-40 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:h-full max-lg:shadow-2xl`}
+ sidebarOpen ? "w-[84vw] max-w-[320px] lg:w-[248px]" : "w-0"
+ } transition-all duration-200 shrink-0 border-r border-white/[0.07] bg-[#080c10] flex flex-col overflow-hidden select-none z-40 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:h-full max-lg:shadow-2xl`}
       >
         {/* The product rail owns global navigation; this panel is the chat context. */}
         <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-3">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#8b989e]">Chats</span>
-            <span className="font-mono text-[8px] text-[#65737b]">{sessions.length}</span>
+            <span className="text-[11px] text-[#8b989e]">Chats</span>
+            <span className="text-[11px] text-[#65737b]">{sessions.length}</span>
           </div>
           <button
             type="button"
@@ -2210,12 +2216,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New chat</span>
-            <span className="ml-auto font-mono text-[8px] font-normal text-[#07110d]/55">⌘⇧O</span>
+            <span className="ml-auto text-[11px] font-normal text-[#07110d]/55">⌘⇧O</span>
           </button>
         </div>
 
         {/* Sessions Scrollable List */}
-        <div className="flex-1 overflow-y-auto px-2 py-1 font-mono text-xs">
+        <div className="flex-1 overflow-y-auto px-2 py-1 text-xs">
           <SideList
             storageKey="vrxl_chat_side"
             items={sessions.map((session) => ({
@@ -2252,9 +2258,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   <Lock className="h-3 w-3 shrink-0 text-[#9aa7ad]" />
                 )}
                 <span
-                  className={`truncate font-mono text-[8px] uppercase tracking-[0.1em] ${
-                    cryptoStatus === "ready" ? "text-[#b8f6dd]" : "text-[#8b989e]"
-                  }`}
+                  className={`truncate text-[11px] ${
+ cryptoStatus === "ready" ? "text-[#b8f6dd]" : "text-[#8b989e]"
+ }`}
                 >
                   {cryptoStatus === "ready"
                     ? "E2E encrypted"
@@ -2268,24 +2274,24 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               {cryptoStatus === "locked" && (
                 <button
                   onClick={unlockChatSync}
-                  className="shrink-0 border border-[#b8f6dd]/25 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
+                  className="shrink-0 border border-[#b8f6dd]/25 px-1.5 py-0.5 text-[11px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
                 >
                   Enable
                 </button>
               )}
             </div>
           )}
-          {cryptoError && <div className="px-1 font-mono text-[8px] leading-snug text-[#d99a9a]">{cryptoError}</div>}
-          {syncError && <div className="px-1 font-mono text-[8px] leading-snug text-[#d99a9a]">{syncError}</div>}
+          {cryptoError && <div className="px-1 text-[11px] leading-snug text-[#d99a9a]">{cryptoError}</div>}
+          {syncError && <div className="px-1 text-[11px] leading-snug text-[#d99a9a]">{syncError}</div>}
 
           {user && <div className="flex items-center justify-between px-1 py-1">
             <div className="flex items-baseline gap-1.5">
-              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#65737b]">Balance</span>
-              <span className="font-mono text-[11px] text-[#b8f6dd]">${balanceUsd.toFixed(balanceUsd >= 1 || balanceUsd === 0 ? 2 : 4)}</span>
+              <span className="text-[11px] text-[#65737b]">Balance</span>
+              <span className="text-[11px] text-[#b8f6dd]">${balanceUsd.toFixed(balanceUsd >= 1 || balanceUsd === 0 ? 2 : 4)}</span>
             </div>
             <button
               onClick={() => setShowDepositModal(true)}
-              className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#8b989e] transition hover:text-white"
+              className="font-mono text-[8px] text-[#8b989e] transition hover:text-white"
             >
               Deposit
             </button>
@@ -2293,7 +2299,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
           {/* User ID / Sign In */}
           {user ? (
-            <div className="flex items-center justify-between text-[10.5px] font-mono text-slate-400 px-1 pt-1">
+            <div className="flex items-center justify-between text-[12px] text-slate-400 px-1 pt-1">
               <div className="truncate max-w-[140px] text-slate-300 font-medium" title={user.email || user.id}>
                 {user.email || user.id}
               </div>
@@ -2351,7 +2357,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             >
               <PanelLeft className="h-4 w-4" />
             </button>
-            <div className="flex shrink-0 border border-white/15 font-mono text-[11px]">
+            <div className="flex shrink-0 border border-white/15 text-[11px]">
               <button type="button" className="bg-[#b8f6dd] px-2.5 py-1 text-[#070a0f]">Chat</button>
               <button type="button" onClick={() => setMode("code")} className="px-2.5 py-1 text-[#8b989e] hover:text-white">Code</button>
             </div>
@@ -2380,17 +2386,17 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           </div>
 
           <div className="hidden min-w-0 flex-1 px-5 text-center xl:block">
-            <span className="block truncate font-mono text-[9px] uppercase tracking-[0.12em] text-[#65737b]">
+            <span className="block truncate text-[11px] text-[#65737b]">
               {activeSession.title}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="hidden font-mono text-[7.5px] uppercase tracking-[0.14em] text-[#65737b] xl:inline">Think</span>
+            <span className="hidden text-[7.5px] text-[#65737b] xl:inline">Think</span>
             <select
               value={thinkFor(activeSession.model).level}
               onChange={(e) => updateThinkLevel(e.target.value as ThinkLevel)}
-              className="h-7 border border-white/[0.07] bg-transparent px-1.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[#9aa7ad] outline-none transition hover:border-white/20 focus:border-[#b8f6dd]/40"
+              className="h-7 border border-white/[0.07] bg-transparent px-1.5 font-mono text-[9px] text-[#9aa7ad] outline-none transition hover:border-white/20 focus:border-[#b8f6dd]/40"
               aria-label="Thinking level"
             >
               {thinkFor(activeSession.model).levels.map((level) => (
@@ -2414,7 +2420,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                 <Download className="w-3.5 h-3.5" />
               </button>
               {showExportMenu && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-44 border border-white/[0.12] bg-[#0a0f14] font-mono text-[10.5px] shadow-2xl">
+                <div className="absolute right-0 top-full z-50 mt-2 w-44 border border-white/[0.12] bg-[#0a0f14] text-[12px] shadow-2xl">
                   <button
                     onClick={() => {
                       exportChat("markdown");
@@ -2466,9 +2472,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <button type="button" onClick={() => setMode("code")} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] uppercase text-[#b8f6dd]" aria-label="Switch to Code">Code</button>
+          <button type="button" onClick={() => setMode("code")} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] text-[#b8f6dd]" aria-label="Switch to Code">Code</button>
           <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14] active:border-[#b8f6dd]/60">
-            <span className="pointer-events-none shrink-0 pl-2 font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</span>
+            <span className="pointer-events-none shrink-0 pl-2 text-[11px] text-[#65737b]">Model</span>
             <select
               value={activeSession.model}
               onChange={(e) => selectModel(e.target.value)}
@@ -2527,7 +2533,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           {/* Empty Conversation Welcome Screen */}
           {activeSession.messages.length === 0 && !activeStreaming ? (
             <div className="flex min-h-[48vh] flex-col items-center justify-center py-8 text-center select-none">
-              <div className="mb-5 flex items-center gap-2 font-mono text-[8px] uppercase tracking-[0.18em] text-[#65737b]">
+              <div className="mb-5 flex items-center gap-2 text-[11px] text-[#65737b]">
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
                   <path d="M3 4l9 16 9-16" stroke="#b8f6dd" strokeWidth="2" />
                   <path d="M7.5 4L12 12l4.5-8" stroke="#ffffff" strokeWidth="1" opacity="0.55" />
@@ -2540,7 +2546,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               <p className="mt-2 max-w-md text-[12.5px] leading-relaxed text-[#8b989e]">
                 Ask anything. Your chats are encrypted in this browser.
               </p>
-              <p className="mt-2 max-w-md font-mono text-[8.5px] uppercase tracking-[0.1em] text-[#65737b]">
+              <p className="mt-2 max-w-md text-[11px] text-[#65737b]">
                 AI-generated responses may be inaccurate. Verify important information.
               </p>
               <div className="mt-9 grid w-full max-w-xl grid-cols-1 gap-1.5 text-left sm:grid-cols-2">
@@ -2554,7 +2560,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     <span className="truncate text-[11.5px] text-[#c9d4d8]">
                       {starter.title}
                     </span>
-                    <span className="shrink-0 text-[10px] text-[#65737b] transition group-hover:text-[#b8f6dd]">↗</span>
+                    <span className="shrink-0 text-[11.5px] text-[#65737b] transition group-hover:text-[#b8f6dd]">↗</span>
                   </button>
                 ))}
               </div>
@@ -2566,12 +2572,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                 <div
                   key={msg.id}
                   className={`flex flex-col ${
-                    msg.role === "user" ? "items-end" : "items-start"
-                  } space-y-1`}
+ msg.role === "user" ? "items-end" : "items-start"
+ } space-y-1`}
                 >
                   {/* Sender Label & Meta */}
-                  <div className="hidden items-center gap-2 px-1 font-mono text-[10px] text-slate-400">
-                    <span className="font-bold uppercase tracking-wider">
+                  <div className="hidden items-center gap-2 px-1 text-[11.5px] text-slate-400">
+                    <span className="font-bold">
                       {msg.role === "user" ? "You" : "Verxl Assistant"}
                     </span>
                     <span>•</span>
@@ -2579,7 +2585,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     {msg.role === "assistant" && msg.metrics && Number(msg.metrics.costUsd || 0) > 0 && (
                       <>
                         <span>•</span>
-                        <span className="text-[#b8f6dd] font-semibold font-mono">
+                        <span className="text-[#b8f6dd] font-semibold">
                           -${Number(msg.metrics.costUsd || 0).toFixed(6)} USD
                         </span>
                       </>
@@ -2589,10 +2595,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   {/* Message Bubble Card */}
                   <div
                     className={`select-text text-[13.5px] leading-7 ${
-                      msg.role === "user"
-                        ? "max-w-[85%] rounded-[6px] border border-white/[0.07] bg-[#111a17] px-4 py-3 text-[#e8f0ec]"
-                        : "w-full text-[#dfe9e4]"
-                    }`}
+ msg.role === "user"
+ ? "max-w-[85%] rounded-[6px] border border-white/[0.07] bg-[#111a17] px-4 py-3 text-[#e8f0ec]"
+ : "w-full text-[#dfe9e4]"
+ }`}
                   >
                     {/* Collapsible Reasoning Process Accordion */}
                     {msg.reasoning && (
@@ -2603,11 +2609,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                         >
                           <div className="flex items-center gap-1.5 text-[#b8f6dd]">
                             <span className="w-1.5 h-1.5 bg-[#b8f6dd] rounded-full animate-pulse" />
-                            <span className="font-bold uppercase tracking-wider">
+                            <span className="font-bold">
                               Reasoning Trace / Chain-of-Thought
                             </span>
                           </div>
-                          <div className="flex items-center gap-1 text-[9px] text-slate-400">
+                          <div className="flex items-center gap-1 text-[11px] text-slate-400">
                             <span>{expandedReasoningIds[msg.id] ? "Collapse" : "Expand"}</span>
                             {expandedReasoningIds[msg.id] ? (
                               <ChevronDown className="w-3 h-3" />
@@ -2617,7 +2623,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           </div>
                         </button>
                         {expandedReasoningIds[msg.id] && (
-                          <div className="p-3 text-[11px] font-mono text-slate-400 italic whitespace-pre-wrap leading-relaxed border-t border-slate-800/40">
+                          <div className="p-3 text-[11px] text-slate-400 italic whitespace-pre-wrap leading-relaxed border-t border-slate-800/40">
                             {msg.reasoning}
                           </div>
                         )}
@@ -2634,7 +2640,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           autoFocus
                           className="w-full bg-[#070a0f] border border-[#b8f6dd]/40 rounded-[3px] p-2 text-xs text-white outline-none focus:border-[#b8f6dd] font-mono resize-none"
                         />
-                        <div className="flex justify-end gap-2 text-[10px]">
+                        <div className="flex justify-end gap-2 text-[11.5px]">
                           <button
                             onClick={() => {
                               setEditingMessageId(null);
@@ -2662,7 +2668,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
                     {/* User message actions */}
                     {msg.role === "user" && editingMessageId !== msg.id && (
-                      <div className="hidden lg:flex mt-2 pt-2 border-t border-[#b8f6dd]/20 justify-end gap-3 text-[10px] text-slate-400">
+                      <div className="hidden lg:flex mt-2 pt-2 border-t border-[#b8f6dd]/20 justify-end gap-3 text-[11.5px] text-slate-400">
                         <button
                           onClick={() => startEditMessage(msg)}
                           className="flex items-center gap-1 hover:text-white transition"
@@ -2693,7 +2699,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     {/* Web search sources stored with the assistant turn */}
                     {msg.role === "assistant" && msg.sources && msg.sources.length > 0 && (
                       <div className="mt-3 pt-2 border-t border-slate-800/80">
-                        <div className="text-[9px] uppercase tracking-wider text-slate-500 mb-1">
+                        <div className="text-[11px] text-slate-500 mb-1">
                           Sources
                         </div>
                         <div className="flex flex-col gap-0.5">
@@ -2703,7 +2709,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               href={source.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-[10px] text-[#b8f6dd] hover:text-[#d7f8ec] truncate"
+                              className="text-[11.5px] text-[#b8f6dd] hover:text-[#d7f8ec] truncate"
                               title={source.url}
                             >
                               [{i + 1}] {source.title}
@@ -2715,7 +2721,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
                     {/* Assistant Telemetry Footer */}
                     {msg.role === "assistant" && msg.metrics && (
-                      <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400 select-none">
+                      <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-400 select-none">
                         <div className="flex items-center gap-2">
                           <span className="text-[#b8f6dd] font-semibold">
                             Cost: -${(msg.metrics.costUsd || 0).toFixed(6)}
@@ -2758,7 +2764,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     )}
 
                     {msg.id === activeSession.compaction?.throughId && (
-                      <div className="mt-3 pt-2 border-t border-slate-800/80 text-[8.5px] text-slate-500 font-mono">
+                      <div className="mt-3 pt-2 border-t border-slate-800/80 text-[11px] text-slate-500">
                         Earlier turns compacted for context · ~
                         {Math.ceil(activeSession.compaction.summary.length / 4)} token summary
                       </div>
@@ -2770,9 +2776,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               {/* Real-time Streaming Message */}
               {activeStreaming && (
                 <div className="flex flex-col items-start space-y-1 w-full">
-                  <div className="flex items-center gap-2 px-1 text-[10px] font-mono text-[#b8f6dd]">
+                  <div className="flex items-center gap-2 px-1 text-[11.5px] text-[#b8f6dd]">
                     <span className="w-2 h-2 rounded-full bg-[#b8f6dd] animate-pulse" />
-                    <span className="font-bold uppercase tracking-wider">
+                    <span className="font-bold">
                       Streaming from Edge Node...
                     </span>
                   </div>
@@ -2781,11 +2787,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     {/* Live Streaming Reasoning */}
                     {streamingReasoning && (
                       <div className="mb-3 rounded-[3px] bg-[#060a0e] border border-[#b8f6dd]/20 p-2.5">
-                        <div className="text-[9.5px] uppercase tracking-wider text-[#b8f6dd] font-bold mb-1 flex items-center gap-1.5">
+                        <div className="text-[11.5px] text-[#b8f6dd] font-bold mb-1 flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#b8f6dd] animate-pulse" />
                           <span>Generating Reasoning Protocol...</span>
                         </div>
-                        <div className="text-slate-400 font-mono italic whitespace-pre-wrap text-[10.5px]">
+                        <div className="text-slate-400 italic whitespace-pre-wrap text-[12px]">
                           {streamingReasoning}
                         </div>
                       </div>
@@ -2835,7 +2841,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         <div className="shrink-0 bg-[#070a0f] px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-4">
           <div className="mx-auto w-full max-w-3xl">
             {(attachments.length > 0 || isParsing || attachmentError) && (
-              <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 font-mono text-[9px]">
+              <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1.5 text-[11px]">
                 {attachments.map((a, i) => (
                   <span key={`${a.name}_${i}`} className="inline-flex items-center gap-1 border border-white/[0.08] px-1.5 py-0.5 text-[#c9d4d8]">
                     <FileText className="h-3 w-3 text-[#b8f6dd]" />
@@ -2848,11 +2854,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               </div>
             )}
 
-            {searchError && <div className="px-1 pb-1 font-mono text-[9px] text-[#d99a9a]">{searchError}</div>}
+            {searchError && <div className="px-1 pb-1 text-[11px] text-[#d99a9a]">{searchError}</div>}
 
             {/* TEMPORARY (2026-11-30): only the bulbasaur model runs for now */}
             {authToken && isTempDisabled(activeSession.model) && (
-              <div className="flex flex-wrap items-center gap-2 px-1 pb-1.5 font-mono text-[9.5px] text-[#d9c99a]">
+              <div className="flex flex-wrap items-center gap-2 px-1 pb-1.5 text-[11.5px] text-[#d9c99a]">
                 <span>{currentModelConfig.name} is temporarily disabled.</span>
                 <button type="button" onClick={() => selectModel(TEMP_DEMO_MODEL)} className="underline underline-offset-2 hover:text-white">
                   Switch to {AVAILABLE_MODELS.find((m) => m.id === TEMP_DEMO_MODEL)?.name || TEMP_DEMO_MODEL}
@@ -2903,7 +2909,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     localStorage.setItem("vrxl_force_pdf_ocr", "0");
                     saveChatSettings({ forcePdfOcr: false });
                   }}
-                  className="hidden shrink-0 border border-[#d99a9a]/25 px-1.5 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#d99a9a] lg:block"
+                  className="hidden shrink-0 border border-[#d99a9a]/25 px-1.5 py-1 font-mono text-[8px] text-[#d99a9a] lg:block"
                   title="Force PDF OCR is on; click to disable"
                 >
                   OCR
@@ -2946,7 +2952,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               )}
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
+            <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-[#65737b]">
               <span title={`${fmtTokens(contextStats.left)} tokens left · ${compactAt ? `auto-compact ${fmtTokens(compactAt)}` : "no auto-compact"}`}>
                 ctx {fmtTokens(contextStats.used)}/{fmtTokens(contextLimit)}
               </span>
@@ -2964,7 +2970,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       {showDepositModal && (
         
         <Portal><div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm select-none">
-          <div className="bg-[#0a0f15] border border-[#b8f6dd]/40 rounded-[4px] max-w-md w-full p-5 space-y-4 shadow-2xl relative font-mono text-xs">
+          <div className="bg-[#0a0f15] border border-[#b8f6dd]/40 rounded-[4px] max-w-md w-full p-5 space-y-4 shadow-2xl relative text-xs">
             <button
               onClick={() => {
                 setShowDepositModal(false);
@@ -2978,10 +2984,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             <div className="flex items-center gap-2 text-white">
               <Coins className="w-5 h-5 text-[#b8f6dd]" />
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider">
+                <h3 className="text-sm font-bold">
                   Deposit Arbitrum USDC / Add Balance
                 </h3>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11.5px] text-slate-400">
                   Prepaid clearing with 50 bps protocol fee on Arbitrum One
                 </p>
               </div>
@@ -3028,7 +3034,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
                 {/* Amount Presets */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                  <label className="text-[11.5px] text-slate-400 font-semibold">
                     Select USDC Amount:
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
@@ -3068,7 +3074,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   type="button"
                   onClick={handle1ClickWeb3Deposit}
                   disabled={isDepositingWeb3}
-                  className="w-full py-2.5 bg-[#5f8a7a] hover:bg-[#7fae9d] disabled:bg-slate-800 text-white font-bold tracking-wider uppercase text-xs rounded-[3px] transition flex items-center justify-center gap-2 shadow-lg shadow-black/30 active:scale-[0.98]"
+                  className="w-full py-2.5 bg-[#5f8a7a] hover:bg-[#7fae9d] disabled:bg-slate-800 text-white font-bold text-xs rounded-[3px] transition flex items-center justify-center gap-2 shadow-lg shadow-black/30 active:scale-[0.98]"
                 >
                   <Wallet className="w-4 h-4" />
                   <span>
@@ -3089,11 +3095,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
                 {/* Treasury Address */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-wider text-slate-400">
+                  <label className="text-[11.5px] text-slate-400">
                     Verxl Treasury Deposit Address (Arbitrum One USDC):
                   </label>
                   <div className="flex items-center justify-between bg-[#070a0f] border border-slate-800 p-2 rounded-[3px]">
-                    <span className="font-mono text-[10.5px] text-[#d7f8ec] truncate max-w-[270px]">
+                    <span className="text-[12px] text-[#d7f8ec] truncate max-w-[270px]">
                       {TREASURY_WALLET}
                     </span>
                     <button
@@ -3111,7 +3117,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-wider text-slate-400">
+                  <label className="text-[11.5px] text-slate-400">
                     Arbitrum Transaction Hash:
                   </label>
                   <div className="flex gap-2">
@@ -3125,7 +3131,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     <button
                       onClick={handleVerifyDeposit}
                       disabled={verifyingDeposit || !depositTxHash.trim()}
-                      className="px-3 py-1.5 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white rounded-[3px] font-bold tracking-wider text-[11px] transition"
+                      className="px-3 py-1.5 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white rounded-[3px] font-bold text-[11px] transition"
                     >
                       {verifyingDeposit ? "Verifying..." : "Verify"}
                     </button>
@@ -3136,14 +3142,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
             {/* Status Message */}
             {depositStatus && (
-              <div className="text-[10.5px] text-[#e3b8b8] bg-[#d99a9a]/10 border border-[#d99a9a]/20 p-2.5 rounded-[2px] leading-relaxed">
+              <div className="text-[12px] text-[#e3b8b8] bg-[#d99a9a]/10 border border-[#d99a9a]/20 p-2.5 rounded-[2px] leading-relaxed">
                 {depositStatus}
               </div>
             )}
 
             {/* Already have an account prompt */}
             <div className="pt-2 border-t border-slate-800/80 text-center">
-              <p className="text-[10.5px] text-slate-400">
+              <p className="text-[12px] text-slate-400">
                 Already have an account?{" "}
                 <button
                   type="button"
@@ -3170,7 +3176,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               <aside className="flex shrink-0 flex-col border-b border-white/[0.07] bg-[#070a0f] md:w-[208px] md:border-b-0 md:border-r">
                 <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-white/[0.07] px-4">
                   <Settings className="h-3.5 w-3.5 text-[#b8f6dd]" />
-                  <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#c9d4d8]">Settings</span>
+                  <span className="text-[11px] text-[#c9d4d8]">Settings</span>
                 </div>
                 <nav className="grid grid-cols-4 gap-1 border-b border-white/[0.06] p-2 md:flex md:flex-col md:border-b-0">
                   {([
@@ -3192,15 +3198,15 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                         }`}
                       >
                         <Icon className={`h-3.5 w-3.5 ${active ? "text-[#b8f6dd]" : "text-[#65737b]"}`} />
-                        <span className="font-mono text-[7px] uppercase tracking-[0.06em] md:text-[9px] md:tracking-[0.1em]">{label}</span>
+                        <span className="text-[7px] md:text-[11px] md:">{label}</span>
                       </button>
                     );
                   })}
                 </nav>
                 <div className="mt-auto hidden border-t border-white/[0.07] px-4 py-3 md:block">
-                  <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Current chat</div>
-                  <div className="mt-1 truncate text-[10px] text-[#9aa7ad]">{activeSession.title}</div>
-                  <div className="mt-2 font-mono text-[8px] uppercase tracking-[0.12em] text-[#65737b]">50 bps · Sepolia</div>
+                  <div className="text-[11px] text-[#65737b]">Current chat</div>
+                  <div className="mt-1 truncate text-[11.5px] text-[#9aa7ad]">{activeSession.title}</div>
+                  <div className="mt-2 text-[11px] text-[#65737b]">50 bps · Sepolia</div>
                 </div>
               </aside>
 
@@ -3228,9 +3234,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               <div className="text-[13px] font-medium text-white">Thinking level</div>
                               <p className="mt-0.5 text-[11px] leading-relaxed text-[#8b989e]">How much reasoning the model spends before answering. Higher costs more output tokens.</p>
                             </div>
-                            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#b8f6dd]">{THINK_LABEL[thinkFor(activeSession.model).level]}</span>
+                            <span className="text-[11px] text-[#b8f6dd]">{THINK_LABEL[thinkFor(activeSession.model).level]}</span>
                           </div>
-                          <p className="mt-1 text-[10.5px] text-[#65737b]">Levels {currentModelConfig.name} supports.{myRoutes.includes(activeSession.model) ? " Each model in the route uses its nearest level." : ""}</p>
+                          <p className="mt-1 text-[12px] text-[#65737b]">Levels {currentModelConfig.name} supports.{myRoutes.includes(activeSession.model) ? " Each model in the route uses its nearest level." : ""}</p>
                           <div className="mt-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${thinkFor(activeSession.model).levels.length}, minmax(0, 1fr))` }}>
                             {thinkFor(activeSession.model).levels.map((level) => (
                               <button
@@ -3256,7 +3262,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             {bonsaiQueue ? (bonsaiQueue.busy ? `Busy now, ${bonsaiQueue.waiting} waiting.` : "Free right now.") : "Queue status unavailable."}
                           </p>
                           <select
-                            className="mt-2 bg-transparent border border-white/10 px-2 py-1 font-mono text-[11px] text-white"
+                            className="mt-2 bg-transparent border border-white/10 px-2 py-1 text-[11px] text-white"
                             value={bonsaiBusyRoute}
                             onChange={(e) => {
                               setBonsaiBusyRoute(e.target.value);
@@ -3266,7 +3272,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <option value="">Wait in line</option>
                             {myRoutes.map((r) => <option key={r} value={r}>Answer with my route: {r}</option>)}
                           </select>
-                          {!myRoutes.length && <p className="mt-1 text-[10.5px] text-[#65737b]">Create routes in Console → Routes to answer elsewhere instead.</p>}
+                          {!myRoutes.length && <p className="mt-1 text-[12px] text-[#65737b]">Create routes in Console → Routes to answer elsewhere instead.</p>}
                         </div>
 
                         <div className="border-t border-white/[0.07] pt-5">
@@ -3275,7 +3281,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               <div className="text-[13px] font-medium text-white">Temperature</div>
                               <p className="mt-0.5 text-[11px] leading-relaxed text-[#8b989e]">Lower is more deterministic; higher is more varied.</p>
                             </div>
-                            <span className="font-mono text-[10px] text-[#b8f6dd]">{temperature.toFixed(2)}</span>
+                            <span className="text-[11.5px] text-[#b8f6dd]">{temperature.toFixed(2)}</span>
                           </div>
                           <input
                             type="range"
@@ -3298,7 +3304,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           <div className="flex items-start justify-between gap-4 py-2">
                             <div>
                               <div className="text-[11.5px] text-[#c9d4d8]">Show force OCR toggle</div>
-                              <p className="mt-0.5 text-[10px] leading-relaxed text-[#65737b]">Reveals the OCR switch for PDF attachments.</p>
+                              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#65737b]">Reveals the OCR switch for PDF attachments.</p>
                             </div>
                             <button
                               type="button"
@@ -3320,7 +3326,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <div className="flex items-start justify-between gap-4 border-t border-white/[0.06] py-2">
                               <div>
                                 <div className="text-[11.5px] text-[#c9d4d8]">Force PDF OCR</div>
-                                <p className="mt-0.5 text-[10px] leading-relaxed text-[#65737b]">OCR every page, including pages with a text layer. Slower.</p>
+                                <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#65737b]">OCR every page, including pages with a text layer. Slower.</p>
                               </div>
                               <button
                                 type="button"
@@ -3345,11 +3351,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           <div className="text-[13px] font-medium text-white">Current session</div>
                           <div className="mt-3 grid grid-cols-2 gap-4">
                             <div>
-                              <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Model</div>
+                              <div className="text-[11px] text-[#65737b]">Model</div>
                               <div className="mt-1 text-[11px] text-[#c9d4d8]">{currentModelConfig.name}</div>
                             </div>
                             <div>
-                              <div className="font-mono text-[8px] uppercase tracking-[0.14em] text-[#65737b]">Messages</div>
+                              <div className="text-[11px] text-[#65737b]">Messages</div>
                               <div className="mt-1 text-[11px] text-[#c9d4d8]">{activeSession.messages.length}</div>
                             </div>
                           </div>
@@ -3360,11 +3366,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           <div className="mt-3 space-y-2">
                             <div className="flex items-center justify-between gap-3 text-[11px] text-[#8b989e]">
                               <span>New chat</span>
-                              <kbd className="border border-white/[0.09] px-1.5 py-0.5 font-mono text-[9px] text-[#c9d4d8]">⌘ / Ctrl ⇧ O</kbd>
+                              <kbd className="border border-white/[0.09] px-1.5 py-0.5 font-mono text-[11px] text-[#c9d4d8]">⌘ / Ctrl ⇧ O</kbd>
                             </div>
                             <div className="flex items-center justify-between gap-3 text-[11px] text-[#8b989e]">
                               <span>Focus composer</span>
-                              <kbd className="border border-white/[0.09] px-1.5 py-0.5 font-mono text-[9px] text-[#c9d4d8]">⌘ / Ctrl K</kbd>
+                              <kbd className="border border-white/[0.09] px-1.5 py-0.5 font-mono text-[11px] text-[#c9d4d8]">⌘ / Ctrl K</kbd>
                             </div>
                           </div>
                         </div>
@@ -3488,7 +3494,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               }}
                               className="mt-3 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11.5px] text-white placeholder-[#65737b] outline-none focus:border-[#b8f6dd]/50"
                             />
-                            <p className="mt-2 text-[10px] leading-relaxed text-[#65737b]">POST {"{query, limit}"}; return a JSON array or an object with results/web.</p>
+                            <p className="mt-2 text-[11.5px] leading-relaxed text-[#65737b]">POST {"{query, limit}"}; return a JSON array or an object with results/web.</p>
                           </div>
                         )}
 
@@ -3513,11 +3519,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               ))}
                             </select>
                           ) : (
-                            <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.1em] text-[#65737b]">Full context</span>
+                            <span className="shrink-0 text-[11px] text-[#65737b]">Full context</span>
                           )}
                         </div>
 
-                        <p className="border-l-2 border-[#b8f6dd]/25 pl-3 text-[10px] leading-relaxed text-[#65737b]">
+                        <p className="border-l-2 border-[#b8f6dd]/25 pl-3 text-[11.5px] leading-relaxed text-[#65737b]">
                           The proxy is <span className="text-[#c9d4d8]">/api/search</span>. It supports Exa, Brave, Firecrawl and public HTTPS custom endpoints. Keys are not logged.
                         </p>
                       </div>
@@ -3541,12 +3547,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                                 <div key={c.url} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2.5">
                                   <div className="min-w-0">
                                     <div className="truncate text-[11.5px] text-[#d7e2de]">{c.name}</div>
-                                    <div className="truncate font-mono text-[9px] text-[#65737b]">{c.url}</div>
+                                    <div className="truncate text-[11px] text-[#65737b]">{c.url}</div>
                                   </div>
                                   <button
                                     type="button"
                                     onClick={() => removeMcpServer(c.url)}
-                                    className="shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-[#8b989e] transition hover:text-[#d99a9a]"
+                                    className="shrink-0 font-mono text-[8px] text-[#8b989e] transition hover:text-[#d99a9a]"
                                   >
                                     Remove
                                   </button>
@@ -3581,7 +3587,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                                 setMcpManualName("");
                                 setMcpManualUrl("");
                               }}
-                              className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60 disabled:cursor-not-allowed disabled:border-white/[0.06] disabled:text-[#65737b]"
+                              className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60 disabled:cursor-not-allowed disabled:border-white/[0.06] disabled:text-[#65737b]"
                             >
                               Add
                             </button>
@@ -3594,7 +3600,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               <div className="text-[13px] font-medium text-white">Registry search</div>
                               <p className="mt-0.5 text-[11px] text-[#8b989e]">Search the official MCP registry by name, package or description.</p>
                             </div>
-                            <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">registry.modelcontextprotocol.io</span>
+                            <span className="text-[11px] text-[#65737b]">registry.modelcontextprotocol.io</span>
                           </div>
                           <div className="mt-3 flex gap-2">
                             <input
@@ -3607,13 +3613,13 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <button
                               type="button"
                               onClick={() => void searchMcpRegistry()}
-                              className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
+                              className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
                             >
                               Search
                             </button>
                           </div>
-                          {mcpLoading && <div className="mt-2 font-mono text-[9px] text-[#8b989e]">Searching registry…</div>}
-                          {mcpError && <div className="mt-2 font-mono text-[9px] text-[#d99a9a]">{mcpError}</div>}
+                          {mcpLoading && <div className="mt-2 text-[11px] text-[#8b989e]">Searching registry…</div>}
+                          {mcpError && <div className="mt-2 text-[11px] text-[#d99a9a]">{mcpError}</div>}
                           {mcpResults.length > 0 && (
                             <div className="mt-3 max-h-[320px] space-y-1.5 overflow-y-auto pr-1">
                               {mcpResults.map((entry: any, i: number) => {
@@ -3624,19 +3630,19 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                                     <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0">
                                         <div className="truncate text-[11.5px] text-[#d7e2de]">{srv?.name}</div>
-                                        {srv?.description && <div className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-[#8b989e]">{srv.description}</div>}
-                                        {remote?.url && <div className="mt-1 truncate font-mono text-[8px] text-[#65737b]">{remote.url}</div>}
+                                        {srv?.description && <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-relaxed text-[#8b989e]">{srv.description}</div>}
+                                        {remote?.url && <div className="mt-1 truncate text-[11px] text-[#65737b]">{remote.url}</div>}
                                       </div>
                                       {remote ? (
                                         <button
                                           type="button"
                                           onClick={() => addMcpServer(srv.name, remote.url)}
-                                          className="shrink-0 border border-[#b8f6dd]/25 px-2 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
+                                          className="shrink-0 border border-[#b8f6dd]/25 px-2 py-1 font-mono text-[8px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60"
                                         >
                                           Add
                                         </button>
                                       ) : (
-                                        <span className="shrink-0 font-mono text-[8px] text-[#65737b]">No remote</span>
+                                        <span className="shrink-0 text-[11px] text-[#65737b]">No remote</span>
                                       )}
                                     </div>
                                   </div>
@@ -3645,11 +3651,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             </div>
                           )}
                           {!mcpLoading && !mcpError && mcpResults.length === 0 && (
-                            <div className="mt-3 text-[10px] text-[#65737b]">Search the registry to see available remote servers.</div>
+                            <div className="mt-3 text-[11.5px] text-[#65737b]">Search the registry to see available remote servers.</div>
                           )}
                         </div>
 
-                        <p className="text-[10px] leading-relaxed text-[#65737b]">MCP execution proxy is not wired yet: adding a server stores the connection for the next release.</p>
+                        <p className="text-[11.5px] leading-relaxed text-[#65737b]">MCP execution proxy is not wired yet: adding a server stores the connection for the next release.</p>
                       </div>
                     )}
 
@@ -3660,7 +3666,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                           {user ? (
                             <div className="mt-2 border border-white/[0.07] bg-[#0b1117] p-3">
                               <div className="break-all text-[11.5px] text-[#d7e2de]">{user.email || user.id}</div>
-                              {user.wallet_address && <div className="mt-1 break-all font-mono text-[9px] text-[#65737b]">{user.wallet_address}</div>}
+                              {user.wallet_address && <div className="mt-1 break-all font-mono text-[11px] text-[#65737b]">{user.wallet_address}</div>}
                             </div>
                           ) : (
                             <div className="mt-2">
@@ -3668,7 +3674,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                               <button
                                 type="button"
                                 onClick={() => { setShowSettingsModal(false); setShowAuthModal(true); }}
-                                className="mt-3 border border-[#b8f6dd]/25 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#b8f6dd]"
+                                className="mt-3 border border-[#b8f6dd]/25 px-3 py-1.5 font-mono text-[9px] text-[#b8f6dd]"
                               >
                                 Sign in
                               </button>
@@ -3687,13 +3693,13 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                                   ? "No wallet provider in this browser; messages stay local."
                                   : "Sync is off. Messages stay on this device."}
                               </p>
-                              {cryptoError && <div className="mt-1 text-[9.5px] text-[#d99a9a]">{cryptoError}</div>}
+                              {cryptoError && <div className="mt-1 text-[11.5px] text-[#d99a9a]">{cryptoError}</div>}
                             </div>
                             {cryptoStatus === "locked" && (
                               <button
                                 type="button"
                                 onClick={unlockChatSync}
-                                className="shrink-0 border border-[#b8f6dd]/25 px-2 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#b8f6dd]"
+                                className="shrink-0 border border-[#b8f6dd]/25 px-2 py-1 text-[11px] text-[#b8f6dd]"
                               >
                                 Enable
                               </button>
@@ -3707,8 +3713,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <p className="mt-0.5 text-[11px] text-[#8b989e]">Prepaid inference balance on Arbitrum.</p>
                           </div>
                           <div className="text-right">
-                            <div className="font-mono text-[14px] text-[#b8f6dd]">${balanceUsd.toFixed(4)}</div>
-                            <button type="button" onClick={() => { setShowSettingsModal(false); setShowDepositModal(true); }} className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#8b989e] hover:text-white">Deposit</button>
+                            <div className="text-[14px] text-[#b8f6dd]">${balanceUsd.toFixed(4)}</div>
+                            <button type="button" onClick={() => { setShowSettingsModal(false); setShowDepositModal(true); }} className="mt-1 font-mono text-[8px] text-[#8b989e] hover:text-white">Deposit</button>
                           </div>
                         </div>
 
@@ -3717,7 +3723,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <button
                               type="button"
                               onClick={() => { setShowSettingsModal(false); onNavigate("console"); }}
-                              className="border border-white/[0.09] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#c9d4d8] transition hover:border-white/20 hover:text-white"
+                              className="border border-white/[0.09] px-3 py-1.5 font-mono text-[9px] text-[#c9d4d8] transition hover:border-white/20 hover:text-white"
                             >
                               API keys
                             </button>
@@ -3726,13 +3732,13 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                             <button
                               type="button"
                               onClick={() => { setShowSettingsModal(false); logout(); }}
-                              className="border border-[#d99a9a]/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#d99a9a] transition hover:border-[#d99a9a]/50"
+                              className="border border-[#d99a9a]/20 px-3 py-1.5 font-mono text-[9px] text-[#d99a9a] transition hover:border-[#d99a9a]/50"
                             >
                               Sign out
                             </button>
                           )}
                         </div>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-white/[0.07] pt-4 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-white/[0.07] pt-4 text-[11px] text-[#65737b]">
                           <a href="/privacy" className="transition hover:text-[#b8f6dd]">Privacy</a>
                           <a href="/terms" className="transition hover:text-[#b8f6dd]">Terms</a>
                           <a href="/unsubscribe" className="transition hover:text-[#b8f6dd]">Email preferences</a>
@@ -3753,7 +3759,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       {showAuthModal && (
         
         <Portal><div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm select-none">
-          <div className="bg-[#0a0f15] border border-[#b8f6dd]/40 rounded-[4px] max-w-md w-full p-6 space-y-4 shadow-2xl relative font-mono text-xs">
+          <div className="bg-[#0a0f15] border border-[#b8f6dd]/40 rounded-[4px] max-w-md w-full p-6 space-y-4 shadow-2xl relative text-xs">
             <button
               onClick={() => {
                 setShowAuthModal(false);
@@ -3768,10 +3774,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             <div className="flex items-center gap-2 text-white">
               <ShieldCheck className="w-5 h-5 text-[#b8f6dd]" />
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider">
+                <h3 className="text-sm font-bold">
                   Verxl Account Login
                 </h3>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11.5px] text-slate-400">
                   Shared across Interactive Chat and Developer API
                 </p>
               </div>
@@ -3854,7 +3860,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       setAuthSuccess(null);
                     }
                   }}
-                  className="w-full py-2.5 bg-[#5f8a7a] hover:bg-[#7fae9d] text-white font-bold tracking-wider uppercase text-xs rounded-[3px] transition flex items-center justify-center gap-2 shadow-lg shadow-black/30 active:scale-[0.98]"
+                  className="w-full py-2.5 bg-[#5f8a7a] hover:bg-[#7fae9d] text-white font-bold tracking-wider text-xs rounded-[3px] transition flex items-center justify-center gap-2 shadow-lg shadow-black/30 active:scale-[0.98]"
                 >
                   <Wallet className="w-4 h-4" />
                   <span>Connect MetaMask Wallet</span>
@@ -3871,7 +3877,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       Enter your email address to receive a 6-digit one-time access code.
                     </p>
                     <div className="space-y-1">
-                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      <label className="text-[11.5px] text-slate-400 font-semibold">
                         Email Address:
                       </label>
                       <input
@@ -3886,7 +3892,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     <button
                       type="submit"
                       disabled={authLoading || !emailInput.trim()}
-                      className="w-full py-2 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white font-bold tracking-wider uppercase text-xs rounded-[3px] transition flex items-center justify-center gap-2"
+                      className="w-full py-2 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white font-bold text-xs rounded-[3px] transition flex items-center justify-center gap-2"
                     >
                       {authLoading ? "Sending Code..." : "Send Verification Code"}
                     </button>
@@ -3897,7 +3903,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       Enter the 6-digit code sent to <span className="text-white font-semibold">{emailInput}</span>.
                     </p>
                     <div className="space-y-1">
-                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      <label className="text-[11.5px] text-slate-400 font-semibold">
                         6-Digit Verification Code:
                       </label>
                       <input
@@ -3906,7 +3912,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                         placeholder="123456"
                         value={otpInput}
                         onChange={(e) => setOtpInput(e.target.value)}
-                        className="w-full bg-[#070a0f] border border-slate-800 rounded-[3px] p-2 text-center text-lg tracking-[0.3em] text-white outline-none focus:border-[#b8f6dd] font-mono font-bold"
+                        className="w-full bg-[#070a0f] border border-slate-800 rounded-[3px] p-2 text-center text-lg text-white outline-none focus:border-[#b8f6dd] font-mono font-bold"
                         autoFocus
                       />
                     </div>
@@ -3924,7 +3930,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       <button
                         type="submit"
                         disabled={authLoading || otpInput.trim().length !== 6}
-                        className="flex-1 py-2 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white font-bold tracking-wider uppercase text-xs rounded-[3px] transition"
+                        className="flex-1 py-2 bg-[#5f8a7a] hover:bg-[#8fa39b] disabled:bg-slate-800 text-white font-bold text-xs rounded-[3px] transition"
                       >
                         {authLoading ? "Verifying..." : "Verify & Sign In"}
                       </button>

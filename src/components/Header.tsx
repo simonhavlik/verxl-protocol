@@ -178,9 +178,18 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )
           )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("verxl:search"))}
+            aria-label="Search pages and settings"
+            className="hidden h-8 items-center gap-2 border border-white/[0.1] px-2.5 text-[12px] text-white/50 transition hover:border-white/20 hover:text-white md:flex"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <span>Search</span><kbd className="font-sans text-[11px] text-white/30">⌘K</kbd>
+          </button>
           <a
             href="/docs"
-            className="hidden px-2 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#87959b] transition-colors hover:text-[#b8f6dd] sm:block"
+            className="hidden px-2 py-1.5 text-[13px] text-white/55 transition-colors hover:text-white sm:block"
           >
             Docs
           </a>

@@ -107,7 +107,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
     node: `import OpenAI from "openai";\n\nconst client = new OpenAI({ baseURL: "https://verxl.com/v1", apiKey: "${key}" });\n\nconst stream = await client.chat.completions.create({\n  model: "${model}",\n  messages: [${msgs.replace(/\{"role"/g, "\n    {\"role\"")}\n  ],\n  temperature: ${temp},\n  max_tokens: ${maxTok},\n  reasoning_effort: "${think}",\n  stream: true,\n});\nfor await (const chunk of stream) process.stdout.write(chunk.choices[0]?.delta?.content ?? "");`,
   };
 
-  const label = "font-mono text-[10px] uppercase tracking-[0.14em] text-[#65737b]";
+  const label = "font-mono text-[10px] text-[#65737b]";
   return (
     <div className="flex h-full min-h-[calc(100dvh-64px)] flex-col bg-[#05070b] text-[#eef3f1] lg:min-h-0">
       {/* top bar */}
@@ -116,7 +116,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
         <button type="button" onClick={() => setPicker(true)} className="flex min-w-[120px] max-w-[260px] shrink items-center gap-2 rounded-lg border border-white/12 px-3 py-1.5 text-[13px] text-white transition hover:border-white/30">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: locked ? "#65737b" : "#b8f6dd" }} /><span className="truncate">{name}</span>{locked && <Lock className="h-3 w-3 text-[#65737b]" />}<ChevronDown className="h-3.5 w-3.5 text-[#65737b]" />
         </button>
-        {info && <span className="hidden font-mono text-[10.5px] text-[#65737b] md:inline">{info.price_in != null ? (Number(info.price_in) === 0 && Number(info.price_out) === 0 ? "free" : `$${info.price_in} in · $${info.price_out} out per 1M`) : ""}{info.context ? ` · ${Math.round(info.context / 1024)}k context` : ""}</span>}
+        {info && <span className="hidden text-[12px] text-[#65737b] md:inline">{info.price_in != null ? (Number(info.price_in) === 0 && Number(info.price_out) === 0 ? "free" : `$${info.price_in} in · $${info.price_out} out per 1M`) : ""}{info.context ? ` · ${Math.round(info.context / 1024)}k context` : ""}</span>}
         <div className="ml-auto flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5">
           {([["response", "Response", MessageSquare], ["code", "Code", Code2]] as const).map(([id, l, I]) => (
             <button key={id} type="button" onClick={() => setView(id)} aria-label={l} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 sm:px-3 text-[12.5px] transition ${view === id ? "bg-white/10 text-white" : "text-[#8b989e] hover:text-white"}`}><I className="h-3.5 w-3.5" /><span className="max-sm:hidden">{l}</span></button>
@@ -175,7 +175,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
                       </div>
                     )}
                     {run.state === "done" && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/[0.06] pt-3 font-mono text-[10.5px] text-[#65737b]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/[0.06] pt-3 text-[12px] text-[#65737b]">
                         {run.ttft != null && <span>first token {(run.ttft / 1000).toFixed(2)} s</span>}
                         {run.ms != null && <span>{(run.ms / 1000).toFixed(1)} s total</span>}
                         {run.tokens != null && run.ms ? <span>{Math.round((run.tokens / run.ms) * 1000)} tok/s</span> : null}
@@ -228,7 +228,7 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
                     : <button type="button" onClick={() => void send()} disabled={!prompt.trim()} className="rounded-xl bg-[#b8f6dd] p-2.5 text-[#07110d] transition disabled:bg-white/10 disabled:text-[#4c585e]" aria-label="Send"><ArrowUp className="h-4 w-4" /></button>}
                 </div>
               )}
-              <div className="mt-1.5 text-center font-mono text-[10px] text-[#4c585e]">Enter to send · Shift+Enter for a new line</div>
+              <div className="mt-1.5 text-center text-[11.5px] text-[#4c585e]">Enter to send · Shift+Enter for a new line</div>
             </div>
           </div>
         </div>
@@ -239,15 +239,15 @@ export const Playground: React.FC<{ onNavigate?: (tab: string) => void }> = () =
             <div className={label}>Model</div>
             <button type="button" onClick={() => setPicker(true)} className="mt-2 w-full rounded-lg border border-white/10 p-3 text-left transition hover:border-white/25">
               <div className="flex items-center gap-2 text-[13.5px] text-white">{name}{locked && <Lock className="h-3 w-3 text-[#65737b]" />}</div>
-              <div className="mt-0.5 font-mono text-[10.5px] text-[#65737b]">{info ? `${info.maker} · ${info.kind}` : model}</div>
+              <div className="mt-0.5 text-[12px] text-[#65737b]">{info ? `${info.maker} · ${info.kind}` : model}</div>
               <div className="mt-2 text-[12px] text-[#b8f6dd]">Change model</div>
             </button>
             <div className={`${label} mt-6`}>System prompt</div>
             <textarea value={system} onChange={(e) => setSystem(e.target.value)} rows={4} className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-[#05070b] p-3 text-[13px] leading-5 text-white outline-none focus:border-white/25" />
-            <div className="mt-6 flex justify-between"><span className={label}>Temperature</span><span className="font-mono text-[12px] text-white">{temp.toFixed(1)}</span></div>
+            <div className="mt-6 flex justify-between"><span className={label}>Temperature</span><span className="text-[12px] text-white">{temp.toFixed(1)}</span></div>
             <input type="range" min={0} max={2} step={0.1} value={temp} onChange={(e) => setTemp(Number(e.target.value))} className="mt-2 w-full accent-[#b8f6dd]" />
-            <div className="flex justify-between font-mono text-[9.5px] text-[#4c585e]"><span>precise</span><span>creative</span></div>
-            <div className="mt-6 flex justify-between"><span className={label}>Max tokens</span><span className="font-mono text-[12px] text-white">{maxTok}</span></div>
+            <div className="flex justify-between text-[11.5px] text-[#4c585e]"><span>precise</span><span>creative</span></div>
+            <div className="mt-6 flex justify-between"><span className={label}>Max tokens</span><span className="text-[12px] text-white">{maxTok}</span></div>
             <input type="range" min={128} max={8192} step={128} value={maxTok} onChange={(e) => setMaxTok(Number(e.target.value))} className="mt-2 w-full accent-[#b8f6dd]" />
             <div className={`${label} mt-6`}>Thinking</div>
             <div className="mt-2 grid grid-cols-4 gap-1 rounded-lg bg-white/[0.04] p-1">

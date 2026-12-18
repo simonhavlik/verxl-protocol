@@ -129,10 +129,10 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
 
   const Chip: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode; n?: number }> = ({ on, onClick, children, n }) => (
     <button type="button" onClick={onClick} className={`flex w-full items-center justify-between rounded-[3px] px-2 py-1.5 text-left text-[12.5px] transition ${on ? "bg-[#b8f6dd]/12 text-white ring-1 ring-[#b8f6dd]/40" : "text-[#a9b6b2] hover:bg-white/[0.04] hover:text-white"}`}>
-      <span className="flex items-center gap-2">{children}</span>{n != null && <span className="font-mono text-[10px] text-[#65737b]">{n}</span>}
+      <span className="flex items-center gap-2">{children}</span>{n != null && <span className="text-[11.5px] text-[#65737b]">{n}</span>}
     </button>
   );
-  const H: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="mb-1.5 mt-4 px-2 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b] first:mt-0">{children}</div>;
+  const H: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="mb-1.5 mt-4 px-2 text-[11px] text-[#65737b] first:mt-0">{children}</div>;
 
   const filters = (
     <div className="min-h-0 overflow-y-auto border-r border-white/[0.07] p-3 max-md:hidden">
@@ -149,7 +149,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
       {(["any", "standard", "uncensored"] as const).map((c) => <Chip key={c} on={content === c} onClick={() => setContent(c)}>{c === "any" ? "Any" : c === "standard" ? "Standard" : "Uncensored"}</Chip>)}
       <H>Can</H>
       {[["reasoning", "Reason"], ["tools", "Use tools"], ["coding", "Code"], ["vision", "See images"]].map(([id, l]) => <Chip key={id} on={caps.has(id)} onClick={() => toggle(caps, id, setCaps)}>{l}</Chip>)}
-      {anyFilter ? <button type="button" onClick={reset} className="mt-4 w-full px-2 text-left font-mono text-[10.5px] text-[#8b989e] hover:text-white">Clear filters</button> : null}
+      {anyFilter ? <button type="button" onClick={reset} className="mt-4 w-full px-2 text-left text-[12px] text-[#8b989e] hover:text-white">Clear filters</button> : null}
     </div>
   );
 
@@ -167,7 +167,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
         {KINDS.map((k) => <button key={k.id} type="button" onClick={() => toggle(kinds, k.id, setKinds)} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${kinds.has(k.id) ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{k.label}</button>)}
         {SIZES.slice(1).map((s) => <button key={s.id} type="button" onClick={() => setSize(size === s.id ? "any" : s.id)} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${size === s.id ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{s.label}</button>)}
       </div>
-      <div className="grid grid-cols-[1fr_52px_48px_58px_64px] gap-2 border-b border-white/[0.05] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-[#4c585e] max-sm:grid-cols-[1fr_64px]">
+      <div className="grid grid-cols-[1fr_52px_48px_58px_64px] gap-2 border-b border-white/[0.05] px-3 py-1.5 text-[11px] text-[#4c585e] max-sm:grid-cols-[1fr_64px]">
         <span>{models ? `${list.length} model${list.length === 1 ? "" : "s"}` : "Loading…"}</span><span className="text-right max-sm:hidden">Size</span><span className="text-right max-sm:hidden">Context</span><span className="text-right max-sm:hidden">Sharing</span><span className="text-right">Out / 1M</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Models">
@@ -182,19 +182,19 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
                 <span className="flex items-center gap-1.5">
                   {m.id === value && <Check className="h-3.5 w-3.5 shrink-0 text-[#b8f6dd]" />}
                   <span className="truncate text-[13px] text-white">{m.name}</span>
-                  {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 font-mono text-[8.5px] uppercase text-[#d9c99a]">uncensored</span>}
+                  {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 text-[11px] text-[#d9c99a]">uncensored</span>}
                 </span>
-                <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#65737b]">
+                <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[#65737b]">
                   <span className={`px-1 ${KIND_STYLE[m.kind]}`}>{KINDS.find((k) => k.id === m.kind)?.label}</span>
                   <span className="truncate">{off ? TEMP_DISABLED_LABEL : m.maker}</span>
                 </span>
               </span>
-              <span className="text-right font-mono text-[11px] text-[#a9b6b2] max-sm:hidden">{paramLabel(m.params_b)}</span>
-              <span className="text-right font-mono text-[11px] text-[#a9b6b2] max-sm:hidden">{ctxLabel(m.context)}</span>
-              <span className="flex items-center justify-end gap-1 font-mono text-[11px] max-sm:hidden">
+              <span className="text-right text-[11px] text-[#a9b6b2] max-sm:hidden">{paramLabel(m.params_b)}</span>
+              <span className="text-right text-[11px] text-[#a9b6b2] max-sm:hidden">{ctxLabel(m.context)}</span>
+              <span className="flex items-center justify-end gap-1 text-[11px] max-sm:hidden">
                 {m.kind === "shared" ? <><span className={`h-1.5 w-1.5 rounded-full ${m.available ? "bg-[#b8f6dd]" : m.sharers ? "bg-[#d9c99a]" : "bg-white/15"}`} /><span className={m.sharers ? "text-white" : "text-[#4c585e]"}>{m.sharers}</span></> : <span className="text-[#4c585e]">—</span>}
               </span>
-              <span className="text-right font-mono text-[11.5px] text-white">{usd(m.price_out)}</span>
+              <span className="text-right text-[11.5px] text-white">{usd(m.price_out)}</span>
             </button>
           );
         })}
@@ -208,33 +208,33 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[17px] leading-tight text-white">{pick.name}</div>
-            <div className="mt-1 font-mono text-[10.5px] text-[#65737b]">{pick.maker}</div>
+            <div className="mt-1 text-[12px] text-[#65737b]">{pick.maker}</div>
           </div>
-          <span className={`shrink-0 px-1.5 py-0.5 font-mono text-[9.5px] ${KIND_STYLE[pick.kind]}`}>{KINDS.find((k) => k.id === pick.kind)?.label}</span>
+          <span className={`shrink-0 px-1.5 py-0.5 text-[11.5px] ${KIND_STYLE[pick.kind]}`}>{KINDS.find((k) => k.id === pick.kind)?.label}</span>
         </div>
         <p className="mt-2 text-[12px] leading-5 text-[#8b989e]">{pick.blurb || KINDS.find((k) => k.id === pick.kind)?.hint}</p>
         <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden border border-white/[0.07] bg-white/[0.07]">
           {[["In / 1M", usd(pick.price_in)], ["Out / 1M", usd(pick.price_out)], ["Context", ctxLabel(pick.context)], ["Size", paramLabel(pick.params_b)],
             ["Sharing", pick.kind === "shared" ? `${pick.sharers}${pick.available ? " live" : ""}` : "—"], [pick.kind === "shared" ? "Download" : "Thinks", pick.kind === "shared" ? (pick.size_gb ? `${pick.size_gb} GB` : "—") : pick.reasoning ? "yes" : "no"]].map(([k, v]) => (
-            <div key={k} className="bg-[#080b10] px-2.5 py-2"><div className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-[#4c585e]">{k}</div><div className="mt-0.5 font-mono text-[12.5px] text-white">{v}</div></div>
+            <div key={k} className="bg-[#080b10] px-2.5 py-2"><div className="text-[11px] text-[#4c585e]">{k}</div><div className="mt-0.5 text-[12.5px] text-white">{v}</div></div>
           ))}
         </div>
         {pick.kind === "shared" ? (
           <>
-            <div className="mb-1 mt-4 flex justify-between font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]"><span>Price · 30 days</span><span className="normal-case tracking-normal">cheapest sharer answers · Verxl keeps 5%</span></div>
+            <div className="mb-1 mt-4 flex justify-between text-[11px] text-[#65737b]"><span>Price · 30 days</span><span className="normal-case tracking-normal">cheapest sharer answers · Verxl keeps 5%</span></div>
             <PriceChart m={{ name: pick.name, history: pick.history, market_in: pick.market_in ?? pick.price_in ?? 0, market_out: pick.market_out ?? pick.price_out ?? 0, online: pick.sharers }} />
-            <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Who shares it</div>
+            <div className="mb-1 mt-4 text-[11px] text-[#65737b]">Who shares it</div>
             {(pick.sellers || []).length ? (pick.sellers || []).slice(0, 8).map((s, i) => (
-              <div key={i} className="flex justify-between py-0.5 font-mono text-[11px]"><span className={s.available ? "text-white" : "text-[#65737b]"}>{s.name}{s.available ? "" : " · paused"}</span><span className="text-[#8b989e]">{usd(s.price_out)}</span></div>
+              <div key={i} className="flex justify-between py-0.5 text-[11px]"><span className={s.available ? "text-white" : "text-[#65737b]"}>{s.name}{s.available ? "" : " · paused"}</span><span className="text-[#8b989e]">{usd(s.price_out)}</span></div>
             )) : <div className="text-[12px] text-[#8b989e]">Nobody right now. <a href="/share" className="text-[#b8f6dd] underline">Share it yourself</a> and set the price.</div>}
           </>
         ) : pick.kind !== "route" && (
           <div className="mt-4 rounded-[3px] border border-white/[0.07] p-3 text-[12px] leading-5 text-[#8b989e]">
-            <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Price</div>
+            <div className="mb-1 text-[11px] text-[#65737b]">Price</div>
             Set by {pick.kind === "official" ? "the model maker's API" : pick.kind === "verxl" ? "Verxl" : "the provider"}; it doesn't move with a market. Verxl adds 0.5%.
           </div>
         )}
-        <div className="mb-1 mt-4 font-mono text-[9px] uppercase tracking-[0.16em] text-[#65737b]">Call it</div>
+        <div className="mb-1 mt-4 text-[11px] text-[#65737b]">Call it</div>
         <div className="flex items-center gap-2 border border-white/[0.07] bg-[#070a0f] px-2.5 py-1.5">
           <code className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[#c9d3d1]">"model": "{pick.id}"</code>
           <button type="button" onClick={() => { navigator.clipboard?.writeText(pick.id); setCopied(true); setTimeout(() => setCopied(false), 1200); }} className="text-[#8b989e] hover:text-white" aria-label="Copy model id">{copied ? <Check className="h-3.5 w-3.5 text-[#b8f6dd]" /> : <Copy className="h-3.5 w-3.5" />}</button>
@@ -263,14 +263,14 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
         <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2.5">
           <Sparkles className="h-4 w-4 text-[#b8f6dd]" />
           <span className="text-[14px] text-white">Choose a model</span>
-          <span className="font-mono text-[10.5px] text-[#65737b]">double-click to use · Esc to close</span>
+          <span className="text-[12px] text-[#65737b]">double-click to use · Esc to close</span>
           <button type="button" onClick={onClose} className="ml-auto text-[#8b989e] hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
         <div className="min-h-0 flex-1">{body}</div>
         {/* phones: the picked model's action bar (the detail pane is hidden there) */}
         {onPick && pick && (
           <div className="flex items-center gap-3 border-t border-white/[0.07] p-3 lg:hidden">
-            <div className="min-w-0 flex-1"><div className="truncate text-[13px] text-white">{pick.name}</div><div className="font-mono text-[10px] text-[#65737b]">{usd(pick.price_out)} out / 1M · {ctxLabel(pick.context)}</div></div>
+            <div className="min-w-0 flex-1"><div className="truncate text-[13px] text-white">{pick.name}</div><div className="text-[11.5px] text-[#65737b]">{usd(pick.price_out)} out / 1M · {ctxLabel(pick.context)}</div></div>
             <button type="button" disabled={disabled} onClick={() => onPick(pick)} className="bg-[#b8f6dd] px-4 py-2 text-[13px] font-medium text-[#07110d] disabled:bg-white/10 disabled:text-[#65737b]">{disabled ? "Unavailable" : "Use"}</button>
           </div>
         )}

@@ -18,15 +18,15 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
   return (
     <div className="mobile-compact space-y-6 font-mono text-slate-200">
       {/* Header & Breadcrumb */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-blue-500/20 pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.1] pb-3">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 text-xs">
-            <Scale className="w-4 h-4 text-blue-400" />
-            <span className="font-bold text-white uppercase tracking-wider">
+            <Scale className="w-4 h-4 text-[#b8f6dd]" />
+            <span className="font-medium text-white">
               Legal, Regulatory & Data Governance Center
             </span>
             <span className="text-slate-500">·</span>
-            <span className="text-emerald-400 text-[11px]">EU & Czechia Jurisdiction</span>
+            <span className="text-[#b8f6dd] text-[11px]">EU & Czechia Jurisdiction</span>
           </div>
           <p className="text-[11px] text-slate-400 font-sans">
             Formal terms of service, GDPR privacy disclosures, settlement model and EU MiCA regulatory position.
@@ -35,57 +35,57 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
         {/* Quick Nav Badges */}
         <div className="flex items-center gap-2 text-[10px]">
-          <span className="px-2 py-0.5 rounded-[2px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          <span className="px-2 py-0.5 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1]">
             GDPR data-subject rights
           </span>
-          <span className="px-2 py-0.5 rounded-[2px] bg-blue-500/10 text-blue-400 border border-blue-500/30">
+          <span className="px-2 py-0.5 rounded-lg bg-white/[0.04] text-[#b8f6dd] border border-white/[0.1]">
             MiCA Perimeter
           </span>
         </div>
       </div>
 
       {/* Document Selection Tabs */}
-      <div className="flex border-b border-slate-800 gap-1 text-xs">
+      <div className="flex border-b border-white/[0.07] gap-1 text-xs">
         <button
           onClick={() => setActiveTab("privacy")}
-          className={`py-2.5 px-4 font-bold uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
-            activeTab === "privacy"
-              ? "border-blue-400 text-white bg-blue-500/10"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
+          className={`py-2.5 px-4 font-medium border-b-2 flex items-center gap-2 transition ${
+ activeTab === "privacy"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
         >
           <Lock className="w-3.5 h-3.5" />
           <span>Privacy Policy (GDPR)</span>
         </button>
         <button
           onClick={() => setActiveTab("terms")}
-          className={`py-2.5 px-4 font-bold uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
-            activeTab === "terms"
-              ? "border-blue-400 text-white bg-blue-500/10"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
+          className={`py-2.5 px-4 font-medium border-b-2 flex items-center gap-2 transition ${
+ activeTab === "terms"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
         >
           <FileText className="w-3.5 h-3.5" />
           <span>Terms of Service & Liability Disclaimer</span>
         </button>
         <button
           onClick={() => setActiveTab("mica")}
-          className={`py-2.5 px-4 font-bold uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
-            activeTab === "mica"
-              ? "border-blue-400 text-white bg-blue-500/10"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
+          className={`py-2.5 px-4 font-medium border-b-2 flex items-center gap-2 transition ${
+ activeTab === "mica"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
         >
           <Building className="w-3.5 h-3.5" />
           <span>EU MiCA & Regulatory Statement</span>
         </button>
         <button
           onClick={() => setActiveTab("charter")}
-          className={`py-2.5 px-4 font-bold uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
-            activeTab === "charter"
-              ? "border-blue-400 text-white bg-blue-500/10"
-              : "border-transparent text-slate-400 hover:text-slate-200"
-          }`}
+          className={`py-2.5 px-4 font-medium border-b-2 flex items-center gap-2 transition ${
+ activeTab === "charter"
+ ? "border-white/[0.1] text-[#c9d4d1] bg-white/[0.04]"
+ : "border-transparent text-[#c9d4d1] "
+ }`}
         >
           <Scale className="w-3.5 h-3.5" />
           <span>Competition Charter & IP Attribution</span>
@@ -94,17 +94,17 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
       {/* DOCUMENT 1: PRIVACY POLICY (GDPR) */}
       {activeTab === "privacy" && (
-        <div className="bg-[#0a0e17] border border-blue-500/25 rounded-[3px] p-5 sm:p-7 space-y-6 shadow-xl text-xs font-sans">
-          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-5 sm:p-7 space-y-6 text-xs font-sans">
+          <div className="border-b border-white/[0.07] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h1 className="text-base sm:text-lg font-bold text-white font-mono uppercase tracking-wider">
+              <h1 className="text-base sm:text-lg font-medium text-white font-mono">
                 Verxl Protocol Privacy Policy
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
                 Effective Date: December 18, 2026 · Designed for Regulation (EU) 2016/679 (GDPR)
               </div>
             </div>
-            <span className="text-[10px] text-emerald-400 border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 rounded-[2px] font-mono">
+            <span className="text-[10px] text-[#b8f6dd] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 rounded-lg font-mono">
               No Prompt Logging for Signed-In Traffic
             </span>
           </div>
@@ -112,14 +112,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
           <div className="space-y-4 text-slate-300 leading-relaxed">
             {/* Section 1 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">1.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">1.</span>
                 <span>Data Controller & Contact Information</span>
               </h2>
               <p>
                 The Data Controller for processing under the EU General Data Protection Regulation (GDPR) is the Verxl Protocol project, operated by Simon Havlík in Prague, Czech Republic. Verxl is established in the European Union; no separate EU representative is therefore appointed. Data-protection contact: support@verxl.com.
               </p>
-              <div className="bg-[#05070b] p-3 rounded-[2px] border border-slate-800 font-mono text-[11px] text-slate-300 space-y-0.5">
+              <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] font-mono text-[11px] text-slate-300 space-y-0.5">
                 <div><strong>Entity / Representation:</strong> Verxl Protocol Research & Development</div>
                 <div><strong>Lead Architect / Contact:</strong> Simon Havlík</div>
                 <div><strong>Jurisdiction:</strong> Prague, Czech Republic (European Union)</div>
@@ -130,12 +130,12 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 2 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">2.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">2.</span>
                 <span>Core Architectural Principle: Zero Prompt Retention</span>
               </h2>
               <p>
-                Verxl Protocol is architecturally engineered on a <strong>stateless in-transit routing paradigm</strong>. When a client application dispatches prompts or completion requests to the routing endpoint (<code className="text-cyan-300">verxl.com/v1/chat/completions</code>), the payload is processed strictly in volatile random-access memory (RAM) across edge nodes:
+                Verxl Protocol is architecturally engineered on a <strong>stateless in-transit routing paradigm</strong>. When a client application dispatches prompts or completion requests to the routing endpoint (<code className="text-[#b8f6dd]">verxl.com/v1/chat/completions</code>), the payload is processed strictly in volatile random-access memory (RAM) across edge nodes:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
                 <li><strong>No Disk Persistence:</strong> For signed-in API requests, raw prompt content, system instructions and completion tokens are streamed in-flight and are not written to disk or telemetry archives. Saved chats are stored only as envelopes encrypted in your browser. The one exception is the free demo without an account, described under the data we collect.</li>
@@ -145,9 +145,9 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
             </div>
 
             {/* Section 2.1: Critical Disclosure on Upstream Compute Providers (provider-agnostic) */}
-            <div className="bg-amber-950/30 border border-amber-500/40 rounded-[2px] p-4 space-y-2.5 text-amber-200 font-mono">
-              <div className="font-bold flex items-center gap-2 uppercase text-amber-300 text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-4 space-y-2.5 text-[#e9c98a] font-mono">
+              <div className="font-medium flex items-center gap-2 text-[#e9c98a] text-xs">
+                <AlertTriangle className="w-4 h-4 text-[#e9c98a] shrink-0" />
                 <span>Critical Notice: Verxl Stateless Proxy vs. Upstream Provider Data Retention</span>
               </div>
               <div className="space-y-2 text-[11px] text-slate-300 font-sans leading-relaxed">
@@ -173,28 +173,28 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 3 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">3.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">3.</span>
                 <span>Categories of Personal Data Collected</span>
               </h2>
               <p>
                 We minimize data collection in strict accordance with the principle of Data Minimisation (GDPR Article 5(1)(c)). The categories of data processed include:
               </p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
-                <div className="bg-[#05070b] p-3 rounded-[2px] border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-[11px] font-mono">Authentication Data</div>
+                <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] space-y-1">
+                  <div className="font-medium text-white text-[11px] font-mono">Authentication Data</div>
                   <p className="text-[10.5px] text-slate-400">
                     Email address (solely for passwordless OTP dispatch), PBKDF2-HMAC-SHA256 salted password hashes, and RFC 6238 Base32 TOTP secrets.
                   </p>
                 </div>
-                <div className="bg-[#05070b] p-3 rounded-[2px] border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-[11px] font-mono">Financial Ledger Records</div>
+                <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] space-y-1">
+                  <div className="font-medium text-white text-[11px] font-mono">Financial Ledger Records</div>
                   <p className="text-[10.5px] text-slate-400">
                     Public blockchain addresses (Ethereum & Arbitrum L2), on-chain transaction hashes for USDC deposits, and internal balance records.
                   </p>
                 </div>
-                <div className="bg-[#05070b] p-3 rounded-[2px] border border-slate-800 space-y-1">
-                  <div className="font-bold text-white text-[11px] font-mono">Edge & Security Metadata</div>
+                <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] space-y-1">
+                  <div className="font-medium text-white text-[11px] font-mono">Edge & Security Metadata</div>
                   <p className="text-[10.5px] text-slate-400">
                     IP address, user agent, request path and timestamps processed by Cloudflare and our hosting providers for delivery, rate limiting, fraud prevention and security. Retained for a limited operational period.
                   </p>
@@ -223,8 +223,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 4 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">4.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">4.</span>
                 <span>Lawful Bases for Processing (GDPR Article 6)</span>
               </h2>
               <p>We process personal data solely on legitimate grounds recognized under GDPR Article 6:</p>
@@ -237,34 +237,34 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 5 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">5.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">5.</span>
                 <span>Your Rights as a European Data Subject</span>
               </h2>
               <p>Under GDPR Articles 15 through 22, you possess the following enforceable rights:</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[10.5px]">
-                <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800">
-                  <span className="text-blue-400 font-bold">• Right of Access (Art. 15):</span> Request confirmation of all data held on your account.
+                <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07]">
+                  <span className="text-[#b8f6dd] font-medium">• Right of Access (Art. 15):</span> Request confirmation of all data held on your account.
                 </div>
-                <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800">
-                  <span className="text-blue-400 font-bold">• Right to Erasure (Art. 17):</span> Request complete deletion of your account credentials and keys.
+                <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07]">
+                  <span className="text-[#b8f6dd] font-medium">• Right to Erasure (Art. 17):</span> Request complete deletion of your account credentials and keys.
                 </div>
-                <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800">
-                  <span className="text-blue-400 font-bold">• Right to Data Portability (Art. 20):</span> Receive your transaction ledger history in structured JSON.
+                <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07]">
+                  <span className="text-[#b8f6dd] font-medium">• Right to Data Portability (Art. 20):</span> Receive your transaction ledger history in structured JSON.
                 </div>
-                <div className="bg-[#05070b] p-2.5 rounded-[2px] border border-slate-800">
-                  <span className="text-blue-400 font-bold">• Right to Object (Art. 21):</span> Object at any time to processing based on legitimate interests.
+                <div className="bg-black/30 p-2.5 rounded-lg border border-white/[0.07]">
+                  <span className="text-[#b8f6dd] font-medium">• Right to Object (Art. 21):</span> Object at any time to processing based on legitimate interests.
                 </div>
               </div>
               <p className="text-[11px] text-slate-400 pt-1">
-                To exercise any of these rights, email <code className="text-cyan-300">support@verxl.com</code>. Requests are verified cryptographically and answered within 30 days without charge.
+                To exercise any of these rights, email <code className="text-[#b8f6dd]">support@verxl.com</code>. Requests are verified cryptographically and answered within 30 days without charge.
               </p>
             </div>
 
             {/* Section 6 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">6.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">6.</span>
                 <span>Cookies & Local Storage Policy</span>
               </h2>
               <p>
@@ -274,7 +274,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 We use strictly necessary browser storage to operate the service:
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
-                <li><strong>LocalStorage:</strong> <code className="text-cyan-300">vrxl_auth_token</code> keeps you signed in; <code className="text-cyan-300">vrxl_think_level</code>, <code className="text-cyan-300">vrxl_search_provider</code>, <code className="text-cyan-300">vrxl_search_key</code>, <code className="text-cyan-300">vrxl_search_base</code>, <code className="text-cyan-300">vrxl_search_tool</code> and the MCP connection list remember your workspace preferences.</li>
+                <li><strong>LocalStorage:</strong> <code className="text-[#b8f6dd]">vrxl_auth_token</code> keeps you signed in; <code className="text-[#b8f6dd]">vrxl_think_level</code>, <code className="text-[#b8f6dd]">vrxl_search_provider</code>, <code className="text-[#b8f6dd]">vrxl_search_key</code>, <code className="text-[#b8f6dd]">vrxl_search_base</code>, <code className="text-[#b8f6dd]">vrxl_search_tool</code> and the MCP connection list remember your workspace preferences.</li>
                 <li><strong>IndexedDB:</strong> a non-extractable AES-256-GCM chat key and a local ciphertext cache are stored on this device so reopening Chat does not require a new wallet signature. The key cannot be exported by JavaScript.</li>
                 <li><strong>SessionStorage:</strong> app-mode state for installed shell navigation.</li>
               </ul>
@@ -285,14 +285,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 7 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">7.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">7.</span>
                 <span>Web Resources, IP Addresses & External Services</span>
               </h2>
               <p>
                 The site does <strong>not</strong> load Google Fonts or third-party font/CDN libraries. The typography
                 names in our stylesheet are local/system font preferences; KaTeX math fonts, JavaScript and CSS are
-                served from <code className="text-cyan-300">verxl.com</code>. We do not embed advertising networks,
+                served from <code className="text-[#b8f6dd]">verxl.com</code>. We do not embed advertising networks,
                 analytics scripts, tracking pixels or third-party social widgets.
               </p>
               <p>
@@ -315,8 +315,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 8 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">8.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">8.</span>
                 <span>Recipients, Subprocessors & International Transfers</span>
               </h2>
               <p>
@@ -330,14 +330,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 Some providers process data outside the European Economic Area. Where required, transfers rely on
                 appropriate safeguards such as the European Commission's Standard Contractual Clauses and the
                 providers' data-processing terms. You can request more information about the safeguards at
-                <code className="text-cyan-300"> support@verxl.com</code>.
+                <code className="text-[#b8f6dd]"> support@verxl.com</code>.
               </p>
             </div>
 
             {/* Section 9 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">9.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">9.</span>
                 <span>Retention & Security</span>
               </h2>
               <p>
@@ -351,14 +351,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               <p>
                 We use TLS in transit, access controls, hashed API keys, salted password hashing, TOTP 2FA where
                 enabled, client-side AES-256-GCM chat encryption and a non-extractable device key. No system is
-                perfectly secure; report a suspected incident to <code className="text-cyan-300">support@verxl.com</code>.
+                perfectly secure; report a suspected incident to <code className="text-[#b8f6dd]">support@verxl.com</code>.
               </p>
             </div>
 
             {/* Section 10 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">10.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">10.</span>
                 <span>Age Requirement & Children</span>
               </h2>
               <p>
@@ -371,8 +371,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 11 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">11.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">11.</span>
                 <span>Email Communications & Unsubscribe</span>
               </h2>
               <p>
@@ -381,14 +381,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 <strong> unsubscribe / email preferences</strong> link. Using it records an opt-out from any future
                 non-transactional email. Login and security messages remain necessary while an account is active and
                 cannot be suppressed without disabling sign-in; deleting your account stops them. See
-                <a className="text-cyan-300 underline" href="/unsubscribe"> /unsubscribe</a>.
+                <a className="text-[#b8f6dd] underline" href="/unsubscribe"> /unsubscribe</a>.
               </p>
             </div>
 
             {/* Section 12 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">12.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">12.</span>
                 <span>Legal Acceptance, Changes & Complaints</span>
               </h2>
               <p>
@@ -400,7 +400,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               <p>
                 You may lodge a complaint with the Czech Office for Personal Data Protection (ÚOOÚ), Pplk. Sochora 27,
                 170 00 Prague 7, or with the supervisory authority in your EU member state. You can also contact us
-                first at <code className="text-cyan-300">support@verxl.com</code>; we aim to respond within 30 days.
+                first at <code className="text-[#b8f6dd]">support@verxl.com</code>; we aim to respond within 30 days.
               </p>
             </div>
           </div>
@@ -409,26 +409,26 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
       {/* DOCUMENT 2: TERMS OF SERVICE & LIMITATION OF LIABILITY */}
       {activeTab === "terms" && (
-        <div className="bg-[#0a0e17] border border-blue-500/25 rounded-[3px] p-5 sm:p-7 space-y-6 shadow-xl text-xs font-sans">
-          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-5 sm:p-7 space-y-6 text-xs font-sans">
+          <div className="border-b border-white/[0.07] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h1 className="text-base sm:text-lg font-bold text-white font-mono uppercase tracking-wider">
+              <h1 className="text-base sm:text-lg font-medium text-white font-mono">
                 Terms of Service & Disclaimer of Liability
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
                 Last Updated: October 31, 2026 · Governing Law: Czech Republic (EU)
               </div>
             </div>
-            <span className="text-[10px] text-amber-400 border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 rounded-[2px] font-mono">
+            <span className="text-[10px] text-[#e9c98a] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 rounded-lg font-mono">
               Strict Limitation of Liability
             </span>
           </div>
 
           <div className="space-y-4 text-slate-300 leading-relaxed">
             {/* Disclaimer Alert Box */}
-            <div className="bg-amber-950/30 border border-amber-500/40 rounded-[2px] p-3 text-amber-200 text-xs space-y-1 font-mono">
-              <div className="font-bold flex items-center gap-1.5 uppercase text-amber-300">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+            <div className="bg-white/[0.04] border border-white/[0.1] rounded-lg p-3 text-[#e9c98a] text-xs space-y-1 font-mono">
+              <div className="font-medium flex items-center gap-1.5 text-[#e9c98a]">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#e9c98a]" />
                 <span>Critical Notice: Software Protocol Only — No Fiduciary Duty; the Operator Holds Settlement Balances</span>
               </div>
               <p className="text-[11px] leading-relaxed">
@@ -438,8 +438,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 1 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">1.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">1.</span>
                 <span>Nature of the Software Protocol</span>
               </h2>
               <p>
@@ -455,19 +455,19 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 2 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">2.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">2.</span>
                 <span>Disclaimer of Warranties ("AS IS" & "AS AVAILABLE")</span>
               </h2>
-              <p className="uppercase text-[11px] font-mono text-slate-200 font-bold bg-[#05070b] p-3 border border-slate-800 rounded-[2px] leading-relaxed">
+              <p className="text-[11px] font-mono text-slate-200 font-medium bg-black/30 p-3 border border-white/[0.07] rounded-lg leading-relaxed">
                 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE VERXL PROTOCOL, SMART CONTRACTS, APIs, AND WEBSITE ARE PROVIDED STRICTLY ON AN "AS IS" AND "AS AVAILABLE" BASIS, WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE. THE PROTOCOL DEVELOPERS AND CONTRIBUTORS EXPRESSLY DISCLAIM ALL WARRANTIES, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, ACCURACY, NON-INFRINGEMENT, AND UNINTERRUPTED OPERATION.
               </p>
             </div>
 
             {/* Section 3 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">3.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">3.</span>
                 <span>Comprehensive Limitation of Liability</span>
               </h2>
               <p>
@@ -482,8 +482,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 4 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">4.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">4.</span>
                 <span>Assumption of Blockchain & Cryptographic Risks</span>
               </h2>
               <p>
@@ -498,8 +498,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 5 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">5.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">5.</span>
                 <span>Acceptable Use Policy & EU AI Act Compliance</span>
               </h2>
               <p>
@@ -514,8 +514,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 6 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">6.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">6.</span>
                 <span>Governing Law & Exclusive Prague Jurisdiction</span>
               </h2>
               <p>
@@ -525,8 +525,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 7 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">7.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">7.</span>
                 <span>Eligibility, Age & Account Security</span>
               </h2>
               <p>
@@ -534,7 +534,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 contract. You may not use Verxl on behalf of a person under 18. You are responsible for the accuracy of
                 your account information, for keeping your wallet, email account, password, 2FA device and recovery
                 codes secure, and for all activity under your account or API keys. Notify us immediately at
-                <code className="text-cyan-300"> support@verxl.com</code> if you suspect unauthorised access. We may
+                <code className="text-[#b8f6dd]"> support@verxl.com</code> if you suspect unauthorised access. We may
                 suspend accounts that are compromised, fraudulent, sanctionable or used to harm the service or third
                 parties.
               </p>
@@ -542,8 +542,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 8 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">8.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">8.</span>
                 <span>Acceptance, Electronic Contract & Changes</span>
               </h2>
               <p>
@@ -558,8 +558,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 9 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">9.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">9.</span>
                 <span>Consumer Rights & Digital Content</span>
               </h2>
               <p>
@@ -568,15 +568,15 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 a paid inference request, you request immediate performance and acknowledge that, to the extent permitted
                 by law, the statutory 14-day withdrawal right for distance contracts does not apply once the digital
                 service has been fully performed. This does not affect your rights in respect of defective digital
-                content or services. Complaints can be sent to <code className="text-cyan-300">support@verxl.com</code>;
+                content or services. Complaints can be sent to <code className="text-[#b8f6dd]">support@verxl.com</code>;
                 we will respond within 30 days.
               </p>
             </div>
 
             {/* Section 10 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">10.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">10.</span>
                 <span>AI Outputs, User Content & No Professional Advice</span>
               </h2>
               <p>
@@ -591,8 +591,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 11 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">11.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">11.</span>
                 <span>Fees, Payments, Balances & Custody of Settlement Funds</span>
               </h2>
               <p>
@@ -601,7 +601,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 received is credited to your internal balance and is held by the operator until it is spent on
                 inference or a payout is made; it is not held in a smart contract and no on-chain claim is created in
                 your favour. There is no self-service withdrawal function: return of an unused balance requires a
-                manual request to <code className="text-cyan-300">support@verxl.com</code> and is not guaranteed. We
+                manual request to <code className="text-[#b8f6dd]">support@verxl.com</code> and is not guaranteed. We
                 never take possession of your wallet or your private keys. Blockchain transactions are irreversible;
                 network fees are separate. You are responsible for any taxes applicable to you. Except where mandatory
                 law requires otherwise, consumed compute and clearing fees are non-refundable. You are responsible for
@@ -611,13 +611,13 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 12 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">12.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">12.</span>
                 <span>Suspension, Termination & Deletion</span>
               </h2>
               <p>
                 You may stop using Verxl at any time and request account deletion at
-                <code className="text-cyan-300"> support@verxl.com</code>. We may suspend or terminate access for
+                <code className="text-[#b8f6dd]"> support@verxl.com</code>. We may suspend or terminate access for
                 material breach, illegal use, fraud, sanctions exposure, security risk, non-payment or abuse of
                 providers. Where reasonable, we will give notice and an opportunity to cure. On termination we delete
                 or anonymise personal data subject to legal retention, fraud-prevention and accounting obligations;
@@ -628,8 +628,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 13 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">13.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">13.</span>
                 <span>Indemnity & Severability</span>
               </h2>
               <p>
@@ -643,14 +643,14 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 14 */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">14.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">14.</span>
                 <span>Contact, Complaints & Alternative Dispute Resolution</span>
               </h2>
               <p>
-                Questions about these Terms: <code className="text-cyan-300">support@verxl.com</code>. Consumers may
+                Questions about these Terms: <code className="text-[#b8f6dd]">support@verxl.com</code>. Consumers may
                 also use the European Commission's Online Dispute Resolution platform at
-                <a className="text-cyan-300 underline" href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer"> ec.europa.eu/consumers/odr</a>.
+                <a className="text-[#b8f6dd] underline" href="https://ec.europa.eu/consumers/odr" target="_blank" rel="noopener noreferrer"> ec.europa.eu/consumers/odr</a>.
                 We are not obliged to participate in ADR but will consider a good-faith resolution first. The Czech
                 courts have jurisdiction subject to mandatory consumer protections.
               </p>
@@ -661,26 +661,26 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
       {/* DOCUMENT 3: EU MICA & REGULATORY STATEMENT */}
       {activeTab === "mica" && (
-        <div className="bg-[#0a0e17] border border-blue-500/25 rounded-[3px] p-5 sm:p-7 space-y-6 shadow-xl text-xs font-sans">
-          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-5 sm:p-7 space-y-6 text-xs font-sans">
+          <div className="border-b border-white/[0.07] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h1 className="text-base sm:text-lg font-bold text-white font-mono uppercase tracking-wider">
+              <h1 className="text-base sm:text-lg font-medium text-white font-mono">
                 EU MiCA & Regulatory Compliance Statement
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
                 Regulation (EU) 2023/1114 on Markets in Crypto-Assets (MiCA) & Current Regulatory Position
               </div>
             </div>
-            <span className="text-[10px] text-blue-400 border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 rounded-[2px] font-mono">
+            <span className="text-[10px] text-[#b8f6dd] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 rounded-lg font-mono">
               Regulatory Position
             </span>
           </div>
 
           <div className="space-y-4 text-slate-300 leading-relaxed">
             {/* Executive Summary Card */}
-            <div className="bg-[#05070b] border border-blue-500/30 p-4 rounded-[2px] space-y-2">
-              <div className="text-xs font-bold text-white font-mono uppercase tracking-wider flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-400" />
+            <div className="bg-black/30 border border-white/[0.1] p-4 rounded-lg space-y-2">
+              <div className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#b8f6dd]" />
                 <span>Regulatory Summary: Software Platform and Settlement Model</span>
               </div>
               <p className="text-[11px] text-slate-300 leading-relaxed">
@@ -690,8 +690,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 1: Scope of MiCA as it applies to this deployment */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">1.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">1.</span>
                 <span>Scope of MiCA and the Current Settlement Model</span>
               </h2>
               <p>
@@ -706,8 +706,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
                 <li><strong>Testnet token:</strong> $VRXL is an experimental utility and governance token deployed on Ethereum Sepolia. It has no market value, is not listed on any trading venue and is not offered for sale.</li>
                 <li><strong>Direction of travel:</strong> the protocol is being moved to direct settlement, in which the requesting user pays the compute provider without an operator holding client funds, and authorisation will be obtained wherever the resulting activity requires it.</li>
               </ul>
-              <div className="bg-[#05070b] p-3 rounded-[2px] border border-slate-800 text-[10.5px] font-mono text-slate-400 space-y-1 mt-2">
-                <div className="text-white font-bold">Important Jurisdictional Separation: MiCA vs. Data Privacy (GDPR / AI Act)</div>
+              <div className="bg-black/30 p-3 rounded-lg border border-white/[0.07] text-[10.5px] font-mono text-slate-400 space-y-1 mt-2">
+                <div className="text-white font-medium">Important Jurisdictional Separation: MiCA vs. Data Privacy (GDPR / AI Act)</div>
                 <p>
                   Regulation (EU) 2023/1114 (MiCA) addresses exclusively crypto-assets, capital adequacy, and financial custody. It does <em>not</em> regulate prompt storage, AI weights, or user telemetry. In-transit prompt streaming and data protection are governed independently by <strong>GDPR (Regulation (EU) 2016/679)</strong> and the <strong>EU AI Act (Regulation (EU) 2024/1689)</strong>. As detailed in our Privacy Policy, while Verxl operates statelessly without disk persistence, third-party upstream model hosts maintain separate, independent data logging and storage practices on their own servers over which Verxl exercises no control.
                 </p>
@@ -716,8 +716,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 2: EU AI Act Transparency */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">2.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">2.</span>
                 <span>EU AI Act (Regulation (EU) 2024/1689) Article 50 Compliance</span>
               </h2>
               <p>
@@ -732,8 +732,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 3: Decentralized Governance & DAO Perimeter */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">3.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">3.</span>
                 <span>Aragon OSx On-Chain DAO Governance Perimeter</span>
               </h2>
               <p>
@@ -746,26 +746,26 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
       {/* DOCUMENT 4: APPLIED BLOCKCHAIN COMPETITION CHARTER & IP ATTRIBUTION AGREEMENT */}
       {activeTab === "charter" && (
-        <div className="bg-[#0a0e17] border border-blue-500/25 rounded-[3px] p-5 sm:p-7 space-y-6 shadow-xl text-xs font-sans">
-          <div className="border-b border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="bg-[#0d1116] border border-white/[0.1] rounded-lg p-5 sm:p-7 space-y-6 text-xs font-sans">
+          <div className="border-b border-white/[0.07] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h1 className="text-base sm:text-lg font-bold text-white font-mono uppercase tracking-wider">
+              <h1 className="text-base sm:text-lg font-medium text-white font-mono">
                 Applied Blockchain Competition Charter & IP Attribution
               </h1>
               <div className="text-[11px] text-slate-400 font-mono">
                 Prague University of Economics and Business (VŠE Praha) · Czech Law (Act No. 121/2000 Coll. & Act No. 89/2012 Coll.)
               </div>
             </div>
-            <span className="text-[10px] text-emerald-400 border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 rounded-[2px] font-mono">
+            <span className="text-[10px] text-[#b8f6dd] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 rounded-lg font-mono">
               Sole Ownership & IP Protection
             </span>
           </div>
 
           <div className="space-y-4 text-slate-300 leading-relaxed text-[11px]">
             {/* Context Notice Box */}
-            <div className="bg-[#05070b] border border-blue-500/30 p-3.5 rounded-[2px] space-y-1 font-mono text-[10.5px]">
-              <div className="text-white font-bold flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
+            <div className="bg-black/30 border border-white/[0.1] p-3.5 rounded-lg space-y-1 font-mono text-[10.5px]">
+              <div className="text-white font-medium flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#b8f6dd]" />
                 <span>Executive Context & Institutional Framework</span>
               </div>
               <p className="text-slate-400 font-sans">
@@ -775,8 +775,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 1: Parties to the Charter */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">1.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">1.</span>
                 <span>Parties to the Charter & Role Characterization</span>
               </h2>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
@@ -791,8 +791,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 2: Intellectual Property & Non-Co-Authorship */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">2.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">2.</span>
                 <span>Exclusive Intellectual Property Rights & Core Architecture (§ 2 & § 8 Autorského zákona)</span>
               </h2>
               <p>
@@ -800,7 +800,7 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
               </p>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
                 <li>
-                  <strong>Exclusive IP Ownership (§ 2):</strong> 100.0% of all software source code, smart contracts (<code className="text-blue-300">VerxlStakingRegistry.sol</code>, <code className="text-blue-300">VerxlQualityOracle.sol</code>, <code className="text-blue-300">VerxlToken.sol</code>), deterministic <code className="text-blue-300">seed=42</code> verification algorithms, database schemas (PostgreSQL on Charizard), domains (<code className="text-blue-300">verxl.com</code>), and technical whitepapers are the sole, exclusive, and undivided property of Šimon Havlík.
+                  <strong>Exclusive IP Ownership (§ 2):</strong> 100.0% of all software source code, smart contracts (<code className="text-[#b8f6dd]">VerxlStakingRegistry.sol</code>, <code className="text-[#b8f6dd]">VerxlQualityOracle.sol</code>, <code className="text-[#b8f6dd]">VerxlToken.sol</code>), deterministic <code className="text-[#b8f6dd]">seed=42</code> verification algorithms, database schemas (PostgreSQL on Charizard), domains (<code className="text-[#b8f6dd]">verxl.com</code>), and technical whitepapers are the sole, exclusive, and undivided property of Šimon Havlík.
                 </li>
                 <li>
                   <strong>Attribution & Authorship Scope (§ 8):</strong> The Collaborators confirm that their advisory review, empirical testing, and strategy formulation operate in support of the protocol and do not constitute co-authorship (*spoluautorství*) over core software or contract source code under Section 8 of the Copyright Act.
@@ -813,8 +813,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 3: Financial Capital, Infrastructure & Risk Allocation */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">3.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">3.</span>
                 <span>Financial Investment, Infrastructure Fleet & Risk Allocation</span>
               </h2>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
@@ -829,8 +829,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 4: Commercial Equity, Token Rights & Governance Role */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">4.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">4.</span>
                 <span>Commercial Equity, Token Distribution & Governance Alignment</span>
               </h2>
               <ul className="list-disc pl-5 space-y-1 text-slate-300">
@@ -845,8 +845,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 5: Competition Attribution Covenant */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">5.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">5.</span>
                 <span>Competition Attribution Covenant</span>
               </h2>
               <p>
@@ -856,8 +856,8 @@ export const Legal: React.FC<LegalProps> = ({ initialTab = "privacy" }) => {
 
             {/* Section 6: Governing Law & Jurisdiction */}
             <div className="space-y-1.5">
-              <h2 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                <span className="text-blue-400">6.</span>
+              <h2 className="text-xs font-medium text-white font-mono flex items-center gap-2">
+                <span className="text-[#b8f6dd]">6.</span>
                 <span>Governing Law & Jurisdiction</span>
               </h2>
               <p>

@@ -398,8 +398,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
         <div className="grid w-full grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
           {/* Left Column: Copy & Actions */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#87959b]">
-              <span className="w-1.5 h-1.5 bg-[#b8f6dd]" />
+            <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#87959b]">
+              <span className="w-1.5 h-1.5 bg-[#b8f6dd] text-[#07110d]" />
               <span>Inference clearing</span>
               <span className="text-white/20">/ 01</span>
             </div>
@@ -500,11 +500,11 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 {/* Stage 01: Ingest */}
                 {activeStepIdx === 0 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <div className="text-[11px] text-[#b8f6dd] font-bold">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
+                      <div className="text-[11px] text-[#b8f6dd] font-medium">
                         STAGE 01 · CLIENT INFERENCE INGEST
                       </div>
-                      <span className="px-2 py-0.5 bg-slate-900 border border-slate-800 text-[10px] text-slate-300">
+                      <span className="px-2 py-0.5 bg-slate-900 border border-white/[0.07] text-[10px] text-slate-300">
                         POST /v1/chat/completions
                       </span>
                     </div>
@@ -512,13 +512,13 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                     <div className="grid gap-3 sm:grid-cols-[1.08fr_0.92fr]">
                       <div className="space-y-3">
                         <div className="grid grid-cols-2 gap-2 text-[11px]">
-                          <div className="bg-[#05070b] p-2.5 border border-slate-800/80">
+                          <div className="bg-black/30 p-2.5 border border-white/[0.07]">
                             <div className="text-slate-400 text-[10px]">SELECTED MODEL</div>
                             <div className="text-white font-semibold mt-0.5 break-words">
                               {INGEST_MODELS[ingestPick].name}
                             </div>
                           </div>
-                          <div className="bg-[#05070b] p-2.5 border border-slate-800/80">
+                          <div className="bg-black/30 p-2.5 border border-white/[0.07]">
                             <div className="text-slate-400 text-[10px]">PAYLOAD AUTH</div>
                             <div className="text-[#b8f6dd] font-semibold mt-0.5">
                               Bearer vrxl_sec_8f3a...
@@ -526,24 +526,24 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           </div>
                         </div>
 
-                        <div className="bg-[#05070b] p-3 border border-slate-800/80 space-y-1.5 text-[11px]">
+                        <div className="bg-black/30 p-3 border border-white/[0.07] space-y-1.5 text-[11px]">
                           <div className="flex justify-between text-slate-400">
                             <span>Protocol Clearing Fee (50 bps):</span>
-                            <span className="text-[#b8f6dd] font-bold">$0.00067 USD</span>
+                            <span className="text-[#b8f6dd] font-medium">$0.00067 USD</span>
                           </div>
                           <div className="flex justify-between text-slate-400">
                             <span>Centralized SaaS Extracted Rent (950 bps):</span>
-                            <span className="text-rose-400 line-through">$0.01273 USD</span>
+                            <span className="text-[#e3a3a3] line-through">$0.01273 USD</span>
                           </div>
-                          <div className="flex justify-between text-slate-400 pt-1 border-t border-slate-800/60 font-semibold">
+                          <div className="flex justify-between text-slate-400 pt-1 border-t border-white/[0.07] font-semibold">
                             <span className="text-slate-300">Cost compression:</span>
                             <span className="text-[#b8f6dd]">-94.7%</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="border border-white/10 bg-[#05070b] p-2">
-                        <div className="flex items-center justify-between font-mono text-[7.5px] uppercase tracking-[0.1em] text-[#65737b]">
+                      <div className="border border-white/10 bg-black/30 p-2">
+                        <div className="flex items-center justify-between font-mono text-[7.5px] tracking-[0.1em] text-[#65737b]">
                           <span>Model selection</span>
                           <span className="text-[#b8f6dd]">Frontier</span>
                         </div>
@@ -584,18 +584,18 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                               key={model.name}
                               onClick={() => setIngestPick(i)}
                               className={`flex cursor-pointer items-center justify-between gap-1 border px-1.5 py-1 transition-colors ${
-                                i === ingestPick
-                                  ? "border-[#b8f6dd]/40 bg-[#b8f6dd]/5"
-                                  : "border-transparent hover:border-white/10"
-                              }`}
+ i === ingestPick
+ ? "border-[#b8f6dd]/40 bg-[#b8f6dd] text-[#07110d]/5"
+ : "border-transparent hover:border-white/10"
+ }`}
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
-                                <span className={`h-1 w-1 shrink-0 ${i === ingestPick ? "bg-[#b8f6dd]" : "bg-[#65737b]"}`} />
+                                <span className={`h-1 w-1 shrink-0 ${i === ingestPick ? "bg-[#b8f6dd] text-[#07110d]" : "bg-[#65737b]"}`} />
                                 <span className={`truncate font-mono text-[8px] ${i === ingestPick ? "text-white" : "text-[#87959b]"}`}>
                                   {model.name}
                                 </span>
                               </span>
-                              <span className="shrink-0 font-mono text-[6.5px] uppercase tracking-wider text-[#7fae9d]">
+                              <span className="shrink-0 font-mono text-[6.5px] text-[#7fae9d]">
                                 {i === 1 ? "optimal" : model.cost}
                               </span>
                             </div>
@@ -609,11 +609,11 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 {/* Stage 02: Route */}
                 {activeStepIdx === 1 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <div className="text-[11px] text-[#b8f6dd] font-bold">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
+                      <div className="text-[11px] text-[#b8f6dd] font-medium">
                         STAGE 02 · STATELESS EDGE DISPATCH
                       </div>
-                      <span className="px-2 py-0.5 bg-slate-900 border border-slate-800 text-[10px] text-emerald-400">
+                      <span className="px-2 py-0.5 bg-slate-900 border border-white/[0.07] text-[10px] text-[#b8f6dd]">
                         ROUTED P50 &lt; 5ms
                       </span>
                     </div>
@@ -630,12 +630,12 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-emerald-400 font-bold">38ms TTFT</div>
+                          <div className="text-[#b8f6dd] font-medium">38ms TTFT</div>
                           <div className="text-[10px] text-slate-400">52.4 TPS</div>
                         </div>
                       </div>
 
-                      <div className="p-2 bg-[#05070b] border border-slate-800/80 flex items-center justify-between opacity-70">
+                      <div className="p-2 bg-black/30 border border-white/[0.07] flex items-center justify-between opacity-70">
                         <div>
                           <div className="text-slate-300">DeepSeek Official Bridge</div>
                           <div className="text-slate-400 text-[10px]">
@@ -643,12 +643,12 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-slate-300 font-bold">92ms TTFT</div>
+                          <div className="text-slate-300 font-medium">92ms TTFT</div>
                           <div className="text-[10px] text-slate-400">135 TPS</div>
                         </div>
                       </div>
 
-                      <div className="p-2 bg-[#05070b] border border-slate-800/80 flex items-center justify-between opacity-70">
+                      <div className="p-2 bg-black/30 border border-white/[0.07] flex items-center justify-between opacity-70">
                         <div>
                           <div className="text-slate-300">Xiaomi MiMo Official Bridge</div>
                           <div className="text-slate-400 text-[10px]">
@@ -656,17 +656,17 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="text-slate-300 font-bold">85ms TTFT</div>
+                          <div className="text-slate-300 font-medium">85ms TTFT</div>
                           <div className="text-[10px] text-slate-400">110 TPS</div>
                         </div>
                       </div>
                     </div>
-                    <div className="flex min-h-[150px] flex-col border border-[#b8f6dd]/15 bg-[#05070b]">
-                      <div className="flex items-center justify-between border-b border-white/5 px-2 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[#65737b]">
+                    <div className="flex min-h-[150px] flex-col border border-[#b8f6dd]/15 bg-black/30">
+                      <div className="flex items-center justify-between border-b border-white/5 px-2 py-1 font-mono text-[8px] tracking-[0.1em] text-[#65737b]">
                         <span>EU route</span>
                         <span className="text-[#b8f6dd]">live</span>
                       </div>
-                      <Suspense fallback={<div className="flex flex-1 items-center justify-center font-mono text-[8px] uppercase tracking-wider text-[#65737b]">Loading route…</div>}><RouteMap className="w-full flex-1" /></Suspense>
+                      <Suspense fallback={<div className="flex flex-1 items-center justify-center font-mono text-[8px] text-[#65737b]">Loading route…</div>}><RouteMap className="w-full flex-1" /></Suspense>
                       <div className="border-t border-white/5 px-2 py-1 font-mono text-[7.5px] text-[#7d8a92]">
                         client → edge → Prague
                       </div>
@@ -678,25 +678,25 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 {/* Stage 03: Stream */}
                 {activeStepIdx === 2 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <div className="text-[11px] text-[#b8f6dd] font-bold">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
+                      <div className="text-[11px] text-[#b8f6dd] font-medium">
                         STAGE 03 · HARDWARE STREAM EXECUTION
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                        <span className="text-[10px] text-emerald-400 font-bold">52.4 TPS</span>
+                        <span className="text-[10px] text-[#b8f6dd] font-medium">52.4 TPS</span>
                       </div>
                     </div>
 
-                    <div className="bg-[#05070b] p-3 border border-slate-800/80 text-[11px] leading-relaxed text-slate-200 h-32 overflow-y-auto whitespace-pre-wrap select-text">
+                    <div className="bg-black/30 p-3 border border-white/[0.07] text-[11px] leading-relaxed text-slate-200 h-32 overflow-y-auto whitespace-pre-wrap select-text">
                       {streamedText}
-                      <span className="inline-block w-1.5 h-3.5 bg-[#b8f6dd] ml-1 animate-pulse align-middle" />
+                      <span className="inline-block w-1.5 h-3.5 bg-[#b8f6dd] text-[#07110d] ml-1 animate-pulse align-middle" />
                     </div>
 
                     <div className="flex justify-between items-center text-[10px] text-slate-400 pt-1">
                       <span>TTFT: <strong className="text-white">38ms</strong></span>
                       <span>Output: <strong className="text-white">FP16 Linear</strong></span>
-                      <span>Buffer: <strong className="text-emerald-400">Zero Custody</strong></span>
+                      <span>Buffer: <strong className="text-[#b8f6dd]">Zero Custody</strong></span>
                     </div>
                   </div>
                 )}
@@ -704,27 +704,27 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 {/* Stage 04: Clear */}
                 {activeStepIdx === 3 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                      <div className="text-[11px] text-[#b8f6dd] font-bold">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
+                      <div className="text-[11px] text-[#b8f6dd] font-medium">
                         STAGE 04 · QUALITY ORACLE & CLEARING
                       </div>
-                      <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/20 text-[10px] text-emerald-400 font-bold">
+                      <span className="px-2 py-0.5 bg-white/[0.04] border border-white/[0.1] text-[10px] text-[#b8f6dd] font-medium">
                         FIDELITY: 99.8%
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div className="bg-[#05070b] p-2.5 border border-slate-800/80">
+                      <div className="bg-black/30 p-2.5 border border-white/[0.07]">
                         <div className="text-slate-400 text-[10px]">CANARY TEST VECTOR</div>
                         <div className="text-white font-semibold mt-0.5">
                           seed=42 · temp=0.0
                         </div>
-                        <div className="text-[10px] text-emerald-400 mt-0.5">
+                        <div className="text-[10px] text-[#b8f6dd] mt-0.5">
                           ✓ Token distance: 0.002
                         </div>
                       </div>
 
-                      <div className="bg-[#05070b] p-2.5 border border-slate-800/80">
+                      <div className="bg-black/30 p-2.5 border border-white/[0.07]">
                         <div className="text-slate-400 text-[10px]">ARAGON OSx TREASURY</div>
                         <div className="text-white font-semibold mt-0.5">
                           0xf0e5...111a
@@ -735,7 +735,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                       </div>
                     </div>
 
-                    <div className="bg-[#05070b] p-2.5 border border-slate-800/80 text-[10px] text-slate-300 leading-relaxed">
+                    <div className="bg-black/30 p-2.5 border border-white/[0.07] text-[10px] text-slate-300 leading-relaxed">
                       Nash Equilibrium Enforced: 10% collateral slash penalty on quantized weight spoofing.
                       50% permanently burned, 50% routed to DAO Vault.
                     </div>
@@ -743,9 +743,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 )}
 
                 {/* Bottom Console Prompt */}
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between text-[10px] text-slate-400">
                   <div className="flex items-center gap-1.5 truncate">
-                    <span className="text-[#b8f6dd] font-bold">&rsaquo;</span>
+                    <span className="text-[#b8f6dd] font-medium">&rsaquo;</span>
                     <span className="text-slate-300">
                       {stages[activeStepIdx].desc}
                     </span>
@@ -771,8 +771,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           Every control is wired to the real /v1/chat/completions endpoint.
          ========================================================================= */}
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-5 w-full">
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#87959b]">
-          <span className="w-1.5 h-1.5 bg-[#b8f6dd]" />
+        <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#87959b]">
+          <span className="w-1.5 h-1.5 bg-[#b8f6dd] text-[#07110d]" />
           <span>Live clearing</span>
           <span className="text-white/20">/ 02</span>
         </div>
@@ -789,14 +789,14 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
       </div>
 
       <section id="live-playground" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 w-full scroll-mt-14">
-        <div className="border border-[#b8f6dd]/20 bg-[#080c14]/90 backdrop-blur-md rounded-[4px] shadow-2xl shadow-black/40">
+        <div className="border border-[#b8f6dd]/20 bg-black/30/90 backdrop-blur-md rounded-lg shadow-2xl shadow-black/40">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-[#b8f6dd]/15 font-mono">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 bg-emerald-400 animate-pulse" />
-              <h2 className="text-[11px] sm:text-xs font-bold text-white uppercase tracking-wider whitespace-nowrap">
+              <h2 className="text-[11px] sm:text-xs font-medium text-white whitespace-nowrap">
                 Live inference clearing
               </h2>
-              <span className="hidden sm:inline px-1.5 py-0.5 border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-[9px] uppercase tracking-wider">
+              <span className="hidden sm:inline px-1.5 py-0.5 border border-white/[0.1] bg-white/[0.04] text-[#b8f6dd] text-[9px]">
                 Multi-node
               </span>
             </div>
@@ -804,7 +804,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
               <span className="hidden md:inline">OpenAI SDK drop-in · 3 models · 50 bps clearing</span>
               <button
                 onClick={() => onNavigate("playground")}
-                className="text-[#b8f6dd] hover:text-[#dff8ef] flex items-center gap-1 font-semibold uppercase tracking-wider transition shrink-0"
+                className="text-[#b8f6dd] hover:text-[#dff8ef] flex items-center gap-1 font-semibold transition shrink-0"
               >
                 <span>Full playground</span>
                 <ArrowRight className="w-3 h-3" />
@@ -822,8 +822,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           Compact tables, zero empty void, live clearinghouse telemetry
          ========================================================================= */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full">
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#87959b]">
-          <span className="w-1.5 h-1.5 bg-[#b8f6dd]" />
+        <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#87959b]">
+          <span className="w-1.5 h-1.5 bg-[#b8f6dd] text-[#07110d]" />
           <span>Live clearing</span>
           <span className="text-white/20">/ 03</span>
         </div>
@@ -839,7 +839,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[9px] text-[#7d8a92]">
           <span className="flex items-center gap-1">
-            <span className="w-1 h-1 bg-[#b8f6dd]" />
+            <span className="w-1 h-1 bg-[#b8f6dd] text-[#07110d]" />
             Live
           </span>
           <span>Settlement account</span>
@@ -860,9 +860,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           {/* Left Column (lg:col-span-5): Protocol Key Metrics & Fee Calculator */}
           <div className="lg:col-span-5 space-y-3.5">
             {/* Key Metrics Table (styled like pr-table in Portfolio Optimizer) */}
-            <div className="bg-[#0a0e17] border border-[#b8f6dd]/15 rounded-[3px] p-3 shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 mb-2">
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="bg-[#0d1116] border border-[#b8f6dd]/15 rounded-lg p-3">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-1.5 mb-2">
+                <span className="text-[10px] font-medium text-slate-300 flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#b8f6dd]" />
                   Key Clearing Metrics
                 </span>
@@ -873,11 +873,11 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 <tbody>
                   <tr>
                     <th>Protocol switch fee</th>
-                    <td className="text-right text-emerald-400 font-bold">50 bps (0.50%)</td>
+                    <td className="text-right text-[#b8f6dd] font-medium">50 bps (0.50%)</td>
                   </tr>
                   <tr>
                     <th>Incumbent fee drag</th>
-                    <td className="text-right text-rose-400 line-through">840 to 1,040 bps</td>
+                    <td className="text-right text-[#e3a3a3] line-through">840 to 1,040 bps</td>
                   </tr>
                   <tr>
                     <th>Median TTFT</th>
@@ -913,30 +913,30 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                   </tr>
                   <tr>
                     <th>Aragon quorum / majority</th>
-                    <td className="text-right text-emerald-400">20.0% / 50.0%</td>
+                    <td className="text-right text-[#b8f6dd]">20.0% / 50.0%</td>
                   </tr>
                   <tr>
                     <th>Custodial float</th>
-                    <td className="text-right text-emerald-400 font-bold">Zero</td>
+                    <td className="text-right text-[#b8f6dd] font-medium">Zero</td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             {/* Interactive Fee Compression Calculator */}
-            <div className="bg-[#0a0e17] border border-[#b8f6dd]/15 rounded-[3px] p-3 shadow-sm space-y-2.5">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="bg-[#0d1116] border border-[#b8f6dd]/15 rounded-lg p-3 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-1.5">
+                <span className="text-[10px] font-medium text-slate-300 flex items-center gap-1.5">
                   <Sliders className="w-3.5 h-3.5 text-[#b8f6dd]" />
                   Fee Compression Simulator
                 </span>
-                <span className="text-[9.5px] text-emerald-400 font-bold">-94.7% COMPRESSION</span>
+                <span className="text-[9.5px] text-[#b8f6dd] font-medium">-94.7% COMPRESSION</span>
               </div>
 
               <div>
                 <div className="flex justify-between text-[10.5px] text-slate-300 mb-1">
                   <span>Monthly Inference Volume:</span>
-                  <span className="text-[#b8f6dd] font-bold">{calcTokensMillions.toLocaleString()}M tokens</span>
+                  <span className="text-[#b8f6dd] font-medium">{calcTokensMillions.toLocaleString()}M tokens</span>
                 </div>
                 <input
                   type="range"
@@ -967,21 +967,21 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 const netSavedAnnual = netSavedMonthly * 12;
 
                 return (
-                  <div className="grid grid-cols-2 gap-2 text-[10.5px] pt-1 border-t border-slate-800/60">
-                    <div className="bg-[#05070b] p-2 border border-slate-800/80">
-                      <div className="text-[9px] text-slate-400 uppercase">Verxl Protocol Fee</div>
-                      <div className="text-emerald-400 font-bold text-sm mt-0.5">
+                  <div className="grid grid-cols-2 gap-2 text-[10.5px] pt-1 border-t border-white/[0.07]">
+                    <div className="bg-black/30 p-2 border border-white/[0.07]">
+                      <div className="text-[9px] text-slate-400">Verxl Protocol Fee</div>
+                      <div className="text-[#b8f6dd] font-medium text-sm mt-0.5">
                         ${Math.round(verxlFee).toLocaleString()} <span className="text-[9px] font-normal text-slate-400">/mo</span>
                       </div>
                       <div className="text-[8.5px] text-slate-400 mt-0.5">50 bps take rate</div>
                     </div>
 
-                    <div className="bg-[#05070b] p-2 border border-slate-800/80">
-                      <div className="text-[9px] text-slate-400 uppercase">Capital Preserved</div>
-                      <div className="text-[#b8f6dd] font-bold text-sm mt-0.5">
+                    <div className="bg-black/30 p-2 border border-white/[0.07]">
+                      <div className="text-[9px] text-slate-400">Capital Preserved</div>
+                      <div className="text-[#b8f6dd] font-medium text-sm mt-0.5">
                         ${Math.round(netSavedMonthly).toLocaleString()} <span className="text-[9px] font-normal text-slate-400">/mo</span>
                       </div>
-                      <div className="text-[8.5px] text-emerald-400 mt-0.5">
+                      <div className="text-[8.5px] text-[#b8f6dd] mt-0.5">
                         +${Math.round(netSavedAnnual).toLocaleString()}/yr runway
                       </div>
                     </div>
@@ -994,9 +994,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           {/* Right Column (lg:col-span-7): Fleet, oracle ladder, routing policy */}
           <div className="lg:col-span-7 space-y-3.5">
             {/* Active compute fleet */}
-            <div className="bg-[#0a0e17] border border-[#b8f6dd]/15 rounded-[3px] p-3 shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 mb-2">
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="bg-[#0d1116] border border-[#b8f6dd]/15 rounded-lg p-3">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-1.5 mb-2">
+                <span className="text-[10px] font-medium text-slate-300 flex items-center gap-1.5">
                   <Server className="w-3.5 h-3.5 text-[#b8f6dd]" />
                   Active Compute Fleet Allocation
                 </span>
@@ -1036,10 +1036,10 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           <td>
                             <span
                               className={`text-[8.5px] px-1.5 py-0.5 border whitespace-nowrap ${
-                                bridge
-                                  ? "border-amber-500/25 bg-[#b8f6dd]/5 text-[#b8f6dd]/70"
-                                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                              }`}
+ bridge
+ ? "border-white/[0.1] bg-[#b8f6dd] text-[#c9d4d1]/5 text-[#b8f6dd]/70"
+ : "border-white/[0.1] bg-white/[0.04] text-[#b8f6dd]"
+ }`}
                             >
                               {bridge ? "Upstream" : "Zero-log"}
                             </span>
@@ -1052,13 +1052,13 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                           </td>
                           <td className="text-right whitespace-nowrap">
                             <span
-                              className={`px-1.5 py-0.2 text-[8.5px] font-bold border ${
-                                p.status === "ACTIVE"
-                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                                  : p.status === "PROBATION"
-                                  ? "bg-[#b8f6dd]/5 text-[#b8f6dd]/70 border-amber-500/20"
-                                  : "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                              }`}
+                              className={`px-1.5 py-0.2 text-[8.5px] font-medium border ${
+ p.status === "ACTIVE"
+ ? "bg-white/[0.04] text-[#b8f6dd] border-white/[0.1]"
+ : p.status === "PROBATION"
+ ? "bg-[#b8f6dd]/5 text-[#b8f6dd]/70 border-white/[0.1]"
+ : "bg-[#e3a3a3]/[0.06] text-[#e3a3a3] border-[#e3a3a3]/30"
+ }`}
                             >
                               {p.status} · {p.uptimePercent.toFixed(2)}%
                             </span>
@@ -1070,17 +1070,17 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 </table>
               </div>
 
-              <div className="mt-2 pt-1.5 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-[8.5px] text-slate-400">
+              <div className="mt-2 pt-1.5 border-t border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-[8.5px] text-slate-400">
                 <span>50 bps protocol fee · 99.5% host payout · USDC on Arbitrum</span>
-                <span className="text-emerald-400">All listed nodes above the 95% fidelity floor</span>
+                <span className="text-[#b8f6dd]">All listed nodes above the 95% fidelity floor</span>
               </div>
             </div>
 
             {/* Canary probe log */}
-            <div className="bg-[#0a0e17] border border-[#b8f6dd]/15 rounded-[3px] p-3 shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 mb-2">
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="bg-[#0d1116] border border-[#b8f6dd]/15 rounded-lg p-3">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-1.5 mb-2">
+                <span className="text-[10px] font-medium text-slate-300 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#b8f6dd]" />
                   Deterministic Canary Probes · seed=42
                 </span>
                 <button
@@ -1113,14 +1113,14 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                         </td>
                         <td className="text-slate-400 text-[9.5px]">{log.timestamp}</td>
                         <td className="text-right text-slate-300 text-[10px] tabular">{log.ttftMs} ms</td>
-                        <td className="text-right font-bold tabular text-[10px]">
+                        <td className="text-right font-medium tabular text-[10px]">
                           <span
                             className={
                               log.fidelityScore >= 98
-                                ? "text-emerald-400"
+                                ? "text-[#b8f6dd]"
                                 : log.fidelityScore >= 70
                                 ? "text-[#b8f6dd]/70"
-                                : "text-rose-400"
+                                : "text-[#e3a3a3]"
                             }
                           >
                             {log.fidelityScore}%
@@ -1128,11 +1128,11 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                         </td>
                         <td className="text-right">
                           <span
-                            className={`px-1.5 py-0.2 text-[8.5px] font-bold border ${
-                              log.passed
-                                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                                : "bg-rose-500/10 text-rose-400 border-rose-500/20"
-                            }`}
+                            className={`px-1.5 py-0.2 text-[8.5px] font-medium border ${
+ log.passed
+ ? "bg-white/[0.04] text-[#b8f6dd] border-white/[0.1]"
+ : "bg-[#e3a3a3]/[0.06] text-[#e3a3a3] border-[#e3a3a3]/30"
+ }`}
                           >
                             {log.passed ? "PASSED" : "FAILED / SLASH"}
                           </span>
@@ -1145,9 +1145,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             </div>
 
             {/* Routing objective and verification ladder */}
-            <div className="bg-[#0a0e17] border border-[#b8f6dd]/15 rounded-[3px] p-3 shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 mb-2">
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="bg-[#0d1116] border border-[#b8f6dd]/15 rounded-lg p-3">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-1.5 mb-2">
+                <span className="text-[10px] font-medium text-slate-300 flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#b8f6dd]" />
                   Routing objective & oracle ladder
                 </span>
@@ -1156,7 +1156,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                 <div>
-                  <div className="text-[8.5px] text-slate-500 uppercase tracking-wider mb-1">
+                  <div className="text-[8.5px] text-slate-500 mb-1">
                     Selection · weighted cost-latency
                   </div>
                   <div className="text-[9.5px] text-slate-200 leading-snug">
@@ -1166,7 +1166,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                     <div className="flex items-center gap-2 text-[8.5px] text-slate-400">
                       <span className="w-11">Latency</span>
                       <span className="flex-1 h-1 bg-slate-800">
-                        <span className="block h-1 bg-blue-500" style={{ width: "70%" }} />
+                        <span className="block h-1 bg-[#b8f6dd] text-[#07110d] hover:bg-[#cefbe9]" style={{ width: "70%" }} />
                       </span>
                       <span className="text-[#dff8ef] tabular">0.70</span>
                     </div>
@@ -1175,27 +1175,27 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                       <span className="flex-1 h-1 bg-slate-800">
                         <span className="block h-1 bg-cyan-400" style={{ width: "30%" }} />
                       </span>
-                      <span className="text-cyan-300 tabular">0.30</span>
+                      <span className="text-[#b8f6dd] tabular">0.30</span>
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-[8.5px] text-slate-500 uppercase tracking-wider mb-1">
+                  <div className="text-[8.5px] text-slate-500 mb-1">
                     Verification · fidelity ladder
                   </div>
                   <div className="space-y-1 text-[9px]">
-                    <div className="flex items-center justify-between border-b border-slate-800/60 pb-0.5">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-0.5">
                       <span className="text-slate-300">Fidelity at or above 95.0%</span>
-                      <span className="text-emerald-400 font-semibold">PASS</span>
+                      <span className="text-[#b8f6dd] font-semibold">PASS</span>
                     </div>
-                    <div className="flex items-center justify-between border-b border-slate-800/60 pb-0.5">
+                    <div className="flex items-center justify-between border-b border-white/[0.07] pb-0.5">
                       <span className="text-slate-300">First miss · traffic cut 50%</span>
                       <span className="text-[#b8f6dd]/70 font-semibold">PROBATION</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-slate-300">Second miss · 10% slash</span>
-                      <span className="text-rose-400 font-semibold">SLASH</span>
+                      <span className="text-[#e3a3a3] font-semibold">SLASH</span>
                     </div>
                   </div>
                 </div>
@@ -1207,8 +1207,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
 
       {/* Models & efficiency frontier */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full">
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#87959b]">
-          <span className="h-1.5 w-1.5 bg-[#b8f6dd]" />
+        <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#87959b]">
+          <span className="h-1.5 w-1.5 bg-[#b8f6dd] text-[#07110d]" />
           <span>Models</span>
           <span className="text-white/20">/ 04</span>
         </div>
@@ -1230,8 +1230,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
         id="chat-privacy"
         className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full scroll-mt-20 font-mono"
       >
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#87959b]">
-          <span className="w-1.5 h-1.5 bg-[#b8f6dd]" />
+        <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#87959b]">
+          <span className="w-1.5 h-1.5 bg-[#b8f6dd] text-[#07110d]" />
           <span>Privacy</span>
           <span className="text-white/20">/ 04</span>
         </div>
@@ -1253,7 +1253,7 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
             ["Anonymous upstream", "Verxl holds the provider credential; the model receives the request, not your account key."],
           ].map(([title, body], i) => (
             <div key={title} className={`py-5 ${i > 0 ? "sm:border-l sm:border-white/10 sm:pl-6" : ""} ${i < 2 ? "border-b border-white/10 sm:border-b-0" : ""}`}>
-              <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#b8f6dd]/70">
+              <div className="font-mono text-[9px] tracking-[0.16em] text-[#b8f6dd]/70">
                 0{i + 1} / {title}
               </div>
               <p className="mt-2 max-w-[310px] font-sans text-[12px] leading-relaxed text-[#8b989e]">{body}</p>
@@ -1261,14 +1261,14 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
           ))}
         </div>
 
-        <div className="mt-8 border border-white/10 bg-[#080c14]/90">
+        <div className="mt-8 border border-white/10 bg-black/30/90">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-[#b8f6dd]/20">
             <div className="flex items-center gap-2 min-w-0">
               <Lock className="w-3.5 h-3.5 text-[#b8f6dd] shrink-0" />
-              <h2 className="text-[11px] sm:text-xs font-bold text-white uppercase tracking-wider">
+              <h2 className="text-[11px] sm:text-xs font-medium text-white">
                 Chat privacy boundary
               </h2>
-              <span className="px-1.5 py-0.5 border border-[#b8f6dd]/20 bg-[#b8f6dd]/10 text-[#dff8ef] text-[8.5px] uppercase tracking-wider">
+              <span className="px-1.5 py-0.5 border border-[#b8f6dd]/20 bg-[#b8f6dd] text-[#07110d]/10 text-[#dff8ef] text-[8.5px]">
                 Client-side encryption
               </span>
             </div>
@@ -1301,8 +1301,8 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                   { k: "AES-256-GCM", v: "sealed envelope", d: "96-bit IV, fresh per save" },
                   { k: "Postgres", v: "ciphertext only", d: "no title, no messages, no prompt" },
                 ].map((step, i) => (
-                  <div key={step.k} className="relative bg-[#05070b] border border-slate-800 px-2.5 py-2">
-                    <div className="text-[8px] text-slate-500 uppercase tracking-wider">
+                  <div key={step.k} className="relative bg-black/30 border border-white/[0.07] px-2.5 py-2">
+                    <div className="text-[8px] text-slate-500">
                       0{i + 1} · {step.k}
                     </div>
                     <div className="text-[10.5px] text-white font-semibold mt-0.5">{step.v}</div>
@@ -1324,9 +1324,9 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                 <span>Another wallet cannot decrypt these envelopes</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-slate-800/80">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-2 border-t border-white/[0.07]">
                 <div>
-                  <div className="text-[8px] uppercase tracking-wider text-slate-500 mb-0.5">
+                  <div className="text-[8px] text-slate-500 mb-0.5">
                     Operator can still see
                   </div>
                   <div className="text-[9px] text-slate-400 leading-relaxed">
@@ -1334,10 +1334,10 @@ export const Hero: React.FC<HeroProps> = ({ onNavigate }) => {
                   </div>
                 </div>
                 <div>
-                  <div className="text-[8px] uppercase tracking-wider text-emerald-500/80 mb-0.5">
+                  <div className="text-[8px] text-[#b8f6dd]/80 mb-0.5">
                     Operator cannot see
                   </div>
-                  <div className="text-[9px] text-emerald-200/80 leading-relaxed">
+                  <div className="text-[9px] text-[#b8f6dd]/80 leading-relaxed">
                     message text · titles · system prompt · key material
                   </div>
                 </div>

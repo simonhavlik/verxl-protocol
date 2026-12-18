@@ -21,7 +21,7 @@ const NAV: { id: Section; label: string; icon: any }[] = [
   { id: "users", label: "Users", icon: Users },
 ];
 const input = "w-full border border-white/10 bg-[#05070b] px-2.5 py-1.5 text-[12.5px] text-white outline-none focus:border-[#b8f6dd]/50";
-const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">{children}</div>;
+const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="mb-1 text-[11px] text-[#65737b]">{children}</div>;
 const Card: React.FC<{ title?: string; hint?: string; right?: React.ReactNode; children: React.ReactNode }> = ({ title, hint, right, children }) => (
   <div className="rounded-[6px] border border-white/10 bg-[#0a0f14]">
     {title && <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] px-4 py-3"><div><div className="text-[14px] text-white">{title}</div>{hint && <div className="mt-0.5 text-[12px] text-[#8b989e]">{hint}</div>}</div>{right}</div>}
@@ -67,11 +67,11 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
   return (
     <div className="grid min-h-[640px] grid-cols-[210px_minmax(0,1fr)] overflow-hidden rounded-[8px] border border-white/10 bg-[#070a0f] font-sans max-md:grid-cols-1">
       <nav className="border-r border-white/[0.07] bg-[#080c10] p-2 max-md:flex max-md:overflow-x-auto max-md:border-b max-md:border-r-0">
-        <div className="px-2 pb-2 pt-1 font-mono text-[9px] uppercase tracking-[0.16em] text-[#c9b8f6] max-md:hidden">Admin</div>
+        <div className="px-2 pb-2 pt-1 text-[11px] text-[#c9b8f6] max-md:hidden">Admin</div>
         {NAV.map((n) => (
           <button key={n.id} type="button" onClick={() => setSec(n.id)} className={`flex w-full shrink-0 items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-left text-[13px] transition max-md:w-auto ${sec === n.id ? "bg-white/[0.08] text-white" : "text-[#8b989e] hover:bg-white/[0.04] hover:text-white"}`}>
             <n.icon className="h-4 w-4 shrink-0 opacity-80" /><span className="whitespace-nowrap">{n.label}</span>
-            {n.id === "requests" && pending > 0 && <span className="ml-auto rounded-full bg-[#c9b8f6] px-1.5 font-mono text-[10px] text-[#0b0714]">{pending}</span>}
+            {n.id === "requests" && pending > 0 && <span className="ml-auto rounded-full bg-[#c9b8f6] px-1.5 text-[11.5px] text-[#0b0714]">{pending}</span>}
           </button>
         ))}
       </nav>
@@ -84,8 +84,8 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
               {[["Demo today", stats?.day ?? "—", `${stats?.ips_day ?? "—"} visitors`, "demo"], ["Demo all time", stats?.total ?? "—", "questions answered", "demo"],
                 ["Published models", published, `${(data?.providers || []).length} providers`, "models"], ["Provider requests", pending, pending ? "waiting for you" : "none waiting", "requests"]].map(([k, v, s, go]) => (
                 <button key={k as string} type="button" onClick={() => setSec(go as Section)} className="bg-[#0a0f14] p-4 text-left transition hover:bg-[#0d131a]">
-                  <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#65737b]">{k}</div>
-                  <div className="mt-1.5 font-mono text-[26px] leading-none text-white">{v}</div>
+                  <div className="text-[11px] text-[#65737b]">{k}</div>
+                  <div className="mt-1.5 text-[26px] leading-none text-white">{v}</div>
                   <div className="mt-1.5 text-[11.5px] text-[#8b989e]">{s}</div>
                 </button>
               ))}
@@ -94,13 +94,13 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
               <Card title="Your machines" hint="Devices that carry your routes. bulbasaur runs the headless node." right={<button type="button" onClick={() => void load()} className="text-[#8b989e] hover:text-white" aria-label="Refresh"><RefreshCw className="h-4 w-4" /></button>}>
                 {devices.length ? devices.map((d) => (
                   <div key={d.id} className="flex items-center justify-between border-b border-white/[0.05] py-2 last:border-0">
-                    <span className="flex items-center gap-2 text-[13px] text-white"><span className={`h-2 w-2 rounded-full ${d.online ? "bg-[#b8f6dd]" : "bg-white/20"}`} />{d.name}<span className="font-mono text-[10.5px] text-[#65737b]">{d.platform}</span></span>
-                    <span className="font-mono text-[11px] text-[#8b989e]">{d.online ? "online" : "offline"} · {d.served || 0} carried</span>
+                    <span className="flex items-center gap-2 text-[13px] text-white"><span className={`h-2 w-2 rounded-full ${d.online ? "bg-[#b8f6dd]" : "bg-white/20"}`} />{d.name}<span className="text-[12px] text-[#65737b]">{d.platform}</span></span>
+                    <span className="text-[11px] text-[#8b989e]">{d.online ? "online" : "offline"} · {d.served || 0} carried</span>
                   </div>
                 )) : <div className="text-[12.5px] text-[#8b989e]">No machines connected.</div>}
               </Card>
               <Card title="Free demo" hint="What strangers on verxl.com and simonhavlik.com talk to.">
-                <div className="flex items-center justify-between"><span className="font-mono text-[13px] text-white">{data?.demo_model || "…"}</span><button type="button" onClick={() => setSec("demo")} className="text-[12px] text-[#b8f6dd] hover:underline">Change or read conversations →</button></div>
+                <div className="flex items-center justify-between"><span className="text-[13px] text-white">{data?.demo_model || "…"}</span><button type="button" onClick={() => setSec("demo")} className="text-[12px] text-[#b8f6dd] hover:underline">Change or read conversations →</button></div>
                 <div className="mt-3 text-[12px] text-[#8b989e]">Shared by people right now: <span className="text-white">{sharedOnline}</span> live sharers across {market.filter((m) => m.available).length} models.</div>
               </Card>
             </div>
@@ -176,7 +176,7 @@ const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: s
           <button type="button" onClick={() => add(false)} className="flex items-center gap-1.5 border border-white/15 px-3 py-1.5 text-[12.5px] text-white hover:border-white/40"><Plus className="h-3.5 w-3.5" />Any endpoint</button>
         </div>
       </div>
-      {data.node1_models.length > 0 && <div className="font-mono text-[11px] text-[#65737b]">node1 serves: {data.node1_models.join(" · ")}</div>}
+      {data.node1_models.length > 0 && <div className="text-[11px] text-[#65737b]">node1 serves: {data.node1_models.join(" · ")}</div>}
       {list.map((p) => {
         const isOpen = open === p.id;
         return (
@@ -184,9 +184,9 @@ const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: s
             <button type="button" onClick={() => setOpen(isOpen ? null : p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
               <span className={`h-2 w-2 rounded-full ${p.status === "ACTIVE" ? "bg-[#b8f6dd]" : "bg-white/20"}`} />
               <span className="text-[13.5px] text-white">{p.name}</span>
-              {p.is_official_bridge && <span className="bg-[#9ab8d9]/12 px-1.5 font-mono text-[9.5px] text-[#9ab8d9]">official</span>}
-              <span className="truncate font-mono text-[11px] text-[#65737b]">{p.base_url === "node1" ? "node1 router" : p.base_url}</span>
-              <span className="ml-auto truncate font-mono text-[11px] text-[#8b989e]">{p.models.map((m) => m.model_id).join(", ") || "no models"}</span>
+              {p.is_official_bridge && <span className="bg-[#9ab8d9]/12 px-1.5 text-[11.5px] text-[#9ab8d9]">official</span>}
+              <span className="truncate text-[11px] text-[#65737b]">{p.base_url === "node1" ? "node1 router" : p.base_url}</span>
+              <span className="ml-auto truncate text-[11px] text-[#8b989e]">{p.models.map((m) => m.model_id).join(", ") || "no models"}</span>
             </button>
             {isOpen && (
               <div className="space-y-4 border-t border-white/[0.07] p-4">

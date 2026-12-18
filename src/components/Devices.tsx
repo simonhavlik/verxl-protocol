@@ -65,7 +65,7 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
           </div>
         </div>
         {s.own_hardware && (
-          <div className="flex border border-white/15 font-mono text-[10px]" role="radiogroup" aria-label="Which device">
+          <div className="flex border border-white/15 text-[11.5px]" role="radiogroup" aria-label="Which device">
             <button type="button" role="radio" aria-checked={s.mode === "sticky"} onClick={() => save({ mode: "sticky" })}
               className={`px-2.5 py-1 ${s.mode === "sticky" ? "bg-[#B8F6DD] text-[#070A0F]" : "text-[#8B989E] hover:text-white"}`}
               title="Keep using the device that worked last; switch only when it is offline, rate-limited or blocked">Keep one</button>
@@ -78,7 +78,7 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
 
       {s.own_hardware && (
         <>
-          <p className="text-[10.5px] text-[#65737B]">
+          <p className="text-[12px] text-[#65737B]">
             {s.mode === "sticky"
               ? "Keep one: verxl sticks with the device that worked last and only moves on when it goes offline, hits a rate limit or is blocked on its network (a school or shared IP, for example)."
               : "My order: verxl tries your devices top to bottom and uses the first one that is online and not rate-limited. Use the arrows to reorder."}
@@ -96,15 +96,15 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
                 return (
                   <li key={d.id} className="flex items-center gap-2.5 rounded-[2px] border px-2.5 py-2"
                     style={{ borderColor: live ? t.line : "rgba(255,255,255,0.08)", background: live ? t.soft : "transparent" }}>
-                    {s.mode === "order" && <span className="w-4 text-center font-mono text-[10px] text-[#65737B]">{i + 1}</span>}
+                    {s.mode === "order" && <span className="w-4 text-center text-[11.5px] text-[#65737B]">{i + 1}</span>}
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.online ? t.accent : "transparent", border: `1.5px solid ${t.accent}` }} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
                         <span className="truncate text-[12px] text-[#F3F6F5]">{d.name}</span>
-                        <span className="font-mono text-[9.5px] text-[#65737B]">{platformLabel(d.platform)}</span>
-                        {live && <span className="font-mono text-[9px] uppercase tracking-[0.1em]" style={{ color: t.accent }}>in use</span>}
+                        <span className="text-[11.5px] text-[#65737B]">{platformLabel(d.platform)}</span>
+                        {live && <span className="text-[11px]" style={{ color: t.accent }}>in use</span>}
                       </div>
-                      <div className="font-mono text-[9.5px] text-[#65737B]">
+                      <div className="text-[11.5px] text-[#65737B]">
                         {d.online ? (d.node ? "online" : "online · switched off in its app") : `offline · seen ${ago(d.last_seen)}`}
                         {d.served ? ` · ${d.served} calls carried · last ${ago(d.last_ok)}` : ""}
                       </div>
@@ -115,7 +115,7 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
                         <button type="button" className="h-6 w-6 text-[#8B989E] hover:text-white disabled:opacity-25" disabled={i === list.length - 1} onClick={() => move(d.id, 1)} aria-label={`Move ${d.name} down`}>↓</button>
                       </span>
                     )}
-                    {!d.online && <button type="button" className="font-mono text-[9.5px] text-[#65737B] hover:text-[#D99A9A]" onClick={() => forget(d.id)}>forget</button>}
+                    {!d.online && <button type="button" className="text-[11.5px] text-[#65737B] hover:text-[#D99A9A]" onClick={() => forget(d.id)}>forget</button>}
                   </li>
                 );
               })}
@@ -127,8 +127,8 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
           </label>
         </>
       )}
-      {v.unavailable && <div className="text-[10.5px] text-[#D9C99A]">Device list is unavailable right now; your settings still apply.</div>}
-      {err && <div className="text-[10.5px] text-[#D99A9A]">{err}</div>}
+      {v.unavailable && <div className="text-[12px] text-[#D9C99A]">Device list is unavailable right now; your settings still apply.</div>}
+      {err && <div className="text-[12px] text-[#D99A9A]">{err}</div>}
     </div>
   );
 };

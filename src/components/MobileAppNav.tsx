@@ -38,7 +38,7 @@ export const MobileAppNav: React.FC<MobileAppNavProps> = ({ activeTab, onNavigat
             }`}
           >
             <Icon className="h-[17px] w-[17px]" />
-            <span className="font-mono text-[7px] uppercase tracking-[0.1em]">{label}</span>
+            <span className="text-[7px]">{label}</span>
             {active && <span className="absolute top-0 h-[2px] w-6 bg-[#b8f6dd]" />}
           </button>
         );
