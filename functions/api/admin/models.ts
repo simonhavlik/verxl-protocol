@@ -7,7 +7,7 @@
 import { CORS_HEADERS } from "../lib/auth";
 import { db } from "../lib/db";
 import { verifyAdminUser } from "./lib";
-import { setSetting, demoModel } from "../lib/settings";
+import { setSetting, demoModel, bonsaiPrice } from "../lib/settings";
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...CORS_HEADERS } });
 export const onRequestOptions: PagesFunction = async () => new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -23,13 +23,17 @@ export const onRequestGet: PagesFunction = async ({ request, env }) => {
     const r = await fetch("https://node1.verxl.com/v1/models", { headers: { Authorization: `Bearer ${(env as any).NODE1_API_KEY || ""}` } });
     const j: any = await r.json(); node1 = (j.data || []).map((m: any) => m.id);
   } catch {}
-  return json({ demo_model: await demoModel(), providers, node1_models: node1 });
+  return json({ demo_model: await demoModel(), bonsai_price: await bonsaiPrice(), providers, node1_models: node1 });
 };
 
 export const onRequestPut: PagesFunction = async ({ request }) => {
   const admin = await verifyAdminUser(request);
   if (!admin.isAdmin) return admin.errorResponse!;
   const b: any = await request.json().catch(() => ({}));
+  if (b.bonsai_price && typeof b.bonsai_price === "object") {
+    const price = { in: Math.max(0, Number(b.bonsai_price.in) || 0), out: Math.max(0, Number(b.bonsai_price.out) || 0) };
+    await setSetting("bonsai_price", price); return json({ ok: true, bonsai_price: price });
+  }
   if (typeof b.demo_model === "string" && b.demo_model.trim()) { await setSetting("demo_model", b.demo_model.trim()); return json({ ok: true, demo_model: b.demo_model.trim() }); }
   const p = b.provider;
   if (!p || typeof p.name !== "string" || !p.name.trim()) return json({ error: "Give the provider a name." }, 400);

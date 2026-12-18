@@ -32,7 +32,7 @@ const Card: React.FC<{ title?: string; hint?: string; right?: React.ReactNode; c
 export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPanel }) => {
   const { token } = useAuth();
   const [sec, setSec] = useState<Section>(() => { const h = (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin")) as Section; return NAV.some((n) => n.id === h) ? h : "overview"; });
-  const [data, setData] = useState<{ demo_model: string; providers: Provider[]; node1_models: string[] } | null>(null);
+  const [data, setData] = useState<{ demo_model: string; bonsai_price?: { in: number; out: number }; providers: Provider[]; node1_models: string[] } | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [devices, setDevices] = useState<any[]>([]);
   const [market, setMarket] = useState<any[]>([]);
@@ -51,6 +51,10 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
   useEffect(() => { try { const u = new URL(window.location.href); u.searchParams.set("admin", sec); history.replaceState(null, "", u.toString()); } catch {} }, [sec]);
   const flash = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 2500); };
 
+  const setBonsaiPrice = async (price: { in: number; out: number }) => {
+    const r = await fetch("/api/admin/models", { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ bonsai_price: price }) });
+    if (r.ok) { setData((d) => (d ? { ...d, bonsai_price: price } : d)); flash(price.in || price.out ? `Bonsai now costs $${price.in} in and $${price.out} out per 1M tokens.` : "Bonsai is free now."); } else flash("Couldn't change Bonsai's price.");
+  };
   const setDemo = async (id: string) => {
     const r = await fetch("/api/admin/models", { method: "PUT", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ demo_model: id }) });
     if (r.ok) { setData((d) => (d ? { ...d, demo_model: id } : d)); flash(`Free demo now runs ${id}.`); } else flash("Couldn't change the demo model.");
@@ -116,6 +120,14 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
                 </div>
                 <div className="text-[12px] text-[#8b989e]">To demo something else, publish it under Published models first.</div>
               </div>
+            </Card>
+            <Card title="Bonsai price" hint="USD per 1M tokens for signed-in use. 0 and 0 makes it free, with no balance needed.">
+              <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void setBonsaiPrice({ in: Number(f.get("in")) || 0, out: Number(f.get("out")) || 0 }); }}>
+                <div><Label>Input</Label><input name="in" key={`i${data?.bonsai_price?.in}`} defaultValue={data?.bonsai_price?.in ?? 0} inputMode="decimal" className={`${input} w-28`} /></div>
+                <div><Label>Output</Label><input name="out" key={`o${data?.bonsai_price?.out}`} defaultValue={data?.bonsai_price?.out ?? 0} inputMode="decimal" className={`${input} w-28`} /></div>
+                <button type="submit" className="border border-[#b8f6dd]/50 px-3 py-2 text-[12px] text-[#b8f6dd] hover:bg-[#b8f6dd]/10">Save price</button>
+                <span className="text-[12px] text-[#8b989e]">{data?.bonsai_price && (data.bonsai_price.in || data.bonsai_price.out) ? "Billed" : "Free right now"}</span>
+              </form>
             </Card>
             <div><div className="mb-2 text-[14px] text-white">Every demo conversation</div><AdminLogs initialType="demo" lockType /></div>
           </>
