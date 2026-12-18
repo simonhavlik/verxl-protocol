@@ -632,7 +632,7 @@ export const Console: React.FC = () => {
         return;
       }
 
-      setPasswordSuccess("Password saved and encrypted in Charizard PostgreSQL.");
+      setPasswordSuccess("Password saved.");
       setNewPassword("");
       setConfirmPassword("");
       if (user) {
