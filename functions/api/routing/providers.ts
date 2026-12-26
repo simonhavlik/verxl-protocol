@@ -47,6 +47,21 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
   if (caller instanceof Response) return caller;
   await ensureSchema();
   const body: any = await request.json().catch(() => ({}));
+  if (typeof body.clone_from === "string" && body.clone_from.trim()) {
+    const srcRows = await queryPg<any>("SELECT * FROM routing_providers WHERE id = $1 AND user_id = $2", [body.clone_from.trim(), caller.userId]);
+    const src = srcRows[0];
+    if (!src) return json({ error: "Provider not found." }, 404);
+    if (src.preset === "verxl" || PRESETS[src.preset]?.signin) return json({ error: "This provider type cannot be duplicated." }, 400);
+    const id = newId("prov");
+    const name = String(body.name || `${src.name} (copy)`).trim().slice(0, 60) || `${src.name} (copy)`.slice(0, 60);
+    await execPg(
+      `INSERT INTO routing_providers (id, user_id, name, preset, base_url, api_key_enc, key_last4, per_min, per_hour, per_day)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [id, caller.userId, name, src.preset, src.base_url, src.api_key_enc, src.key_last4, src.per_min, src.per_hour, src.per_day],
+    );
+    const rows = await queryPg("SELECT * FROM routing_providers WHERE id = $1", [id]);
+    return json({ provider: publicView(rows[0]) }, 201);
+  }
   const preset = String(body.preset || "custom");
   if (!PRESETS[preset]) return json({ error: "Unknown provider type." }, 400);
   if (PRESETS[preset].signin) return json({ error: `${PRESETS[preset].name} is added by signing in, not with a key.` }, 400);

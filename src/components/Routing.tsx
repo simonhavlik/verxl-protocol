@@ -122,6 +122,26 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     const r: Route = { name, api_key_id: "", steps: [], settings: {}, position: routes.length };
     setRoutes((rs) => [...rs, r]); persist(r);
   };
+  const duplicateRoute = (src: Route) => {
+    const taken = new Set(routes.map((r) => r.name));
+    const base = src.name.replace(/-copy(-\d+)?$/, "").slice(0, 38) || "route";
+    let name = `${base}-copy`, n = 2;
+    while (taken.has(name)) name = `${base}-copy-${n++}`;
+    const copy: Route = {
+      name,
+      api_key_id: src.api_key_id,
+      steps: src.steps.map((s) => ({ ...s })),
+      settings: { ...src.settings },
+      position: routes.length,
+    };
+    setRoutes((rs) => {
+      const idx = rs.findIndex((x) => x.name === src.name);
+      const next = [...rs];
+      next.splice(idx >= 0 ? idx + 1 : next.length, 0, copy);
+      return next;
+    });
+    persist(copy);
+  };
   const removeRoute = async (name: string) => {
     try { await api(`/api/routing/routes?name=${encodeURIComponent(name)}`, { method: "DELETE" }); } catch { /* never saved */ }
     setRoutes((rs) => rs.filter((r) => r.name !== name));
@@ -266,8 +286,15 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     const next = { ...x, name, _old: x._old || x.name }; persist(next); return next;
                   }))} />
                   <span className="text-[11px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
-                  <button type="button" className={C.icon} title="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}>⧉</button>
-                  <button type="button" className={C.icon} title="Delete route" onClick={() => removeRoute(r.name)}>×</button>
+                  <button type="button" className={C.icon} title="Copy model id" aria-label="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}>⧉</button>
+                  <button type="button" className={C.icon} title="Duplicate route" aria-label="Duplicate route" onClick={() => duplicateRoute(r)}>
+                    <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+                      <rect x="5" y="5" width="8.5" height="8.5" rx="1" />
+                      <path d="M11 5V3.5A1 1 0 0 0 10 2.5H3.5A1 1 0 0 0 2.5 3.5V10A1 1 0 0 0 3.5 11H5" />
+                      <path d="M9.25 7.25v4M7.25 9.25h4" />
+                    </svg>
+                  </button>
+                  <button type="button" className={C.icon} title="Delete route" aria-label="Delete route" onClick={() => removeRoute(r.name)}>×</button>
                 </div>
                 <ol className="space-y-1">
                   {r.steps.map((s, i) => {
@@ -409,6 +436,12 @@ const ProviderEditor: React.FC<{
       }
     } catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
+  const duplicate = async () => {
+    if (!provider) return;
+    setBusy(true);
+    try { await api("/api/routing/providers", { method: "POST", body: JSON.stringify({ clone_from: provider.id }) }); onDone(`Duplicated ${provider.name}.`); }
+    catch (e: any) { onError(e.message); } finally { setBusy(false); }
+  };
   const remove = async () => {
     if (!provider) return;
     setBusy(true);
@@ -484,6 +517,7 @@ const ProviderEditor: React.FC<{
       {pre?.note && !provider && <p className="text-[11.5px] text-[#65737B]">{pre.note}</p>}
       <div className="flex gap-1.5">
         <button type="button" className="px-3 py-1 text-[11.5px] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40" disabled={busy} onClick={save}>{provider ? "Save" : `Add ${pre?.name || "provider"}`}</button>
+        {provider && !isVerxl && <button type="button" className={C.btn} disabled={busy} onClick={duplicate}>Duplicate</button>}
         {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
         <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
       </div>
