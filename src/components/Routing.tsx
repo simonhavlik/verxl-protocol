@@ -6,7 +6,7 @@ import { Devices } from "./Devices";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiKeyItem } from "../context/AuthContext";
 
-type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean };
+type Preset = { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean; local_only?: boolean };
 type Provider = {
   id: string; name: string; preset: string; base_url: string; has_key: boolean; key_last4: string | null;
   per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean; app_only?: boolean;
@@ -238,7 +238,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
               <span className="w-1 self-stretch" style={{ background: colorOf(i) }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
-                <div className="text-[11.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
+                <div className="text-[11.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.preset === "local" ? "self-hosted · personal" : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
               </div>
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
@@ -422,8 +422,8 @@ const ProviderEditor: React.FC<{
   const groups: [string, string, [string, Preset][]][] = [
     ["Verxl", "Billed from your verxl balance. Nothing to set up.", choices.filter(([k]) => k === "verxl")],
     ["Sign in", "Use a subscription you already pay for.", choices.filter(([, v]) => v.signin)],
-    ["API key", "Paste a key from the provider. It is encrypted and never shown again.", choices.filter(([k, v]) => k !== "verxl" && k !== "custom" && !v.signin)],
-    ["Anything else", "Any OpenAI-compatible URL, local or remote.", choices.filter(([k]) => k === "custom")],
+    ["API key", "Paste a key from the provider. It is encrypted and never shown again.", choices.filter(([k, v]) => k !== "verxl" && k !== "custom" && k !== "local" && !v.signin)],
+    ["Self-hosted & custom", "Your own local model server (personal routes only) or any remote OpenAI-compatible URL.", choices.filter(([k]) => k === "local" || k === "custom")],
   ];
   const shell = (body: React.ReactNode) => (
     <div className={`${C.box} p-3 sm:p-4 space-y-3 bg-[#070A0F] border-[#B8F6DD]/30`}>
@@ -446,7 +446,7 @@ const ProviderEditor: React.FC<{
               <button key={k} type="button" onClick={() => setPreset(k)}
                 className={`${C.box} text-left px-3 py-2 hover:border-[#B8F6DD]/60 hover:bg-white/[0.02]`}>
                 <div className="text-[12px] text-[#F3F6F5]">{v.name}</div>
-                <div className="text-[11.5px] text-[#65737B] truncate">{k === "verxl" ? "verxl models · billed" : v.signin ? "sign in" : k === "custom" ? "your URL" : v.key_optional ? "key optional" : "API key"}</div>
+                <div className="text-[11.5px] text-[#65737B] truncate">{k === "verxl" ? "verxl models · billed" : v.signin ? "sign in" : k === "local" ? "localhost · personal only" : k === "custom" ? "your URL" : v.key_optional ? "key optional" : "API key"}</div>
               </button>
             ))}
           </div>
@@ -470,7 +470,7 @@ const ProviderEditor: React.FC<{
       ))}
       {!isSignin && <>
       <input className={`${C.input} w-full`} placeholder={`Name (${pre?.name || "provider"})`} value={name} onChange={(e) => setName(e.target.value)} />
-      {!isVerxl && <input className={`${C.input} w-full`} placeholder="https://…/v1" value={base} onChange={(e) => setBase(e.target.value)} disabled={!provider && preset !== "custom" && Boolean(pre?.base_url)} />}
+      {!isVerxl && <input className={`${C.input} w-full`} placeholder={(provider?.preset || preset) === "local" ? "http://127.0.0.1:8095/v1" : "https://…/v1"} value={base} onChange={(e) => setBase(e.target.value)} disabled={!provider && preset !== "custom" && preset !== "local" && Boolean(pre?.base_url)} />}
       {!isVerxl && <input className={`${C.input} w-full`} type="password" autoComplete="off" placeholder={provider?.has_key ? `key ••${provider.key_last4} (type to replace)` : pre?.key_optional ? "API key (optional)" : "API key"} value={key} onChange={(e) => setKey(e.target.value)} />}
       {!isVerxl && (
         <div className="flex items-center gap-1" title="Your own caps, so a free account isn't overused">
@@ -582,7 +582,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
       <div className="mt-3 text-[11.5px] text-[#F3F6F5]">Providers on verxl's servers</div>
       <p className="mt-1 text-[12px] text-[#8B989E]">For users on Cloudflare: unticked types stop running on verxl's servers and work only from their own device (Verxl chat and the app). ChatGPT is always on-device for them. You and people on the relay are not affected.</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt").map(([k, name]) => {
+        {Object.entries(a.presets).filter(([k]) => k !== "custom" && k !== "chatgpt" && k !== "local").map(([k, name]) => {
           const on = !a.disabled_presets.includes(k);
           return (
             <label key={k} className={`${C.box} px-2 py-1 text-[11px] flex items-center gap-1.5 cursor-pointer ${on ? "text-[#F3F6F5]" : "text-[#65737B]"}`}>

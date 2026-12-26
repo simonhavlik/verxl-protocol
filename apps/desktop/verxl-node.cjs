@@ -6,7 +6,8 @@
 //   VERXL_API_KEY=vrxl_live_… VERXL_NODE_NAME="home server" node verxl-node.cjs
 //
 // Env: VERXL_API_KEY (or VERXL_API_KEY_FILE), VERXL_NODE_NAME (default: hostname), VERXL_BASE (https://verxl.com),
-//      VERXL_NODE_ID_FILE (default ~/.verxl-node-id).
+//      VERXL_NODE_ID_FILE (default ~/.verxl-node-id), VERXL_ALLOW_LOCAL (1 to allow your own routes to call
+//      self-hosted OpenAI-compatible servers on localhost/127.0.0.1; personal use only, never public market).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -17,6 +18,7 @@ const BASE = process.env.VERXL_BASE || "https://verxl.com";
 const KEY = (process.env.VERXL_API_KEY || (process.env.VERXL_API_KEY_FILE ? fs.readFileSync(process.env.VERXL_API_KEY_FILE, "utf8") : "")).trim();
 const NAME = (process.env.VERXL_NODE_NAME || os.hostname().replace(/\.local$/, "")).slice(0, 60);
 const ID_FILE = process.env.VERXL_NODE_ID_FILE || path.join(os.homedir(), ".verxl-node-id");
+const ALLOW_LOCAL = /^(1|true|yes|on)$/i.test(String(process.env.VERXL_ALLOW_LOCAL || "").trim());
 if (!KEY.startsWith("vrxl_live_")) { console.error("Set VERXL_API_KEY to one of your Verxl API keys (vrxl_live_…)."); process.exit(2); }
 if (typeof WebSocket === "undefined") { console.error("Needs Node 22 or newer (built-in WebSocket)."); process.exit(2); }
 
@@ -37,6 +39,7 @@ const node = makeNode({
   fetchImpl: (url, init) => fetch(url, init),
   send: (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ egress: o })); },
   onUse: (u) => { served++; console.log(new Date().toISOString(), "carried", u.host, u.status); },
+  allowLocal: ALLOW_LOCAL,
 });
 
 async function connect() {
@@ -48,7 +51,7 @@ async function connect() {
     const sock = new WebSocket(url);
     ws = sock;
     let opened = 0;
-    sock.onopen = () => { opened = Date.now(); sock.send(JSON.stringify({ type: "hello", role: "host", token: t, device: raw, name: NAME, platform: `${process.platform}-node`, node: true })); console.log("connected as", NAME); };
+    sock.onopen = () => { opened = Date.now(); sock.send(JSON.stringify({ type: "hello", role: "host", token: t, device: raw, name: NAME, platform: `${process.platform}-node`, node: true, allow_local: ALLOW_LOCAL })); console.log("connected as", NAME, ALLOW_LOCAL ? "(self-hosted models: on)" : "(self-hosted models: off)"); };
     sock.onmessage = (ev) => {
       let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
       if (m.type === "relay_error") { console.error("relay:", m.error); token = ""; return; }

@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { app, BrowserWindow, dialog, ipcMain, net, shell } = require("electron");
 const agentHost = require("./agent-host.cjs");
-const { makeNode } = require("./node-egress.cjs");
+const { makeNode, allowed: egressAllowed } = require("./node-egress.cjs");
 const provider = require("./provider.cjs");
 const compliance = require("./compliance.cjs");
 const { makeUpdater } = require("./updater.cjs");
@@ -22,7 +22,9 @@ const MAX_BODY = 8 * 1024 * 1024;
 ipcMain.handle("verxl:provider-request", async (event, req) => {
   if (new URL(event.senderFrame.url).origin !== ALLOWED_ORIGIN) throw new Error("not allowed from this page");
   const url = new URL(String(req && req.url));
-  if (url.protocol !== "https:" || !PROVIDER_HOSTS.has(url.hostname)) throw new Error("destination not allowed");
+  const okPreset = url.protocol === "https:" && PROVIDER_HOSTS.has(url.hostname);
+  const okLocal = Boolean(getSettings().localModels) && egressAllowed(url.toString(), { allowLocal: true }) === null;
+  if (!okPreset && !okLocal) throw new Error("destination not allowed");
   const body = String(req.body || "");
   if (body.length > MAX_BODY) throw new Error("request too large");
   const headers = Object.fromEntries(Object.entries(req.headers || {}).map(([k, v]) => [String(k), String(v)]));
@@ -49,7 +51,7 @@ const DEFAULT_CWD = () => path.join(os.homedir(), "Verxl Code");
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 const settingsFile = () => path.join(DATA(), "settings.json");
 let settings = null;
-function getSettings() { if (!settings) settings = { autostart: true, background: true, node: true, cwd: "", share: { enabled: false, idleOnly: true, optimise: true, models: [] }, ...readJson(settingsFile(), {}) }; return settings; }
+function getSettings() { if (!settings) settings = { autostart: true, background: true, node: true, localModels: false, cwd: "", share: { enabled: false, idleOnly: true, optimise: true, models: [] }, ...readJson(settingsFile(), {}) }; return settings; }
 function saveSettings(patch) {
   settings = { ...getSettings(), ...patch };
   fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
@@ -131,6 +133,7 @@ const node = makeNode({
   fetchImpl: (url, init) => net.fetch(url, init),
   send: (o) => { if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ egress: o })); } catch {} } },
   onUse: (u) => { nodeLog.unshift({ ...u, at: Date.now() }); nodeLog.length = Math.min(nodeLog.length, 20); updateTray(); },
+  allowLocal: () => Boolean(getSettings().localModels),
 });
 // Share models: serve the person's chosen Ollama models to other verxl users (see provider.cjs).
 const relaySend = (o) => { if (relay && relay.readyState === 1) { try { relay.send(JSON.stringify(o)); } catch {} } };
@@ -221,7 +224,7 @@ async function startRelay(token) {
   const ws = new WebSocket(url);
   relay = ws;
   let openedAt = 0;
-  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, version: app.getVersion(), node: getSettings().node !== false, ...providerState() })); };
+  ws.onopen = () => { openedAt = Date.now(); ws.send(JSON.stringify({ type: "hello", role: "host", token, device: deviceId().raw, name: deviceName(), platform: process.platform, version: app.getVersion(), node: getSettings().node !== false, allow_local: Boolean(getSettings().localModels), ...providerState() })); };
   ws.onmessage = async (ev) => {
     let m; try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m && m.type === "relay_error") { relayDeadToken = token; return; } // relay rejected the sign-in
@@ -260,9 +263,10 @@ ipcMain.handle("verxl:agent-settings", (event, patch) => {
   guard(event);
   const p = {}; if (patch && typeof patch.autostart === "boolean") p.autostart = patch.autostart; if (patch && typeof patch.background === "boolean") p.background = patch.background;
   if (patch && typeof patch.node === "boolean") p.node = patch.node;
+  if (patch && typeof patch.localModels === "boolean") p.localModels = patch.localModels;
   if (patch && typeof patch.name === "string") p.name = patch.name.trim().slice(0, 60);
   const out = saveSettings(p);
-  if ("node" in p && relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ node_status: { node: p.node } })); } catch {} }
+  if (("node" in p || "localModels" in p) && relay && relay.readyState === 1) { try { relay.send(JSON.stringify({ node_status: { node: out.node !== false, allow_local: Boolean(out.localModels) } })); } catch {} }
   if ("name" in p && relay) { relayToken = ""; try { relay.close(); } catch {} } // reconnect with the new name
   updateTray();
   return out;
@@ -279,7 +283,7 @@ ipcMain.handle("verxl:node-signin", async (event, token) => {
 });
 ipcMain.handle("verxl:node-info", (event) => {
   guard(event);
-  return { deviceId: deviceId().id, name: deviceName(), node: getSettings().node !== false, connected: Boolean(relay && relay.readyState === 1), busy: node.busy(), recent: nodeLog.slice(0, 10) };
+  return { deviceId: deviceId().id, name: deviceName(), node: getSettings().node !== false, localModels: Boolean(getSettings().localModels), connected: Boolean(relay && relay.readyState === 1), busy: node.busy(), recent: nodeLog.slice(0, 10) };
 });
 ipcMain.handle("verxl:agent-pick-folder", async (event) => {
   guard(event);

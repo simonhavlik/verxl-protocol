@@ -2,7 +2,7 @@
 // The result is stored on the provider so the Console can show availability.
 import { CORS_HEADERS } from "../lib/auth";
 import { execPg, queryPg } from "../lib/db";
-import { ensureSchema, requireCaller, testProvider } from "../lib/routing";
+import { ensureSchema, nodeSettings, requireCaller, routingPath, testProvider } from "../lib/routing";
 import { CHATGPT_MODELS } from "../lib/chatgpt";
 
 const json = (data: unknown, status = 200) =>
@@ -26,7 +26,8 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
     return json({ result });
   }
   const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
-  const result = await testProvider(env, p, model);
+  const [path, nodes] = await Promise.all([routingPath(caller.userId), nodeSettings(caller.userId)]);
+  const result = await testProvider(env, p, model, { userId: caller.userId, personal: path.personal, nodes });
   const stored = { ...result, models: undefined, model_count: result.models?.length ?? null, free_count: result.models?.filter((m: any) => m.free).length ?? null, tested_model: model || null };
   await execPg("UPDATE routing_providers SET last_test = $1::jsonb, updated_at = now() WHERE id = $2", [JSON.stringify(stored), p.id]);
   return json({ result });

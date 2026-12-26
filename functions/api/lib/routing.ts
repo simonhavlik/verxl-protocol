@@ -30,7 +30,7 @@ export function validRouteName(name: string): string | null {
 }
 
 // Gateways people commonly bring keys for. "verxl" means verxl's own billed models.
-export const PRESETS: Record<string, { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean }> = {
+export const PRESETS: Record<string, { name: string; base_url: string; key_optional?: boolean; note?: string; signin?: boolean; local_only?: boolean }> = {
   verxl: { name: "Verxl models", base_url: "", note: "verxl's own models, billed from your balance" },
   chatgpt: { name: "ChatGPT (sign in)", base_url: "https://chatgpt.com/backend-api/codex", signin: true,
              note: "Your own ChatGPT plan, used only by your own apps. Sign in with a code; OpenAI's terms and plan limits apply." },
@@ -47,8 +47,20 @@ export const PRESETS: Record<string, { name: string; base_url: string; key_optio
   moonshot: { name: "Moonshot (Kimi)", base_url: "https://api.moonshot.ai/v1" },
   xiaomi_plan: { name: "Xiaomi MiMo token plan", base_url: "https://token-plan-ams.xiaomimimo.com/v1" },
   qwen_plan: { name: "Alibaba Qwen token plan", base_url: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1" },
+  local: { name: "Self-hosted (your device)", base_url: "http://127.0.0.1:8000/v1", key_optional: true, local_only: true,
+           note: "Any local OpenAI-compatible server on your own machine (llama.cpp, vLLM, LM Studio, Ollama). Runs only through your own device with self-hosted models enabled — personal use and routes only, never shared on the public market." },
   custom: { name: "Custom (OpenAI-compatible)", base_url: "" },
 };
+
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+export function isLocalBaseUrl(u: string): boolean {
+  try {
+    const url = new URL(u);
+    return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password && LOCAL_HOSTS.has(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 // Per-route defaults: how long to wait for the first byte before moving on, and when a model counts as slow.
 const DEFAULT_TIMEOUT_S = 90;
@@ -352,6 +364,8 @@ export async function providerFetch(env: any, url: string, init: Init, outOrPers
       return { res: new Response(JSON.stringify({ error: { message: `None of your devices could make the call: ${d.none}` } }), { status: 503, headers: { "Content-Type": "application/json" } }), via: "no device", noDevice: d.none };
     }
     fellBack = ` (no device: ${d.none.slice(0, 80)})`;
+  } else if (deviceOnly) {
+    return { res: new Response(JSON.stringify({ error: { message: "Turn on 'Run on my own devices' and enable self-hosted models on your device to use local providers." } }), { status: 503, headers: { "Content-Type": "application/json" } }), via: "no device", noDevice: "own devices switched off" };
   }
   const r = await providerFetchCloud(env, url, init, personal);
   return { ...r, via: r.via + fellBack };
@@ -662,11 +676,13 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         if (key) headers.Authorization = `Bearer ${key}`;
         if (s.skip_if_busy) headers["X-If-Busy"] = "skip";
         const url = p.base_url.replace(/\/+$/, "") + "/chat/completions";
+        const localStep = p.preset === "local" || isLocalBaseUrl(p.base_url);
+        const mustUseDevice = appOnlyStep || localStep;
         // a smaller model than the conversation needs: compact on the way, only when it doesn't fit
         const fit = await fitContext(body, s.model, async (text, maxTokens) => {
           const r = await providerFetch(env, url, { method: "POST", headers, signal: AbortSignal.timeout(180000), body: JSON.stringify({
             model: s.model, stream: false, max_tokens: maxTokens,
-            messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, out, appOnlyStep);
+            messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, out, mustUseDevice);
           const j: any = await r.res.json().catch(() => ({}));
           const summary = j?.choices?.[0]?.message?.content;
           if (!r.res.ok || typeof summary !== "string" || !summary.trim()) throw new Error(`compaction failed (${r.res.status})`);
@@ -674,14 +690,14 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
         if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "compacted", detail: "conversation compacted to fit this model" });
         const stepBody = thinkFor(fit.body, p.preset, s.model).body;
-        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, out, appOnlyStep);
-        if (sent.noDevice && appOnlyStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
+        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, out, mustUseDevice);
+        if (sent.noDevice && appOnlyStep && !localStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
         if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {
           // a provider that rejects the thinking setting still answers without it
           const why = await sent.res.clone().text().catch(() => "");
           if (/reason|effort|think/i.test(why)) {
             log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "retry", status: 400, detail: "thinking setting rejected; retried without it" });
-            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: s.model }), signal: ctrl.signal }, out, appOnlyStep);
+            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: s.model }), signal: ctrl.signal }, out, mustUseDevice);
           }
         }
         upstream = sent.res;
@@ -881,20 +897,24 @@ export function modelStatus(m: any, last?: { outcomes: string[]; status_codes: (
 }
 
 // ---------------------------------------------------------------- provider test
-export async function testProvider(env: any, p: ProviderRow, model?: string) {
+export async function testProvider(env: any, p: ProviderRow, model?: string, out?: Out) {
   const t0 = Date.now();
   const key = await decryptSecret(env, p.api_key_enc).catch(() => null);
   const headers: Record<string, string> = { "User-Agent": "verxl-router/1.0 (+https://verxl.com)" };
   if (key) headers.Authorization = `Bearer ${key}`;
   const base = p.base_url.replace(/\/+$/, "");
+  const local = p.preset === "local" || isLocalBaseUrl(p.base_url);
+  const call = async (url: string, init: Init) => local && out ? (await providerFetch(env, url, init, out, true)).res : fetch(url, init);
   const result: any = { at: new Date().toISOString() };
   try {
-    const r = await fetch(base + "/models", { headers, signal: AbortSignal.timeout(15000) });
+    const r = await call(base + "/models", { method: "GET", headers, signal: AbortSignal.timeout(15000) });
     result.models_status = r.status;
     if (r.ok) {
       const j: any = await r.json().catch(() => ({}));
       const list = Array.isArray(j?.data) ? j.data : Array.isArray(j) ? j : [];
       result.models = list.map((m: any) => ({ id: String(m.id), free: Boolean(m.isFree || /:free$|\/free$|-free$/.test(String(m.id))), ctx: m.context_length || null })).slice(0, 500);
+    } else if (local) {
+      result.models_error = (await r.text().catch(() => "")).slice(0, 140);
     }
   } catch (e: any) {
     result.models_error = String(e?.message || e).slice(0, 120);
@@ -902,7 +922,7 @@ export async function testProvider(env: any, p: ProviderRow, model?: string) {
   if (model) {
     const t1 = Date.now();
     try {
-      const r = await fetch(base + "/chat/completions", {
+      const r = await call(base + "/chat/completions", {
         method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: AbortSignal.timeout(60000),
         body: JSON.stringify({ model, max_tokens: 50, messages: [{ role: "user", content: "Reply with exactly: OK" }] }),
       });

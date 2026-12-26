@@ -68,12 +68,13 @@ const pendingEgress = new Map(); // request id -> handlers of the device that wa
 const cooldown = new Map();      // `${uid}:${device}:${host}` -> until (ms): rate-limited or blocked there
 const HEAD_TIMEOUT = 60000;
 
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 /** The person's online node devices, in the order to try them. */
-function candidates(uid, mode, order, host) {
+function candidates(uid, mode, order, host, localOnly = false) {
   const b = users.get(uid);
   if (!b) return [];
   const st = userState(uid);
-  const online = [...b.hosts].filter(([, h]) => h.node && h.ws.readyState === 1).map(([id]) => id);
+  const online = [...b.hosts].filter(([, h]) => h.node && (!localOnly || h.allow_local) && h.ws.readyState === 1).map(([id]) => id);
   const cool = (id) => (cooldown.get(`${uid}:${id}:${host}`) || 0) > Date.now();
   const lastOk = (id) => (st.devices[id] && st.devices[id].last_ok) || 0;
   let list;
@@ -144,7 +145,8 @@ async function handleEgress(req, res) {
   const job = { url: String(j.url), method: String(j.method || "POST"), headers: j.headers || {}, body: typeof j.body === "string" ? j.body : "", host, tried: [] };
   const closers = [];
   res.on("close", () => { for (const f of closers) f(); });
-  const list = candidates(uid, j.mode, j.order, host);
+  const localOnly = LOCAL_HOSTS.has(host.toLowerCase());
+  const list = candidates(uid, j.mode, j.order, host, localOnly);
   for (const id of list) {
     const r = await tryDevice(uid, id, job, res, closers);
     if (r.ok) return;
@@ -152,7 +154,10 @@ async function handleEgress(req, res) {
     if (res.destroyed) return;
   }
   res.writeHead(503, { "Content-Type": "application/json", "X-Verxl-Egress-None": "1" });
-  res.end(JSON.stringify({ error: list.length ? "None of your devices could make the call." : "None of your devices is online.", tried: job.tried }));
+  const noneMsg = localOnly
+    ? (list.length ? "None of your self-hosted devices answered." : "None of your online devices has self-hosted models enabled.")
+    : (list.length ? "None of your devices could make the call." : "None of your devices is online.");
+  res.end(JSON.stringify({ error: noneMsg, tried: job.tried }));
 }
 
 const cleanServes = (x) => (Array.isArray(x) ? x.map((v) => String(v).slice(0, 64)).filter(Boolean).slice(0, 12) : []);
@@ -267,7 +272,7 @@ function listDevices(uid) {
     sticky: st.sticky,
     devices: Object.entries(st.devices).map(([id, d]) => {
       const h = b && b.hosts.get(id);
-      return { id, name: d.name, platform: d.platform || "", version: (h && h.version) || d.version || "", node: h ? h.node : Boolean(d.node), online: Boolean(h && h.ws.readyState === 1),
+      return { id, name: d.name, platform: d.platform || "", version: (h && h.version) || d.version || "", node: h ? h.node : Boolean(d.node), allow_local: h ? Boolean(h.allow_local) : Boolean(d.allow_local), online: Boolean(h && h.ws.readyState === 1),
                last_seen: d.last_seen || null, last_ok: d.last_ok || null, served: d.served || 0, share: shareState(h) };
     }).sort((a, z) => (Number(z.online) - Number(a.online)) || ((z.last_seen || 0) - (a.last_seen || 0))),
   };
@@ -328,10 +333,11 @@ wss.on("connection", (ws, req) => {
         const name = String(h.name || "Computer").slice(0, 60);
         const platform = String(h.platform || "").slice(0, 20);
         const node = h.node === true;
+        const allow_local = h.allow_local === true;
         const version = String(h.version || "").slice(0, 20);
-        b.hosts.set(id, { ws, name, node, platform, version, status: cleanStatus(h), serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
+        b.hosts.set(id, { ws, name, node, allow_local, platform, version, status: cleanStatus(h), serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
         const st = userState(uid);
-        st.devices[id] = { ...(st.devices[id] || {}), name, platform, version, node, last_seen: Date.now() };
+        st.devices[id] = { ...(st.devices[id] || {}), name, platform, version, node, allow_local, last_seen: Date.now() };
         save();
         me = { uid, role: "host", id };
         tell(b);
@@ -360,11 +366,12 @@ wss.on("connection", (ws, req) => {
       const h = b.hosts.get(me.id);
       if (h) { h.serves = cleanServes(m.provider_status.serves); h.verified = cleanVerified(m.provider_status.verified); h.available = m.provider_status.available === true; h.status = cleanStatus(m.provider_status); tell(b); }
     } else if (m.node_status) {
-      // the app switched "let my routes use this device" on or off
+      // the app switched "let my routes use this device" or "allow self-hosted models" on or off
       const h = b.hosts.get(me.id);
       if (h) {
-        h.node = m.node_status.node === true;
-        const d = userState(me.uid).devices[me.id]; if (d) d.node = h.node;
+        if ("node" in m.node_status) h.node = m.node_status.node === true;
+        if ("allow_local" in m.node_status) h.allow_local = m.node_status.allow_local === true;
+        const d = userState(me.uid).devices[me.id]; if (d) { d.node = h.node; d.allow_local = h.allow_local; }
         save(); tell(b);
       }
     } else {

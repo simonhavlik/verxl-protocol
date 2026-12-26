@@ -26,7 +26,7 @@ export const onRequestPut: PagesFunction = async ({ request }) => {
   const cur = await adminSettings();
   const next = { ...cur };
   if (Array.isArray(body.disabled_presets)) {
-    next.disabled_presets = [...new Set<string>(body.disabled_presets.map(String).filter((p: string) => PRESETS[p] && p !== "custom"))];
+    next.disabled_presets = [...new Set<string>(body.disabled_presets.map(String).filter((p: string) => PRESETS[p] && p !== "custom" && p !== "local"))];
   }
   if (typeof body.personal_admin === "boolean") next.personal_admin = body.personal_admin;
   if (Array.isArray(body.personal_emails)) {

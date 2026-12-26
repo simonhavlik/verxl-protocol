@@ -2,7 +2,7 @@
 // Keys are encrypted at rest and never listed; the Console only sees the last four characters.
 import { CORS_HEADERS } from "../lib/auth";
 import { execPg, queryPg } from "../lib/db";
-import { PRESETS, appOnlyPresets, encryptSecret, ensureSchema, lastFour, listProviders, newId, requireCaller } from "../lib/routing";
+import { PRESETS, appOnlyPresets, encryptSecret, ensureSchema, isLocalBaseUrl, lastFour, listProviders, newId, requireCaller } from "../lib/routing";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
@@ -17,12 +17,17 @@ function publicView(p: any) {
   return { ...rest, has_key: Boolean(api_key_enc) };
 }
 
-function validBaseUrl(u: string): boolean {
+function validBaseUrl(u: string, preset: string): string | null {
+  if (preset === "local") {
+    return isLocalBaseUrl(u) ? null : "Self-hosted URL must be http://127.0.0.1:PORT/v1 or http://localhost:PORT/v1 (no credentials).";
+  }
   try {
     const url = new URL(u);
-    return url.protocol === "https:" && !url.username && !url.password;
+    if (url.protocol === "https:" && !url.username && !url.password) return null;
+    if (isLocalBaseUrl(u)) return "For localhost / self-hosted servers, choose 'Self-hosted (your device)' instead.";
+    return "Base URL must be an https:// address without credentials.";
   } catch {
-    return false;
+    return "Base URL must be an https:// address without credentials.";
   }
 }
 
@@ -46,7 +51,8 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
   if (!PRESETS[preset]) return json({ error: "Unknown provider type." }, 400);
   if (PRESETS[preset].signin) return json({ error: `${PRESETS[preset].name} is added by signing in, not with a key.` }, 400);
   const base_url = preset === "verxl" ? "" : String(body.base_url || PRESETS[preset].base_url || "").trim();
-  if (preset !== "verxl" && !validBaseUrl(base_url)) return json({ error: "Base URL must be an https:// address without credentials." }, 400);
+  const urlErr = preset === "verxl" ? null : validBaseUrl(base_url, preset);
+  if (urlErr) return json({ error: urlErr }, 400);
   const name = String(body.name || PRESETS[preset].name).trim().slice(0, 60) || PRESETS[preset].name;
   const apiKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
   if (preset !== "verxl" && !apiKey && !PRESETS[preset].key_optional && preset !== "custom") {
@@ -80,7 +86,8 @@ export const onRequestPatch: PagesFunction = async ({ request, env }) => {
   const set = (col: string, v: any) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
   if (typeof body.name === "string" && body.name.trim()) set("name", body.name.trim().slice(0, 60));
   if (typeof body.base_url === "string" && p.preset !== "verxl" && !PRESETS[p.preset]?.signin) {
-    if (!validBaseUrl(body.base_url.trim())) return json({ error: "Base URL must be an https:// address without credentials." }, 400);
+    const urlErr = validBaseUrl(body.base_url.trim(), p.preset);
+    if (urlErr) return json({ error: urlErr }, 400);
     set("base_url", body.base_url.trim());
   }
   if (typeof body.api_key === "string" && p.preset !== "verxl" && !PRESETS[p.preset]?.signin) {

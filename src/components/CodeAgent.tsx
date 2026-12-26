@@ -78,7 +78,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   const relayWs = useRef<WebSocket | null>(null);
   const ownId = useRef<string>("");
   const [target, setTarget] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_device") || (native() ? "local" : ""); } catch { return native() ? "local" : ""; } });
-  const [opts, setOpts] = useState<{ autostart: boolean; background: boolean; node?: boolean } | null>(null);
+  const [opts, setOpts] = useState<{ autostart: boolean; background: boolean; node?: boolean; localModels?: boolean } | null>(null);
   const [ownName, setOwnName] = useState("This computer");
   // every machine's chats, cached so the list shows at once and never empties while switching machines
   const [cloud, setCloudRaw] = useState<Cloud[]>(() => { try { return JSON.parse(localStorage.getItem("vrxl_code_cloud") || "[]"); } catch { return []; } });
@@ -153,7 +153,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       if (target === "local" || !target) void connect(false, folder || i.cwd);
     }).catch(() => { if (folder) void connect(); });
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setOpt = async (k: "autostart" | "background" | "node", v: boolean) => { const r = await native()?.settings?.({ [k]: v }); if (r) setOpts(r); };
+  const setOpt = async (k: "autostart" | "background" | "node" | "localModels", v: boolean) => { const r = await native()?.settings?.({ [k]: v }); if (r) setOpts(r); };
 
   const call = (o: any) => new Promise<any>((resolve) => {
     const id = `c${++seq.current}`;
@@ -648,6 +648,9 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
                 <label className="flex items-center gap-2"><input type="checkbox" checked={opts.autostart} onChange={(e) => setOpt("autostart", e.target.checked)} />Start at login, minimized</label>
                 <label className="flex items-center gap-2" title="Only pi and the connection stay on, so your other devices can use this computer"><input type="checkbox" checked={opts.background} onChange={(e) => setOpt("background", e.target.checked)} />Keep running when closed</label>
                 <label className="flex items-center gap-2" title="Your routes' provider calls (ChatGPT plan, API keys) can leave from this computer's connection. Choose the order at Routes."><input type="checkbox" checked={opts.node !== false} onChange={(e) => setOpt("node", e.target.checked)} />Let my routes use this computer</label>
+                {opts.node !== false && (
+                  <label className="flex items-center gap-2 pl-4 text-[#8b989e]" title="Let your own routes call self-hosted OpenAI-compatible servers (llama.cpp, vLLM, LM Studio, Ollama) on localhost/127.0.0.1. Personal use only — never shared on the public market."><input type="checkbox" checked={Boolean(opts.localModels)} onChange={(e) => setOpt("localModels", e.target.checked)} />Allow self-hosted models here (personal only)</label>
+                )}
               </div>
             )}
           </div>

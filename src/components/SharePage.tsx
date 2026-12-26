@@ -265,6 +265,11 @@ export const SharePage: React.FC = () => {
               <label className="flex items-start gap-2.5"><Switch on={info.share.optimise} onChange={(v) => saveShare({ optimise: v })} label="Optimise Ollama" /><span><span className="block text-[12.5px] text-white">Optimise Ollama</span><span className="text-[11px] leading-4 text-[#8b989e]">Flash attention, 8-bit cache. Next Ollama start.</span></span></label>
             </div>
           )}
+          {info && (
+            <p className="mt-3 text-[11px] leading-[1.45] text-[#65737b]">
+              Public sharing requires verified Ollama. For other self-hosted models (llama.cpp, vLLM…), enable self-hosted access on this device and add it in <a href="/routes" className="text-[#8b989e] underline hover:text-white">Routes</a> for personal use only.
+            </p>
+          )}
 
           <div className="mt-auto pt-4">
             {mine ? (

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ago, machineTint, platformLabel } from "../lib/machines";
 
-type Device = { id: string; name: string; platform: string; node: boolean; online: boolean; last_seen: number | null; last_ok: number | null; served: number };
+type Device = { id: string; name: string; platform: string; node: boolean; allow_local?: boolean; online: boolean; last_seen: number | null; last_ok: number | null; served: number };
 type Settings = { own_hardware: boolean; mode: "sticky" | "order"; order: string[]; cloud_fallback: boolean };
 type View = { settings: Settings; sticky: string | null; devices: Device[]; unavailable?: boolean };
 
@@ -17,6 +17,18 @@ const Toggle: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: str
 export const Devices: React.FC<{ token: string }> = ({ token }) => {
   const [v, setV] = useState<View | null>(null);
   const [err, setErr] = useState("");
+  const [thisDevice, setThisDevice] = useState<{ name: string; node: boolean; localModels: boolean } | null>(null);
+  useEffect(() => {
+    const n = typeof window !== "undefined" ? (window as any).verxlNative?.node : null;
+    if (!n?.info) return;
+    n.info().then((i: any) => { if (i) setThisDevice({ name: i.name || "This computer", node: i.node !== false, localModels: Boolean(i.localModels) }); }).catch(() => {});
+  }, []);
+  const toggleLocalHere = async (on: boolean) => {
+    const a = typeof window !== "undefined" ? (window as any).verxlNative?.agent : null;
+    if (!a?.settings) return;
+    setThisDevice((cur) => (cur ? { ...cur, localModels: on } : cur));
+    try { await a.settings({ localModels: on }); setTimeout(() => call().catch(() => {}), 500); } catch (e: any) { setErr(e.message); }
+  };
   const call = useCallback(async (init?: RequestInit, q = "") => {
     const r = await fetch(`/api/routing/devices${q}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
     const j: any = await r.json().catch(() => ({}));
@@ -105,7 +117,7 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
                         {live && <span className="text-[11px]" style={{ color: t.accent }}>in use</span>}
                       </div>
                       <div className="text-[11.5px] text-[#65737B]">
-                        {d.online ? (d.node ? "online" : "online · switched off in its app") : `offline · seen ${ago(d.last_seen)}`}
+                        {d.online ? (d.node ? (d.allow_local ? "online · self-hosted on" : "online") : "online · switched off in its app") : `offline · seen ${ago(d.last_seen)}`}
                         {d.served ? ` · ${d.served} calls carried · last ${ago(d.last_ok)}` : ""}
                       </div>
                     </div>
@@ -120,6 +132,12 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
                 );
               })}
             </ol>
+          )}
+          {thisDevice && thisDevice.node && (
+            <label className="flex items-center gap-2 text-[11px] text-[#8B989E]" title="Let your own routes call self-hosted OpenAI-compatible models running on this computer (localhost / 127.0.0.1). Personal use only — public market sharing still requires verified Ollama.">
+              <input type="checkbox" checked={thisDevice.localModels} onChange={(e) => void toggleLocalHere(e.target.checked)} />
+              Allow self-hosted models on {thisDevice.name} (personal routes only, never shared publicly)
+            </label>
           )}
           <label className="flex items-center gap-2 text-[11px] text-[#8B989E]">
             <input type="checkbox" checked={s.cloud_fallback} onChange={(e) => save({ cloud_fallback: e.target.checked })} />

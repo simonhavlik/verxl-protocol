@@ -2,18 +2,36 @@
 // connection, and streams the answer back. Used by the desktop app and by the headless node (verxl-node.cjs).
 // Only calls to model providers leave: known gateways, or any other public https host (a person's own
 // OpenAI-compatible endpoint). Never plain http, IP addresses, localhost or LAN names, so the relay can't use
-// this device to reach the person's home network.
+// this device to reach the person's home network — unless the user explicitly opts in to personal self-hosted
+// models (allowLocal), in which case loopback OpenAI-compatible LLM paths (/models, /chat/completions) are
+// reachable for that user's own routes only (never shared on the public market).
 const KNOWN = new Set([
   "chatgpt.com", "api.kilo.ai", "openrouter.ai", "api.deepseek.com", "api.openai.com", "api.groq.com", "api.mistral.ai",
   "api.together.xyz", "generativelanguage.googleapis.com", "api.literouter.com", "api.x.ai", "api.moonshot.ai",
   "token-plan-ams.xiaomimimo.com", "token-plan.ap-southeast-1.maas.aliyuncs.com",
 ]);
 const MAX_BODY = 8 * 1024 * 1024;
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+const LOCAL_LLM_PATH = /\/(models|chat\/completions|completions|embeddings)\/?$/i;
 
-function allowed(raw) {
+function isLocalUrl(raw) {
+  let u; try { u = new URL(String(raw)); } catch { return false; }
+  if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
+  return LOCAL_HOSTS.has(u.hostname.toLowerCase());
+}
+
+function allowed(raw, opts = {}) {
   let u; try { u = new URL(String(raw)); } catch { return "bad address"; }
-  if (u.protocol !== "https:" || u.username || u.password) return "only https";
+  if (u.username || u.password) return "no credentials in URL";
   const h = u.hostname.toLowerCase();
+  if (LOCAL_HOSTS.has(h)) {
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "only http or https";
+    const on = typeof opts.allowLocal === "function" ? Boolean(opts.allowLocal()) : Boolean(opts.allowLocal);
+    if (!on) return "self-hosted models are off on this device";
+    if (!LOCAL_LLM_PATH.test(u.pathname)) return "only OpenAI-compatible model endpoints on localhost";
+    return null;
+  }
+  if (u.protocol !== "https:") return "only https";
   if (KNOWN.has(h)) return null;
   if (/^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) return "no IP addresses";
   if (!h.includes(".") || /(^|\.)(localhost|local|lan|home|internal|intranet|corp|home\.arpa)$/.test(h)) return "no local names";
@@ -21,14 +39,14 @@ function allowed(raw) {
 }
 
 /**
- * makeNode({ fetchImpl, send }) -> { handle(msg) }. `send(obj)` sends an { egress: obj } frame to the relay.
+ * makeNode({ fetchImpl, send, onUse, allowLocal }) -> { handle(msg) }. `send(obj)` sends an { egress: obj } frame to the relay.
  * Messages: egress {id,url,method,headers,body} | egress_abort {id}.
  * Answers: egress_head {id,status,content_type} -> egress_chunk {id,data}* -> egress_end {id}, or egress_fail {id,error}.
  */
-function makeNode({ fetchImpl, send, onUse }) {
+function makeNode({ fetchImpl, send, onUse, allowLocal = false }) {
   const running = new Map(); // id -> AbortController
   async function run(m) {
-    const why = allowed(m.url);
+    const why = allowed(m.url, { allowLocal });
     if (why) return send({ type: "egress_fail", id: m.id, error: `refused: ${why}` });
     const body = typeof m.body === "string" ? m.body : "";
     if (body.length > MAX_BODY) return send({ type: "egress_fail", id: m.id, error: "request too large" });
@@ -82,4 +100,4 @@ function makeNode({ fetchImpl, send, onUse }) {
   };
 }
 
-module.exports = { makeNode, allowed };
+module.exports = { makeNode, allowed, isLocalUrl };
