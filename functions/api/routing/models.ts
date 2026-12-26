@@ -2,7 +2,7 @@
 // Used by the "Choose model" browser so users can pick any specific provider + model directly without making a route.
 import { CORS_HEADERS } from "../lib/auth";
 import { CHATGPT_MODELS } from "../lib/chatgpt";
-import { queryPg } from "../lib/db";
+import { execPg, queryPg } from "../lib/db";
 import {
   decryptSecret,
   ensureSchema,
@@ -70,11 +70,21 @@ async function fetchModelsFor(env: any, p: ProviderRow, out: Out, known: string[
   } catch (e: any) {
     error = e?.name === "TimeoutError" || e?.name === "AbortError" ? "timed out" : String(e?.message || e).slice(0, 80);
   }
-  // Keep any models already referenced in the user's routes so offline local providers still remain selectable.
-  for (const id of known) {
+  // Keep any models previously cached on this provider or referenced in the user's routes so offline local providers still list their models.
+  const cached: string[] = Array.isArray(p.last_test?.cached_models) ? p.last_test.cached_models.map(String) : [];
+  for (const id of [...known, ...cached]) {
     if (id && !seen.has(id)) seen.set(id, { id, ctx: null, free: false, live: false });
   }
-  return { id: p.id, name: p.name, preset: p.preset, base_url: p.base_url, host, online, error, models: [...seen.values()] };
+  const models = [...seen.values()];
+  // Remember models seen on local/small providers so they stay listed even when temporarily turned off.
+  if (online && models.length > 0 && models.length <= 50) {
+    const ids = models.map((m) => m.id);
+    if (JSON.stringify(ids) !== JSON.stringify(cached)) {
+      const nextTest = { ...(p.last_test && typeof p.last_test === "object" ? p.last_test : {}), cached_models: ids };
+      execPg("UPDATE routing_providers SET last_test = $1::jsonb WHERE id = $2", [JSON.stringify(nextTest), p.id]).catch(() => {});
+    }
+  }
+  return { id: p.id, name: p.name, preset: p.preset, base_url: p.base_url, host, online, error, models };
 }
 
 export const onRequestGet: PagesFunction = async ({ request, env }) => {

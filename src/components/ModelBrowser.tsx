@@ -134,10 +134,47 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [mode, onClose]);
 
+  const sortedPersonalProviders = useMemo(
+    () => [...personalProviders].sort((a, b) => Number(b.preset === "local") - Number(a.preset === "local") || Number(b.online) - Number(a.online)),
+    [personalProviders],
+  );
+
   const personalModels = useMemo<CatalogModel[]>(() => {
     const out: CatalogModel[] = [];
-    for (const p of personalProviders) {
-      for (const m of p.models || []) {
+    for (const p of sortedPersonalProviders) {
+      const list = p.models || [];
+      if (list.length === 0) {
+        // Always show offline / unprobed providers (e.g. local servers when turned off) so they remain findable and selectable.
+        const fallbackModel = p.preset === "local" && /8095|deepseek|flash/i.test(`${p.name} ${p.base_url}`)
+          ? "deepseek-v4.1-flash-abliterated"
+          : "default";
+        out.push({
+          id: `byok/${p.id}/${fallbackModel}`,
+          name: fallbackModel === "default" ? p.name : fallbackModel,
+          maker: p.name,
+          kind: "byok",
+          params_b: guessParamsB(fallbackModel),
+          context: null,
+          price_in: null,
+          price_out: null,
+          sharers: 0,
+          available: false,
+          history: [],
+          uncensored: /uncensored|abliterated|heretic|dolphin/i.test(`${p.name} ${fallbackModel}`),
+          tags: [p.preset, p.host, "offline"],
+          blurb: p.preset === "local"
+            ? `Self-hosted on your own device (${p.host}) — currently offline${p.error ? ` (${p.error})` : ""}. Turn it on (e.g. 'ai on') to answer calls.`
+            : `${p.name} (${p.host}) — currently offline${p.error ? ` (${p.error})` : ""}.`,
+          reasoning: /deepseek|flash|r1|v4/i.test(`${p.name} ${fallbackModel}`),
+          tools: true,
+          provider_id: p.id,
+          provider_preset: p.preset,
+          host: p.host,
+          live: false,
+        });
+        continue;
+      }
+      for (const m of list) {
         out.push({
           id: `byok/${p.id}/${m.id}`,
           name: m.id,
@@ -165,10 +202,10 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
       }
     }
     return out;
-  }, [personalProviders]);
+  }, [sortedPersonalProviders]);
 
   const all = useMemo(() => [...(models || []), ...personalModels], [models, personalModels]);
-  const selectedHost = personalProviders.find((p) => p.id === hostFilter) || null;
+  const selectedHost = sortedPersonalProviders.find((p) => p.id === hostFilter) || null;
   const capTest = (m: CatalogModel, c: string) => (c === "reasoning" ? m.reasoning || m.tags.includes("reasoning") : c === "tools" ? m.tools || m.tags.includes("agent") : m.tags.includes(c));
   const base = (m: CatalogModel, skip?: string) => {
     const s = q.trim().toLowerCase();
@@ -243,7 +280,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
       {KINDS.map((k) => { const n = count((m) => m.kind === k.id, "kind"); if (!n && (k.id === "route" || (k.id === "byok" && !personalProviders.length))) return null; return (
         <Chip key={k.id} on={kinds.has(k.id)} onClick={() => toggle(kinds, k.id, setKinds)} n={n}><k.icon className="h-3.5 w-3.5 opacity-70" />{k.label}</Chip>
       ); })}
-      {personalProviders.length > 0 && (
+      {sortedPersonalProviders.length > 0 && (
         <>
           <div className="mb-1.5 mt-4 flex items-center justify-between px-2 text-[11px] text-[#65737b]">
             <span>By host</span>
@@ -251,18 +288,18 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
               <RefreshCw className={`h-3 w-3 ${loadingPersonal ? "animate-spin" : ""}`} />
             </button>
           </div>
-          {personalProviders.map((p) => {
+          {sortedPersonalProviders.map((p) => {
             const on = hostFilter === p.id;
-            const n = count((m) => m.provider_id === p.id, "host");
+            const n = p.models?.length || 0;
             return (
               <button key={p.id} type="button" title={`${p.name} · ${p.host}${p.online ? " (online)" : p.error ? ` (${p.error})` : " (offline)"}`}
-                onClick={() => { setHostFilter(on ? "" : p.id); setCustomModelId(""); }}
+                onClick={() => { setHostFilter(on ? "" : p.id); if (!on) setKinds(new Set()); setCustomModelId(""); }}
                 className={`flex w-full items-center justify-between gap-1.5 rounded-[3px] px-2 py-1.5 text-left text-[12px] transition ${on ? "bg-[#b8f6dd]/12 text-white ring-1 ring-[#b8f6dd]/40" : "text-[#a9b6b2] hover:bg-white/[0.04] hover:text-white"}`}>
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${p.online ? "bg-[#b8f6dd]" : "bg-[#65737b]"}`} />
                   <span className="truncate">{p.name}</span>
                 </span>
-                <span className="shrink-0 text-[11px] text-[#65737b]">{n}</span>
+                <span className="shrink-0 text-[11px] text-[#65737b]">{p.online ? n : "off"}</span>
               </button>
             );
           })}
@@ -293,7 +330,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
       {/* mobile filters */}
       <div className="flex gap-1.5 overflow-x-auto border-b border-white/[0.07] px-3 py-2 md:hidden">
         {KINDS.map((k) => <button key={k.id} type="button" onClick={() => toggle(kinds, k.id, setKinds)} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${kinds.has(k.id) ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{k.label}</button>)}
-        {personalProviders.map((p) => <button key={p.id} type="button" onClick={() => setHostFilter(hostFilter === p.id ? "" : p.id)} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${hostFilter === p.id ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{p.name}</button>)}
+        {sortedPersonalProviders.map((p) => <button key={p.id} type="button" onClick={() => { const next = hostFilter === p.id ? "" : p.id; setHostFilter(next); if (next) setKinds(new Set()); }} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${hostFilter === p.id ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{p.name}</button>)}
         {SIZES.slice(1).map((s) => <button key={s.id} type="button" onClick={() => setSize(size === s.id ? "any" : s.id)} className={`shrink-0 border px-2 py-1 font-mono text-[10px] ${size === s.id ? "border-[#b8f6dd] text-white" : "border-white/15 text-[#8b989e]"}`}>{s.label}</button>)}
       </div>
       <div className="grid grid-cols-[1fr_52px_48px_58px_64px] gap-2 border-b border-white/[0.05] px-3 py-1.5 text-[11px] text-[#4c585e] max-sm:grid-cols-[1fr_64px]">
