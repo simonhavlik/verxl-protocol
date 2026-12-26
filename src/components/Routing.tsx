@@ -28,6 +28,19 @@ const PALETTE = ["#B8F6DD", "#7FAE9D", "#8FA39B", "#D9C99A", "#9AB8D9", "#C9A3D9
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
 const fmtMs = (v: any) => (v == null ? "—" : `${(Number(v) / 1000).toFixed(Number(v) < 10000 ? 1 : 0)}s`);
 
+const DupIcon = () => (
+  <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+    <rect x="5.5" y="5.5" width="8" height="8" rx="1" />
+    <path d="M10.5 5.5V3.5A1 1 0 0 0 9.5 2.5H3.5A1 1 0 0 0 2.5 3.5V9.5A1 1 0 0 0 3.5 10.5H5.5" />
+  </svg>
+);
+const CopyIdIcon = () => (
+  <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+    <rect x="4" y="3.5" width="8" height="10" rx="1" />
+    <path d="M6 3.5V2.5h4v1" />
+  </svg>
+);
+
 export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSummary?: (s: { providers: number; routes: string[] }) => void }> = ({ token, onSummary }) => {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [presets, setPresets] = useState<Record<string, Preset>>({});
@@ -122,7 +135,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     const r: Route = { name, api_key_id: "", steps: [], settings: {}, position: routes.length };
     setRoutes((rs) => [...rs, r]); persist(r);
   };
-  const duplicateRoute = (src: Route) => {
+  const duplicateRoute = async (src: Route) => {
     const taken = new Set(routes.map((r) => r.name));
     const base = src.name.replace(/-copy(-\d+)?$/, "").slice(0, 38) || "route";
     let name = `${base}-copy`, n = 2;
@@ -132,7 +145,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
       api_key_id: src.api_key_id,
       steps: src.steps.map((s) => ({ ...s })),
       settings: { ...src.settings },
-      position: routes.length,
+      position: src.position,
     };
     setRoutes((rs) => {
       const idx = rs.findIndex((x) => x.name === src.name);
@@ -140,7 +153,39 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
       next.splice(idx >= 0 ? idx + 1 : next.length, 0, copy);
       return next;
     });
-    persist(copy);
+    setSaved((s) => ({ ...s, [copy.name]: "saving" }));
+    try {
+      await api("/api/routing/routes", { method: "PUT", body: JSON.stringify({ name: copy.name, steps: copy.steps, settings: copy.settings, position: copy.position }) });
+      setSaved((s) => ({ ...s, [copy.name]: "saved" }));
+    } catch (e: any) {
+      setSaved((s) => ({ ...s, [copy.name]: "error" }));
+      setNote({ err: true, text: `${copy.name}: ${e.message}` });
+    }
+  };
+  const duplicateProvider = async (p: Provider) => {
+    try {
+      const r = await api("/api/routing/providers", { method: "POST", body: JSON.stringify({ clone_from: p.id }) });
+      const created: Provider | undefined = r?.provider;
+      if (created) {
+        setProviders((ps) => {
+          const idx = ps.findIndex((x) => x.id === p.id);
+          const next = [...ps];
+          next.splice(idx >= 0 ? idx + 1 : next.length, 0, { ...created, app_only: p.app_only });
+          return next;
+        });
+      } else {
+        await load();
+      }
+    } catch (e: any) {
+      setNote({ err: true, text: e.message });
+    }
+  };
+  const duplicateStep = (routeName: string, index: number) => {
+    change(routeName, (r) => {
+      const s = r.steps[index];
+      if (s) r.steps.splice(index + 1, 0, { ...s });
+      return r;
+    });
   };
   const removeRoute = async (name: string) => {
     try { await api(`/api/routing/routes?name=${encodeURIComponent(name)}`, { method: "DELETE" }); } catch { /* never saved */ }
@@ -260,6 +305,9 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
                 <div className="text-[11.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.preset === "local" ? "self-hosted · personal" : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
               </div>
+              {p.preset !== "verxl" && !presets[p.preset]?.signin && (
+                <button type="button" className={C.icon} title="Duplicate provider" aria-label={`Duplicate ${p.name}`} onClick={() => void duplicateProvider(p)}><DupIcon /></button>
+              )}
               <button type="button" className={C.icon} title="Edit" onClick={() => setEditing(editing === p.id ? null : p.id)}>⋯</button>
             </div>
           ))}
@@ -286,14 +334,8 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     const next = { ...x, name, _old: x._old || x.name }; persist(next); return next;
                   }))} />
                   <span className="text-[11px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
-                  <button type="button" className={C.icon} title="Copy model id" aria-label="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}>⧉</button>
-                  <button type="button" className={C.icon} title="Duplicate route" aria-label="Duplicate route" onClick={() => duplicateRoute(r)}>
-                    <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-                      <rect x="5" y="5" width="8.5" height="8.5" rx="1" />
-                      <path d="M11 5V3.5A1 1 0 0 0 10 2.5H3.5A1 1 0 0 0 2.5 3.5V10A1 1 0 0 0 3.5 11H5" />
-                      <path d="M9.25 7.25v4M7.25 9.25h4" />
-                    </svg>
-                  </button>
+                  <button type="button" className={C.icon} title="Copy model id" aria-label="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}><CopyIdIcon /></button>
+                  <button type="button" className={C.icon} title="Duplicate route" aria-label="Duplicate route" onClick={() => void duplicateRoute(r)}><DupIcon /></button>
                   <button type="button" className={C.icon} title="Delete route" aria-label="Delete route" onClick={() => removeRoute(r.name)}>×</button>
                 </div>
                 <ol className="space-y-1">
@@ -348,6 +390,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                         <button type="button" title={s.skip_if_busy ? "If busy: skip to next (click to wait instead)" : "If busy: wait (click to skip to next)"}
                           className={`${C.icon} ${s.skip_if_busy ? "text-[#B8F6DD]" : ""}`}
                           onClick={() => change(r.name, (x) => { x.steps[i] = { ...x.steps[i], skip_if_busy: !x.steps[i].skip_if_busy }; return x; })}>{s.skip_if_busy ? "⇥" : "⧗"}</button>
+                        <button type="button" className={C.icon} title="Duplicate step" aria-label="Duplicate step" onClick={() => duplicateStep(r.name, i)}><DupIcon /></button>
                         <button type="button" className={C.icon} title="Remove step" onClick={() => change(r.name, (x) => { x.steps.splice(i, 1); return x; })}>×</button>
                       </li>
                     );
@@ -436,12 +479,6 @@ const ProviderEditor: React.FC<{
       }
     } catch (e: any) { onError(e.message); } finally { setBusy(false); }
   };
-  const duplicate = async () => {
-    if (!provider) return;
-    setBusy(true);
-    try { await api("/api/routing/providers", { method: "POST", body: JSON.stringify({ clone_from: provider.id }) }); onDone(`Duplicated ${provider.name}.`); }
-    catch (e: any) { onError(e.message); } finally { setBusy(false); }
-  };
   const remove = async () => {
     if (!provider) return;
     setBusy(true);
@@ -517,7 +554,6 @@ const ProviderEditor: React.FC<{
       {pre?.note && !provider && <p className="text-[11.5px] text-[#65737B]">{pre.note}</p>}
       <div className="flex gap-1.5">
         <button type="button" className="px-3 py-1 text-[11.5px] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40" disabled={busy} onClick={save}>{provider ? "Save" : `Add ${pre?.name || "provider"}`}</button>
-        {provider && !isVerxl && <button type="button" className={C.btn} disabled={busy} onClick={duplicate}>Duplicate</button>}
         {provider && <button type="button" className={C.btn} disabled={busy} onClick={remove}>Remove</button>}
         <button type="button" className={C.btn} onClick={() => onDone()}>Cancel</button>
       </div>
