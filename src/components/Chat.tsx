@@ -400,7 +400,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const rememberModel = (m: CatalogModel) => {
     if (AVAILABLE_MODELS.some((x) => x.id === m.id) || m.kind === "route") return;
     const cfg: ModelConfig = {
-      id: m.id, name: m.name, tag: m.kind === "shared" ? "Shared" : m.kind, category: "all", promptRate: m.price_in || 0, cachedPromptRate: m.price_in || 0, completionRate: m.price_out || 0,
+      id: m.id,
+      name: m.kind === "byok" ? `${m.name} · ${m.maker}` : m.name,
+      tag: m.kind === "shared" ? "Shared" : m.kind === "byok" ? (m.provider_preset === "local" ? "Self-hosted" : "Personal") : m.kind,
+      category: "all", promptRate: m.price_in || 0, cachedPromptRate: m.price_in || 0, completionRate: m.price_out || 0,
       context: m.context ? `${Math.round(m.context / 1024)}K tokens` : "", contextTokens: m.context || 32768, speed: "", provider: m.maker, isOfficialBridge: m.kind === "official", description: m.blurb || "",
     };
     setExtraModels((cur) => { const next = [cfg, ...cur.filter((x) => x.id !== m.id)].slice(0, 20); try { localStorage.setItem("vrxl_extra_models", JSON.stringify(next)); } catch {} return next; });
@@ -410,7 +413,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     return [...base, ...extraModels.filter((x) => !base.some((b) => b.id === x.id))];
   }, [myRoutes, extraModels]);
   const thinkFor = (modelId: string) => {
-    const levels = thinkLevelsOf(modelId, myRoutes.includes(modelId));
+    const levels = thinkLevelsOf(modelId, myRoutes.includes(modelId) || modelId.startsWith("byok/"));
     return { levels, level: nearest(globalThink, levels) as ThinkLevel };
   };
   const [bonsaiQueue, setBonsaiQueue] = useState<{ busy: boolean; waiting: number } | null>(null);

@@ -528,8 +528,25 @@ async function clientStep(env: any, p: ProviderRow, model: string) {
 // ---------------------------------------------------------------- the router
 const JSON_HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
-/** If the model id is one of the caller's routes, run it; otherwise return null so the normal model path continues. */
+/** If the model id is one of the caller's routes or a direct personal provider model ("byok/<provider_id>/<model>"),
+ *  run it; otherwise return null so the normal model path continues. */
 export async function tryUserRoute(context: any, body: any, name: string): Promise<Response | null> {
+  if (name.startsWith("byok/")) {
+    const rest = name.slice(5);
+    const slash = rest.indexOf("/");
+    if (slash <= 0 || slash >= rest.length - 1) return null;
+    const provider_id = rest.slice(0, slash);
+    const model = rest.slice(slash + 1);
+    const caller = await identify(context.request).catch(() => null);
+    if (!caller) return null;
+    await ensureSchema();
+    const rows = await queryPg<{ id: string }>(
+      "SELECT id FROM routing_providers WHERE id = $1 AND user_id = $2 AND NOT disabled",
+      [provider_id, caller.userId],
+    );
+    if (!rows.length) return null;
+    return routeProfile(context, body, name, caller, { steps: [{ provider_id, model }], settings: {} });
+  }
   if (validRouteName(name)) return null;
   const caller = await identify(context.request).catch(() => null);
   if (!caller) return null;
