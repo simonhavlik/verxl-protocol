@@ -4,10 +4,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 type Model = { id: string; ok: boolean; reason: string };
-type Device = { id: string; name: string; platform: string; version: string; online: boolean; last_seen: number | null;
+type Device = { id: string; name: string; platform: string; version: string; allow_local?: boolean; code?: boolean; online: boolean; last_seen: number | null;
   share?: { state: string; reason?: string; update?: boolean; models?: Model[] } };
 
-const OS: Record<string, string> = { darwin: "Mac", win32: "Windows", linux: "Linux", android: "Android" };
+const OS: Record<string, string> = { darwin: "Mac", win32: "Windows", linux: "Linux", android: "Android", "linux-node": "Linux server", "darwin-node": "Mac server", "win32-node": "Windows server" };
 const STATE: Record<string, { dot: string; text: string }> = {
   sharing: { dot: "#b8f6dd", text: "Sharing" },
   waiting: { dot: "#e9c98a", text: "Shares once you're away for 3 minutes" },
@@ -16,7 +16,7 @@ const STATE: Record<string, { dot: string; text: string }> = {
   blocked: { dot: "#e3a3a3", text: "Not sharing" },
   update: { dot: "#e3a3a3", text: "Needs an update" },
   off: { dot: "rgba(255,255,255,0.3)", text: "Sharing is off" },
-  node: { dot: "rgba(255,255,255,0.3)", text: "Carries your routes, doesn't share models" },
+  node: { dot: "#b8f6dd", text: "Server node · carries your routes" },
   offline: { dot: "rgba(255,255,255,0.18)", text: "Offline" },
 };
 const ago = (t: number | null) => {
@@ -31,7 +31,7 @@ export const ShareDevices: React.FC<{ token: string | null; latest: string | nul
     if (!token) return;
     try {
       const r = await fetch("/api/routing/devices", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-      if (r.ok) setDevices((((await r.json()) as any).devices || []).filter((d: Device) => !String(d.platform).endsWith("-node")));
+      if (r.ok) setDevices((((await r.json()) as any).devices || []));
     } catch {}
   }, [token]);
   useEffect(() => {
@@ -57,14 +57,19 @@ export const ShareDevices: React.FC<{ token: string | null; latest: string | nul
             {devices.map((d) => {
               const s = d.share?.state || (d.online ? "off" : "offline");
               const look = STATE[s] || STATE.off;
-              const needsUpdate = s === "update" || d.share?.update || (d.online && older(d.version));
+              const needsUpdate = s === "update" || d.share?.update || (d.online && !String(d.platform).endsWith("-node") && older(d.version));
+              const nodeStatus = s === "node" ? [
+                "Server node · routes",
+                d.allow_local ? "self-hosted" : "",
+                d.code ? "Code" : "",
+              ].filter(Boolean).join(" · ") : look.text;
               return (
                 <li key={d.id} className="py-3">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: look.dot }} />
                     <span className="text-[14px] text-white">{d.name}</span>
                     <span className="text-[12.5px] text-white/40">{OS[d.platform] || d.platform}{d.version ? ` · Verxl ${d.version}` : ""}{!d.online && d.last_seen ? ` · seen ${ago(d.last_seen)}` : ""}</span>
-                    <span className="ml-auto text-[13px]" style={{ color: s === "sharing" ? "#b8f6dd" : "rgba(255,255,255,0.6)" }}>{look.text}</span>
+                    <span className="ml-auto text-[13px]" style={{ color: s === "sharing" || s === "node" ? "#b8f6dd" : "rgba(255,255,255,0.6)" }}>{nodeStatus}</span>
                   </div>
                   {(d.share?.models || []).length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1.5 pl-5">

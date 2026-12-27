@@ -60,7 +60,7 @@ async function whoIs(token) {
   return uid;
 }
 const bucket = (uid) => { if (!users.has(uid)) users.set(uid, { hosts: new Map(), clients: new Set() }); return users.get(uid); };
-const devices = (b) => JSON.stringify({ type: "relay_devices", devices: [...b.hosts].map(([id, h]) => ({ id, name: h.name, platform: h.platform, node: h.node })) });
+const devices = (b) => JSON.stringify({ type: "relay_devices", devices: [...b.hosts].map(([id, h]) => ({ id, name: h.name, platform: h.platform, node: h.node, allow_local: Boolean(h.allow_local), code: Boolean(h.code) })) });
 const tell = (b) => { const m = devices(b); for (const c of b.clients) if (c.readyState === 1) c.send(m); };
 
 // ------------------------------------------------------------------ device nodes
@@ -272,7 +272,7 @@ function listDevices(uid) {
     sticky: st.sticky,
     devices: Object.entries(st.devices).map(([id, d]) => {
       const h = b && b.hosts.get(id);
-      return { id, name: d.name, platform: d.platform || "", version: (h && h.version) || d.version || "", node: h ? h.node : Boolean(d.node), allow_local: h ? Boolean(h.allow_local) : Boolean(d.allow_local), online: Boolean(h && h.ws.readyState === 1),
+      return { id, name: d.name, platform: d.platform || "", version: (h && h.version) || d.version || "", node: h ? h.node : Boolean(d.node), allow_local: h ? Boolean(h.allow_local) : Boolean(d.allow_local), code: h ? Boolean(h.code) : Boolean(d.code), online: Boolean(h && h.ws.readyState === 1),
                last_seen: d.last_seen || null, last_ok: d.last_ok || null, served: d.served || 0, share: shareState(h) };
     }).sort((a, z) => (Number(z.online) - Number(a.online)) || ((z.last_seen || 0) - (a.last_seen || 0))),
   };
@@ -334,10 +334,11 @@ wss.on("connection", (ws, req) => {
         const platform = String(h.platform || "").slice(0, 20);
         const node = h.node === true;
         const allow_local = h.allow_local === true;
+        const code = h.code !== undefined ? h.code === true : !platform.endsWith("-node");
         const version = String(h.version || "").slice(0, 20);
-        b.hosts.set(id, { ws, name, node, allow_local, platform, version, status: cleanStatus(h), serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
+        b.hosts.set(id, { ws, name, node, allow_local, code, platform, version, status: cleanStatus(h), serves: cleanServes(h.serves), verified: cleanVerified(h.verified), available: h.available === true, busy: 0 });
         const st = userState(uid);
-        st.devices[id] = { ...(st.devices[id] || {}), name, platform, version, node, allow_local, last_seen: Date.now() };
+        st.devices[id] = { ...(st.devices[id] || {}), name, platform, version, node, allow_local, code, last_seen: Date.now() };
         save();
         me = { uid, role: "host", id };
         tell(b);

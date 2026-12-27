@@ -107,7 +107,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       sock.onopen = () => sock.send(JSON.stringify({ type: "hello", role: "client", token }));
       sock.onmessage = (ev) => {
         let m: any; try { m = JSON.parse(String(ev.data)); } catch { return; }
-        if (m.type === "relay_devices") { setDevices((m.devices || []).filter((d: any) => d.id !== ownId.current && !String(d.platform || "").endsWith("-node"))); return; }
+        if (m.type === "relay_devices") { setDevices((m.devices || []).filter((d: any) => d.id !== ownId.current && (d.code === true || !String(d.platform || "").endsWith("-node")))); return; }
         if (m.type === "relay_error") { setErr(m.error); return; }
         if (!m.msg || m.device !== chosen.current) return;
         if (m.msg.type === "host_ready") { setFolder(m.msg.cwd || ""); void afterConnect(); return; }

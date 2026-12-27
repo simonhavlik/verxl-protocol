@@ -690,6 +690,7 @@ const MarketBand: React.FC = () => {
 const INSTALL = [
   { os: "macos", label: "macOS", cmd: "curl -fsSL https://verxl.com/install.sh | bash" },
   { os: "linux", label: "Linux", cmd: "curl -fsSL https://verxl.com/install.sh | bash" },
+  { os: "server", label: "Linux server", cmd: "curl -fsSL https://verxl.com/install-server.sh | bash" },
   { os: "windows", label: "Windows", cmd: "irm https://verxl.com/install.ps1 | iex" },
 ];
 function InstallCommands({ os }: { os: string }) {
@@ -699,7 +700,7 @@ function InstallCommands({ os }: { os: string }) {
   return (
     <div className="vh-rv mt-3 rounded-[14px] border border-white/10 bg-[#080b10] px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><div className="text-[14px] text-white">Install from the terminal</div><div className="text-[12.5px] text-[#8b989e]">Downloads the latest version, checks its SHA-256 and installs it.</div></div>
+        <div><div className="text-[14px] text-white">Install from the terminal</div><div className="text-[12.5px] text-[#8b989e]">{tab === "server" ? "Headless server node (systemd service, no GUI) — carries your routes, self-hosted models and remote Code." : "Downloads the latest version, checks its SHA-256 and installs it."}</div></div>
         <div className="flex gap-1">
           {INSTALL.map((x) => <button key={x.os} type="button" onClick={() => setTab(x.os)} className={`rounded-full px-3 py-1 text-[12px] ${tab === x.os ? "bg-white/10 text-white" : "text-[#8b989e] hover:text-white"}`}>{x.label}</button>)}
         </div>
@@ -709,6 +710,7 @@ function InstallCommands({ os }: { os: string }) {
         <button type="button" onClick={() => { void navigator.clipboard.writeText(cur.cmd); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="shrink-0 text-[12.5px] text-[#b8f6dd] hover:text-white">{copied ? "Copied" : "Copy"}</button>
       </div>
       {tab === "windows" && <div className="mt-2 text-[12px] text-[#65737b]">Run it in PowerShell.</div>}
+      {tab === "server" && <div className="mt-2 text-[12px] text-[#65737b]">Needs Node 22+. Installs the <code className="text-white/80">verxl-server</code> command (<code className="text-white/80">status · start · stop · logs · local on|off · code on|off · update</code>).</div>}
     </div>
   );
 }
