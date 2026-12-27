@@ -724,10 +724,12 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       const ms = Date.now() - t0;
       if (!upstream.ok) {
         clearTimeout(timer);
-        const detail = ((via ? `via ${via}: ` : "") + (await upstream.text().catch(() => ""))).slice(0, 160);
+        const rawErr = (await upstream.text().catch(() => "")).slice(0, 200);
+        const detail = ((via ? `via ${via}: ` : "") + rawErr).slice(0, 160);
         const outcome = outcomeOf(upstream.status, detail);
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: upstream.status, latencyMs: ms, detail });
-        tried.push(`${label} (${outcome === "busy" ? "busy" : "HTTP " + upstream.status})`);
+        const offlineHint = /fetch failed|ECONNREFUSED|no device|self-hosted/i.test(rawErr) ? "offline / not running on device" : outcome === "busy" ? "busy" : `HTTP ${upstream.status}`;
+        tried.push(`${label} (${offlineHint})`);
         continue;
       }
       const outHeaders = new Headers({
@@ -779,7 +781,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   }
   log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: null, model: null, outcome: "exhausted", detail: tried.join("; ") });
   flush();
-  return new Response(JSON.stringify({ error: { message: `Every step of route ${profile} failed or was held back: ${tried.join("; ") || "none available"}.`, type: "route_exhausted", tried } }), { status: 502, headers: JSON_HEADERS });
+  return new Response(JSON.stringify({ error: { message: `Could not reach ${profile}: ${tried.join("; ") || "none available"}.`, type: "route_exhausted", tried } }), { status: 503, headers: JSON_HEADERS });
 }
 
 // ---------------------------------------------------------------- stats

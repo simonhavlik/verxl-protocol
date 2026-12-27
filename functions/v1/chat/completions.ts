@@ -3,7 +3,7 @@
 // Supports Bearer vrxl_live_... (API Keys) and Bearer vtok_... (Console / Chat Session Tokens)
 import { bonsaiPrice, demoModel } from "../../api/lib/settings";
 import { serveLocal } from "../../api/lib/market";
-import { tryUserRoute } from "../../api/lib/routing";
+import { findRoute, isLocalBaseUrl, providerFetch, routeProfile, tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
 import { db } from "../../api/lib/db";
 import { findCatalogModel, providerChatUrl, type CatalogModel } from "../../api/lib/modelCatalog";
@@ -655,11 +655,24 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ? rawSession
     : `ses_${crypto.randomUUID().replace(/-/g, "")}`;
 
-  let upstreamEndpoints: Array<{ url: string; headers: Record<string, string>; modelName: string; timeoutMs?: number }> = [];
+  let upstreamEndpoints: Array<{ url: string; headers: Record<string, string>; modelName: string; timeoutMs?: number; deviceUid?: string | null }> = [];
 
   if (dynamicModel) {
+    const rawBase = (dynamicModel.baseUrl || "").trim();
+    // "route:<name>" = admin published one of their personal Routing routes as a public Verxl model.
+    if (rawBase.toLowerCase().startsWith("route:") && dynamicModel.ownerUserId) {
+      const routeName = rawBase.slice(6).trim();
+      const pubRoute = await findRoute(dynamicModel.ownerUserId, null, routeName);
+      if (!pubRoute) {
+        return new Response(JSON.stringify({
+          error: { message: `Published route '${routeName}' is no longer available.`, type: "api_error", code: "route_missing" },
+        }), { status: 502, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      }
+      return routeProfile(context, body, dynamicModel.id, { userId: dynamicModel.ownerUserId, keyId: null, keyName: `public:${dynamicModel.id}`, bearer: "" }, pubRoute);
+    }
     // "node1" = Verxl's own router (bulbasaur): its URL and the server's key, never stored in the table.
-    const isNode1 = (dynamicModel.baseUrl || "").trim().toLowerCase() === "node1";
+    const isNode1 = rawBase.toLowerCase() === "node1";
+    const isLocalSelfHosted = !isNode1 && isLocalBaseUrl(rawBase);
     const url = isNode1 ? "https://node1.verxl.com/v1/chat/completions" : providerChatUrl(dynamicModel.baseUrl);
     if (!url) {
       return new Response(JSON.stringify({
@@ -678,7 +691,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       url,
       headers,
       modelName: dynamicModel.modelId,
-      timeoutMs: isNode1 ? 600000 : 120000,
+      timeoutMs: isNode1 || isLocalSelfHosted ? 600000 : 120000,
+      deviceUid: isLocalSelfHosted ? (dynamicModel.ownerUserId || "usr_simonhavlik") : null,
     }];
   } else if (requestedModel.includes("mimo") || requestedModel.includes("deepseek")) {
     const upstreamModel = requestedModel.includes("mimo")
@@ -772,12 +786,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           : {}),
       });
 
-      const upstreamResponse = await fetch(ep.url, {
-        method: "POST",
-        headers: ep.headers,
-        body: upstreamPayload,
-        signal: upstreamController.signal,
-      });
+      const upstreamResponse = ep.deviceUid
+        ? (await providerFetch(
+            context.env,
+            ep.url,
+            { method: "POST", headers: ep.headers, body: upstreamPayload, signal: upstreamController.signal },
+            { userId: ep.deviceUid, personal: true, nodes: { own_hardware: true, mode: "sticky", order: [], cloud_fallback: false } },
+            true,
+          )).res
+        : await fetch(ep.url, {
+            method: "POST",
+            headers: ep.headers,
+            body: upstreamPayload,
+            signal: upstreamController.signal,
+          });
 
       clearTimeout(timeoutId);
 

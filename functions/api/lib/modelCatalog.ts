@@ -4,6 +4,7 @@ export interface CatalogModel {
   id: string;
   providerId: string;
   providerName: string;
+  ownerUserId: string | null;
   baseUrl: string | null;
   apiKey: string | null;
   modelId: string;
@@ -34,7 +35,7 @@ export async function getCatalog(): Promise<Map<string, CatalogModel>> {
   const models = new Map<string, CatalogModel>();
   try {
     const { results } = await db.prepare(
-      "SELECT id, name, base_url, api_key, is_official_bridge, models_config, fallbacks FROM providers WHERE status = 'ACTIVE' ORDER BY is_official_bridge DESC, created_at ASC"
+      "SELECT id, name, user_id, base_url, api_key, is_official_bridge, models_config, fallbacks FROM providers WHERE status = 'ACTIVE' ORDER BY is_official_bridge DESC, created_at ASC"
     ).all();
 
     for (const row of results || []) {
@@ -59,6 +60,7 @@ export async function getCatalog(): Promise<Map<string, CatalogModel>> {
           id: id.trim(),
           providerId: (row as any).id,
           providerName: (row as any).name || "verxl-provider",
+          ownerUserId: (row as any).user_id ? String((row as any).user_id) : null,
           baseUrl: (row as any).base_url || null,
           apiKey: (row as any).api_key || null,
           modelId: typeof m.upstream_model === "string" && m.upstream_model.trim() ? m.upstream_model.trim() : id.trim(),

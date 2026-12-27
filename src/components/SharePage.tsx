@@ -3,6 +3,7 @@
 // In the Verxl app: the same page becomes the control panel for this computer: hardware check, Ollama (install,
 // start), model downloads with progress, what to share, when, and at what price.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { contextOf, fmtCtx } from "../../functions/api/lib/context";
 import { LOCAL_MODELS, canShare, contextFor, fits, usableMem, type Hardware, type LocalModel } from "../../functions/api/lib/localModels";
 import { useAuth } from "../context/AuthContext";
 import { ShareDevices } from "./ShareDevices";
@@ -121,7 +122,14 @@ export const SharePage: React.FC = () => {
   const [err, setErr] = useState("");
   const inApp = Boolean(prov());
   const [latest, setLatest] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [showAdminDrawer, setShowAdminDrawer] = useState(false);
   useEffect(() => { fetch("/api/app/latest").then((r) => r.json()).then((j: any) => setLatest(j.version || null)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!token) { setIsAdmin(false); return; }
+    fetch("/api/routing/admin", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json()).then((j: any) => setIsAdmin(Boolean(j?.is_admin))).catch(() => setIsAdmin(false));
+  }, [token]);
 
   const loadMarket = useCallback(async () => {
     try { const r = await fetch("/api/market", { cache: "no-store" }); const j: any = await r.json(); setMarket(j.models || []); } catch { setMarket((x) => x || []); }
@@ -269,6 +277,23 @@ export const SharePage: React.FC = () => {
             <p className="mt-3 text-[11px] leading-[1.45] text-[#65737b]">
               Public sharing requires verified Ollama. For other self-hosted models (llama.cpp, vLLM…), enable self-hosted access on this device and add it in <a href="/routes" className="text-[#8b989e] underline hover:text-white">Routes</a> for personal use only.
             </p>
+          )}
+          {isAdmin && token && (
+            <button type="button" onClick={() => setShowAdminDrawer((v) => !v)}
+              className="mt-3 w-full rounded-[3px] border border-[#c9b8f6]/40 bg-[#c9b8f6]/10 px-3 py-1.5 text-left text-[11.5px] text-[#c9b8f6] hover:bg-[#c9b8f6]/20">
+              Admin · share any model (non-Ollama & Routing)
+            </button>
+          )}
+          {isAdmin && token && showAdminDrawer && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setShowAdminDrawer(false)}>
+              <div className="max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-[4px] border border-[#c9b8f6]/40 bg-[#070a0f] p-5" onClick={(e) => e.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-[14px] text-white">Admin · Share any model publicly</span>
+                  <button type="button" onClick={() => setShowAdminDrawer(false)} className="text-[12px] text-[#8b989e] hover:text-white">Close ×</button>
+                </div>
+                <AdminShareSection token={token} compact />
+              </div>
+            </div>
           )}
 
           <div className="mt-auto pt-4">
@@ -614,6 +639,9 @@ export const SharePage: React.FC = () => {
         </div>
       </section>
 
+      {/* ---------------- hidden admin-only: share non-Ollama, Routing providers/routes, and official providers */}
+      {isAdmin && token && <AdminShareSection token={token} />}
+
       {/* ---------------- fine print */}
       <section className="mt-10 grid gap-3 text-[12.5px] leading-6 text-[#8b989e] sm:grid-cols-3">
         <div><div className="text-white">What runs on your computer</div>Only the models you switch on, inside your own Ollama. Callers can't run code, read files or reach anything else on your machine or network.</div>
@@ -643,5 +671,229 @@ const PriceInput: React.FC<{ label: string; value: number; onSave: (v: number) =
       <input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = Number(v); if (Number.isFinite(n) && n >= 0) onSave(n); }}
         inputMode="decimal" className="w-16 border border-white/15 bg-[#070a0f] px-1.5 py-1 text-white outline-none focus:border-[#b8f6dd]/60" />
     </label>
+  );
+};
+
+const ADMIN_OFFICIAL_PRESETS: { label: string; name: string; base_url: string; official: boolean; model?: string }[] = [
+  { label: "Self-hosted (non-Ollama)", name: "Self-hosted (bulbasaur)", base_url: "http://127.0.0.1:8095/v1", official: false, model: "deepseek-v4.1-flash-abliterated" },
+  { label: "DeepSeek", name: "DeepSeek Official", base_url: "https://api.deepseek.com/v1", official: true, model: "deepseek-chat" },
+  { label: "OpenAI", name: "OpenAI Official", base_url: "https://api.openai.com/v1", official: true, model: "gpt-4o" },
+  { label: "Mistral", name: "Mistral Official", base_url: "https://api.mistral.ai/v1", official: true, model: "mistral-large-latest" },
+  { label: "Gemini", name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", official: true, model: "gemini-2.5-flash" },
+  { label: "xAI", name: "xAI Grok", base_url: "https://api.x.ai/v1", official: true, model: "grok-3" },
+  { label: "Moonshot", name: "Moonshot Kimi", base_url: "https://api.moonshot.ai/v1", official: true, model: "kimi-k2.5" },
+  { label: "OpenRouter", name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", official: true },
+  { label: "Kilo", name: "Kilo Gateway", base_url: "https://api.kilo.ai/api/gateway", official: true },
+];
+
+/** Strictly hidden unless the signed-in user is admin. Lets admin publish ANY model (non-Ollama self-hosted, Routing providers/routes, or official providers) publicly in 1 click. */
+const AdminShareSection: React.FC<{ token: string; compact?: boolean }> = ({ token, compact }) => {
+  type RProv = { id: string; name: string; preset: string; base_url: string; has_key: boolean; cached_models: string[] };
+  type RRoute = { name: string; steps: any[] };
+  type PubProv = { id: string; name: string; base_url: string; is_official_bridge: boolean; status: string; models: { model_id: string; context_window: number }[] };
+
+  const [data, setData] = useState<{ providers: PubProv[]; routing_providers: RProv[]; routing_routes: RRoute[] } | null>(null);
+  const [draft, setDraft] = useState<{
+    name: string; base_url: string; from_routing_provider_id?: string; api_key: string;
+    model_id: string; context_window: string; prompt_rate: string; completion_rate: string; official: boolean;
+  } | null>(null);
+  const [msg, setMsg] = useState<{ err?: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const auth = useMemo(() => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" }), [token]);
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/admin/models", { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) setData(await r.json());
+    } catch {}
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+
+  const publish = async (payload: {
+    name: string; base_url: string; from_routing_provider_id?: string; api_key?: string;
+    model_id: string; context_window: number; prompt_rate: number; completion_rate: number; official: boolean;
+  }) => {
+    if (!payload.model_id.trim()) { setMsg({ err: true, text: "Enter a model ID first." }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const r = await fetch("/api/admin/models", {
+        method: "PUT",
+        headers: auth,
+        body: JSON.stringify({
+          provider: {
+            name: payload.name.trim(),
+            base_url: payload.base_url.trim(),
+            ...(payload.from_routing_provider_id ? { from_routing_provider_id: payload.from_routing_provider_id } : {}),
+            ...(payload.api_key ? { api_key: payload.api_key.trim() } : {}),
+            is_official_bridge: payload.official,
+            status: "ACTIVE",
+            models: [{
+              model_id: payload.model_id.trim(),
+              name: payload.model_id.trim(),
+              upstream_model: payload.model_id.trim(),
+              context_window: Math.max(1024, payload.context_window || 128000),
+              prompt_rate: Math.max(0, payload.prompt_rate || 0),
+              completion_rate: Math.max(0, payload.completion_rate || 0),
+              allow_thinking: true,
+              allow_tools: true,
+            }],
+          },
+        }),
+      });
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      setDraft(null);
+      setMsg({ text: `Shared ${payload.model_id.trim()} (${payload.official ? "Official provider" : "Verxl / Community"}). Live on /v1 within 10s.` });
+      await load();
+    } catch (e: any) {
+      setMsg({ err: true, text: String(e?.message || e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removePublished = async (p: PubProv) => {
+    if (!window.confirm(`Unpublish ${p.name}?`)) return;
+    const r = await fetch(`/api/admin/models?id=${encodeURIComponent(p.id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    if (r.ok) { setMsg({ text: `Unpublished ${p.name}.` }); await load(); }
+  };
+
+  const openFromRouting = (rp: RProv, official: boolean) => {
+    const m0 = rp.cached_models[0] || (rp.preset === "local" && /8095|deepseek|flash/i.test(`${rp.name} ${rp.base_url}`) ? "deepseek-v4.1-flash-abliterated" : "");
+    setDraft({
+      name: rp.name, base_url: rp.base_url, from_routing_provider_id: rp.id, api_key: "",
+      model_id: m0, context_window: String(contextOf(m0 || rp.name)), prompt_rate: "0", completion_rate: "0", official,
+    });
+  };
+  const openFromRoute = (rr: RRoute, official: boolean) => {
+    setDraft({
+      name: `Route: ${rr.name}`, base_url: `route:${rr.name}`, api_key: "",
+      model_id: rr.name, context_window: "128000", prompt_rate: "0", completion_rate: "0", official,
+    });
+  };
+  const openPreset = (pre: (typeof ADMIN_OFFICIAL_PRESETS)[number]) => {
+    const m0 = pre.model || "";
+    setDraft({
+      name: pre.name, base_url: pre.base_url, api_key: "",
+      model_id: m0, context_window: String(contextOf(m0 || pre.name)), prompt_rate: "0", completion_rate: "0", official: pre.official,
+    });
+  };
+
+  const inp = "border border-white/15 bg-[#070a0f] px-2 py-1 text-[12px] text-white font-mono outline-none focus:border-[#b8f6dd]/60 min-w-0";
+
+  return (
+    <section className={compact ? "space-y-4" : "mt-10 rounded-[4px] border border-[#c9b8f6]/35 bg-[#0a0f14] p-5 space-y-4"}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="bg-[#c9b8f6]/15 px-1.5 py-0.5 text-[10.5px] font-mono text-[#c9b8f6]">ADMIN ONLY</span>
+            <h2 className="text-[16px] text-white">Share any model publicly (non-Ollama, Routing & Official providers)</h2>
+          </div>
+          <p className="mt-0.5 text-[12px] text-[#8b989e]">Hidden from non-admins. Publish non-Ollama self-hosted servers on your devices, personal Routing providers/routes, or Official providers straight to /v1.</p>
+        </div>
+        <div className="flex gap-2">
+          <a href="/routes" className="border border-white/15 px-2.5 py-1 text-[11.5px] text-[#c9d3d1] hover:border-[#b8f6dd]/60 hover:text-white">Open Routing →</a>
+          <a href="/console?admin=models" className="border border-white/15 px-2.5 py-1 text-[11.5px] text-[#c9d3d1] hover:border-[#b8f6dd]/60 hover:text-white">Full Admin Models →</a>
+        </div>
+      </div>
+
+      {msg && <div className={`text-[12px] ${msg.err ? "text-[#d99a9a]" : "text-[#b8f6dd]"}`}>{msg.text}</div>}
+
+      {/* Official & non-Ollama quick buttons */}
+      <div>
+        <div className="text-[11px] text-[#65737b] mb-1.5">Official & non-Ollama provider quick add</div>
+        <div className="flex flex-wrap gap-1.5">
+          {ADMIN_OFFICIAL_PRESETS.map((pre) => (
+            <button key={pre.label} type="button" onClick={() => openPreset(pre)}
+              className={`rounded-[2px] border px-2.5 py-1 text-[11.5px] ${pre.official ? "border-[#9ab8d9]/30 text-[#9ab8d9] hover:border-[#9ab8d9]" : "border-[#b8f6dd]/35 text-[#b8f6dd] hover:border-[#b8f6dd]"}`}>
+              + {pre.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* From personal Routing (non-Ollama local + BYOK + routes) */}
+      {data && (data.routing_providers.length > 0 || data.routing_routes.length > 0) && (
+        <div className="space-y-2">
+          <div className="text-[11px] text-[#65737b]">From your Routing (click to share publicly)</div>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {data.routing_providers.map((rp) => {
+              const m0 = rp.cached_models[0] || (rp.preset === "local" && /8095|deepseek|flash/i.test(`${rp.name} ${rp.base_url}`) ? "deepseek-v4.1-flash-abliterated" : "");
+              return (
+                <div key={rp.id} className="flex items-center gap-2 rounded-[2px] border border-white/10 bg-[#070a0f] px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] text-white">{rp.name}</div>
+                    <div className="truncate text-[11px] text-[#65737b] font-mono">{rp.preset === "local" ? `non-Ollama · ${rp.base_url}` : rp.base_url}{m0 ? ` · ${m0}` : ""}</div>
+                  </div>
+                  <button type="button" onClick={() => openFromRouting(rp, false)} className="shrink-0 border border-[#b8f6dd]/40 px-2 py-1 text-[11px] text-[#b8f6dd] hover:bg-[#b8f6dd]/10">Share</button>
+                  <button type="button" onClick={() => openFromRouting(rp, true)} className="shrink-0 border border-[#9ab8d9]/40 px-2 py-1 text-[11px] text-[#9ab8d9] hover:bg-[#9ab8d9]/10">Official</button>
+                </div>
+              );
+            })}
+            {data.routing_routes.map((rr) => (
+              <div key={rr.name} className="flex items-center gap-2 rounded-[2px] border border-white/10 bg-[#070a0f] px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px] text-[#b8f6dd]">route: {rr.name}</div>
+                  <div className="truncate text-[11px] text-[#65737b]">{rr.steps.length} step{rr.steps.length === 1 ? "" : "s"}</div>
+                </div>
+                <button type="button" onClick={() => openFromRoute(rr, false)} className="shrink-0 border border-[#b8f6dd]/40 px-2 py-1 text-[11px] text-[#b8f6dd] hover:bg-[#b8f6dd]/10">Share</button>
+                <button type="button" onClick={() => openFromRoute(rr, true)} className="shrink-0 border border-[#9ab8d9]/40 px-2 py-1 text-[11px] text-[#9ab8d9] hover:bg-[#9ab8d9]/10">Official</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Inline quick publish form */}
+      {draft && (
+        <div className="rounded-[3px] border border-[#b8f6dd]/40 bg-[#070a0f] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] text-white">Publish {draft.name}</span>
+            <button type="button" onClick={() => setDraft({ ...draft, official: true })}
+              className={`rounded-[2px] border px-2 py-0.5 text-[11px] ${draft.official ? "border-[#9ab8d9] bg-[#9ab8d9]/15 text-[#9ab8d9]" : "border-white/10 text-[#8b989e]"}`}>Official provider</button>
+            <button type="button" onClick={() => setDraft({ ...draft, official: false })}
+              className={`rounded-[2px] border px-2 py-0.5 text-[11px] ${!draft.official ? "border-[#b8f6dd] bg-[#b8f6dd]/15 text-[#b8f6dd]" : "border-white/10 text-[#8b989e]"}`}>Verxl / Community</button>
+            <button type="button" onClick={() => setDraft(null)} className="ml-auto text-[11.5px] text-[#8b989e] hover:text-white">Cancel ×</button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">Provider name</span><input className={`${inp} w-full`} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+            <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">Endpoint URL (127.0.0.1 = your device relay)</span><input className={`${inp} w-full`} value={draft.base_url} onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} /></label>
+            <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">Model ID</span><input className={`${inp} w-full`} value={draft.model_id} onChange={(e) => setDraft({ ...draft, model_id: e.target.value, context_window: String(contextOf(e.target.value)) })} placeholder="deepseek-v4.1-flash-abliterated" /></label>
+            <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">Context ({fmtCtx(Number(draft.context_window) || 0)})</span><input className={`${inp} w-full`} inputMode="numeric" value={draft.context_window} onChange={(e) => setDraft({ ...draft, context_window: e.target.value.replace(/\D/g, "") })} /></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">In $/1M</span><input className={`${inp} w-full`} inputMode="decimal" value={draft.prompt_rate} onChange={(e) => setDraft({ ...draft, prompt_rate: e.target.value })} /></label>
+              <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">Out $/1M</span><input className={`${inp} w-full`} inputMode="decimal" value={draft.completion_rate} onChange={(e) => setDraft({ ...draft, completion_rate: e.target.value })} /></label>
+            </div>
+            {!draft.from_routing_provider_id && !draft.base_url.startsWith("route:") && (
+              <label className="space-y-0.5"><span className="text-[11px] text-[#65737b]">API key (optional for local)</span><input className={`${inp} w-full`} type="password" value={draft.api_key} onChange={(e) => setDraft({ ...draft, api_key: e.target.value })} placeholder="sk-…" /></label>
+            )}
+          </div>
+          <button type="button" disabled={busy} onClick={() => void publish({
+            name: draft.name, base_url: draft.base_url, from_routing_provider_id: draft.from_routing_provider_id, api_key: draft.api_key,
+            model_id: draft.model_id, context_window: Number(draft.context_window) || 128000, prompt_rate: Number(draft.prompt_rate) || 0, completion_rate: Number(draft.completion_rate) || 0, official: draft.official,
+          })} className="bg-[#b8f6dd] px-3.5 py-1.5 text-[12px] font-medium text-[#070a0f] hover:bg-white disabled:opacity-40">
+            {busy ? "Publishing…" : "Publish publicly now"}
+          </button>
+        </div>
+      )}
+
+      {/* Currently published admin providers */}
+      {data && data.providers.length > 0 && (
+        <div className="space-y-1">
+          <div className="text-[11px] text-[#65737b]">Currently published ({data.providers.length})</div>
+          <div className="divide-y divide-white/[0.06] border border-white/10 bg-[#070a0f]">
+            {data.providers.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11.5px]">
+                <span className={`h-1.5 w-1.5 rounded-full ${p.status === "ACTIVE" ? "bg-[#b8f6dd]" : "bg-white/25"}`} />
+                <span className="text-white">{p.name}</span>
+                {p.is_official_bridge && <span className="bg-[#9ab8d9]/15 px-1 text-[10.5px] text-[#9ab8d9]">official</span>}
+                <span className="font-mono text-[#65737b] truncate">{p.models.map((m) => `${m.model_id} (${fmtCtx(m.context_window)})`).join(", ")}</span>
+                <button type="button" onClick={() => void removePublished(p)} className="ml-auto text-[11px] text-[#65737b] hover:text-[#d99a9a]">remove</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 };

@@ -7,9 +7,23 @@ import { AdminLogs } from "./AdminLogs";
 import { AdminRegistryTab } from "./AdminRegistryTab";
 import { AdminUsersTab } from "./AdminUsersTab";
 
+type RoutingProv = { id: string; name: string; preset: string; base_url: string; has_key: boolean; disabled: boolean; cached_models: string[] };
+type RoutingRoute = { name: string; steps: { provider_id: string; model: string }[]; settings: any };
 type ModelCfg = { model_id: string; name?: string; upstream_model?: string; context_window: number; prompt_rate: number; completion_rate: number; allow_thinking?: boolean; allow_tools?: boolean; description?: string };
-type Provider = { id: string; name: string; base_url: string | null; has_key: boolean; is_official_bridge: boolean; status: string; models: ModelCfg[]; earned: number; api_key?: string; _new?: boolean };
+type Provider = { id: string; name: string; base_url: string | null; has_key: boolean; is_official_bridge: boolean; status: string; models: ModelCfg[]; earned: number; api_key?: string; from_routing_provider_id?: string; _new?: boolean };
 type Section = "overview" | "demo" | "models" | "logs" | "requests" | "keys" | "users";
+
+const OFFICIAL_PRESETS: { label: string; name: string; base_url: string; official: boolean; model?: string; ctx?: number }[] = [
+  { label: "DeepSeek", name: "DeepSeek Official", base_url: "https://api.deepseek.com/v1", official: true, model: "deepseek-chat", ctx: 128000 },
+  { label: "OpenAI", name: "OpenAI Official", base_url: "https://api.openai.com/v1", official: true, model: "gpt-5", ctx: 400000 },
+  { label: "Mistral", name: "Mistral Official", base_url: "https://api.mistral.ai/v1", official: true, model: "mistral-large-latest", ctx: 128000 },
+  { label: "Gemini", name: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta/openai", official: true, model: "gemini-2.5-pro", ctx: 1000000 },
+  { label: "xAI", name: "xAI Grok", base_url: "https://api.x.ai/v1", official: true, model: "grok-3", ctx: 256000 },
+  { label: "Moonshot", name: "Moonshot Kimi", base_url: "https://api.moonshot.ai/v1", official: true, model: "kimi-k2", ctx: 256000 },
+  { label: "OpenRouter", name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", official: false, model: "", ctx: 128000 },
+  { label: "Kilo", name: "Kilo Gateway", base_url: "https://api.kilo.ai/api/gateway", official: false, model: "", ctx: 128000 },
+  { label: "Self-hosted (non-Ollama)", name: "Self-hosted (bulbasaur)", base_url: "http://127.0.0.1:8095/v1", official: false, model: "deepseek-v4.1-flash-abliterated", ctx: 1048576 },
+];
 
 const NAV: { id: Section; label: string; icon: any }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -32,7 +46,7 @@ const Card: React.FC<{ title?: string; hint?: string; right?: React.ReactNode; c
 export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPanel }) => {
   const { token } = useAuth();
   const [sec, setSec] = useState<Section>(() => { const h = (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin")) as Section; return NAV.some((n) => n.id === h) ? h : "overview"; });
-  const [data, setData] = useState<{ demo_model: string; bonsai_price?: { in: number; out: number }; providers: Provider[]; node1_models: string[] } | null>(null);
+  const [data, setData] = useState<{ demo_model: string; bonsai_price?: { in: number; out: number }; providers: Provider[]; node1_models: string[]; routing_providers?: RoutingProv[]; routing_routes?: RoutingRoute[] } | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [devices, setDevices] = useState<any[]>([]);
   const [market, setMarket] = useState<any[]>([]);
@@ -143,16 +157,39 @@ export const AdminConsole: React.FC<{ keysPanel?: React.ReactNode }> = ({ keysPa
   );
 };
 
-const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: string[] }; auth: Record<string, string>; reload: () => Promise<void>; flash: (t: string) => void }> = ({ data, auth, reload, flash }) => {
+const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: string[]; routing_providers?: RoutingProv[]; routing_routes?: RoutingRoute[] }; auth: Record<string, string>; reload: () => Promise<void>; flash: (t: string) => void }> = ({ data, auth, reload, flash }) => {
   const [list, setList] = useState<Provider[]>(data.providers);
   const [open, setOpen] = useState<string | null>(null);
+  const [showRoutingPick, setShowRoutingPick] = useState(false);
   useEffect(() => setList(data.providers), [data.providers]);
   const upd = (id: string, patch: Partial<Provider>) => setList((l) => l.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const updModel = (id: string, i: number, patch: Partial<ModelCfg>) => setList((l) => l.map((p) => (p.id === id ? { ...p, models: p.models.map((m, j) => (j === i ? { ...m, ...patch } : m)) } : p)));
   const add = (node1: boolean) => {
     const id = `new-${Date.now()}`;
     setList((l) => [{ id, _new: true, name: node1 ? "Verxl node1" : "New provider", base_url: node1 ? "node1" : "https://", has_key: false, is_official_bridge: !node1, status: "ACTIVE", earned: 0,
-      models: [{ model_id: node1 ? "verxl-fast" : "", name: node1 ? "Verxl Fast" : "", upstream_model: node1 ? data.node1_models.find((m) => m === "fast") || data.node1_models[0] || "" : "", context_window: 32768, prompt_rate: 0.05, completion_rate: 0.1 }] }, ...l]);
+      models: [{ model_id: node1 ? "verxl-fast" : "", name: node1 ? "Verxl Fast" : "", upstream_model: node1 ? data.node1_models.find((m) => m === "fast") || data.node1_models[0] || "" : "", context_window: 32768, prompt_rate: 0.05, completion_rate: 0.1, allow_thinking: true, allow_tools: true }] }, ...l]);
+    setOpen(id);
+  };
+  const addPreset = (pre: (typeof OFFICIAL_PRESETS)[number]) => {
+    const id = `new-${Date.now()}`;
+    setList((l) => [{ id, _new: true, name: pre.name, base_url: pre.base_url, has_key: false, is_official_bridge: pre.official, status: "ACTIVE", earned: 0,
+      models: [{ model_id: pre.model || "", name: pre.model ? pre.model : "", upstream_model: pre.model || "", context_window: pre.ctx || 128000, prompt_rate: 0, completion_rate: 0, allow_thinking: true, allow_tools: true }] }, ...l]);
+    setOpen(id);
+  };
+  const addFromRoutingProvider = (rp: RoutingProv) => {
+    const id = `new-${Date.now()}`;
+    const m0 = rp.cached_models[0] || (rp.preset === "local" && /8095|deepseek|flash/i.test(`${rp.name} ${rp.base_url}`) ? "deepseek-v4.1-flash-abliterated" : "");
+    const ctx = /deepseek-v4/i.test(`${rp.name} ${m0}`) ? 1048576 : 128000;
+    setList((l) => [{ id, _new: true, name: rp.name, base_url: rp.base_url, has_key: rp.has_key, from_routing_provider_id: rp.id, is_official_bridge: false, status: "ACTIVE", earned: 0,
+      models: [{ model_id: m0, name: m0 || rp.name, upstream_model: m0, context_window: ctx, prompt_rate: 0, completion_rate: 0, allow_thinking: true, allow_tools: true }] }, ...l]);
+    setShowRoutingPick(false);
+    setOpen(id);
+  };
+  const addFromRoutingRoute = (rr: RoutingRoute) => {
+    const id = `new-${Date.now()}`;
+    setList((l) => [{ id, _new: true, name: `Route: ${rr.name}`, base_url: `route:${rr.name}`, has_key: true, is_official_bridge: false, status: "ACTIVE", earned: 0,
+      models: [{ model_id: rr.name, name: rr.name, upstream_model: rr.name, context_window: 128000, prompt_rate: 0, completion_rate: 0, allow_thinking: true, allow_tools: true }] }, ...l]);
+    setShowRoutingPick(false);
     setOpen(id);
   };
   const save = async (p: Provider) => {
@@ -170,12 +207,57 @@ const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: s
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><div className="text-[15px] text-white">Published models</div><div className="text-[12.5px] text-[#8b989e]">Anything here is callable by everyone on /v1 at the price you set. Use your own router (node1) or any OpenAI-compatible endpoint.</div></div>
-        <div className="flex gap-2">
+        <div><div className="text-[15px] text-white">Published models</div><div className="text-[12.5px] text-[#8b989e]">Anything here is callable by everyone on /v1 at the price you set — including non-Ollama self-hosted models on your device, official bridges, node1, or your Routing providers/routes.</div></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setShowRoutingPick((v) => !v)} className="flex items-center gap-1.5 bg-[#c9b8f6] px-3 py-1.5 text-[12.5px] font-medium text-[#0b0714] hover:bg-white"><Plus className="h-3.5 w-3.5" />From your Routing</button>
           <button type="button" onClick={() => add(true)} className="flex items-center gap-1.5 bg-[#b8f6dd] px-3 py-1.5 text-[12.5px] font-medium text-[#07110d] hover:bg-white"><Server className="h-3.5 w-3.5" />Publish from node1</button>
           <button type="button" onClick={() => add(false)} className="flex items-center gap-1.5 border border-white/15 px-3 py-1.5 text-[12.5px] text-white hover:border-white/40"><Plus className="h-3.5 w-3.5" />Any endpoint</button>
         </div>
       </div>
+      {/* Quick official & self-hosted provider buttons */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] text-[#65737b] mr-1">Quick add:</span>
+        {OFFICIAL_PRESETS.map((pre) => (
+          <button key={pre.label} type="button" onClick={() => addPreset(pre)}
+            className="rounded-[3px] border border-white/10 bg-[#0a0f14] px-2 py-1 text-[11.5px] text-[#c9d3d1] hover:border-[#b8f6dd]/50 hover:text-white">
+            + {pre.label}
+          </button>
+        ))}
+      </div>
+      {showRoutingPick && (
+        <div className="rounded-[6px] border border-[#c9b8f6]/35 bg-[#0a0f14] p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] text-white">Publish from your personal Routing (admin only)</span>
+            <button type="button" onClick={() => setShowRoutingPick(false)} className="text-[12px] text-[#8b989e] hover:text-white">Close</button>
+          </div>
+          {(data.routing_providers || []).length > 0 && (
+            <div>
+              <Label>Personal providers (BYOK & non-Ollama self-hosted)</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {(data.routing_providers || []).map((rp) => (
+                  <button key={rp.id} type="button" onClick={() => addFromRoutingProvider(rp)}
+                    className="rounded-[3px] border border-white/15 px-2.5 py-1.5 text-left text-[12px] text-white hover:border-[#b8f6dd]">
+                    <span>{rp.name}</span> <span className="text-[11px] text-[#65737b]">({rp.preset === "local" ? rp.base_url : rp.preset})</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {(data.routing_routes || []).length > 0 && (
+            <div>
+              <Label>Personal routes</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {(data.routing_routes || []).map((rr) => (
+                  <button key={rr.name} type="button" onClick={() => addFromRoutingRoute(rr)}
+                    className="rounded-[3px] border border-white/15 px-2.5 py-1.5 text-[12px] text-[#b8f6dd] hover:border-[#b8f6dd]">
+                    route: {rr.name} <span className="text-[11px] text-[#65737b]">({rr.steps.length} steps)</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {data.node1_models.length > 0 && <div className="text-[11px] text-[#65737b]">node1 serves: {data.node1_models.join(" · ")}</div>}
       {list.map((p) => {
         const isOpen = open === p.id;
@@ -193,17 +275,27 @@ const PublishedModels: React.FC<{ data: { providers: Provider[]; node1_models: s
                 <div className="grid gap-3 md:grid-cols-[1fr_1.4fr_1fr_auto]">
                   <div><Label>Name</Label><input className={input} value={p.name} onChange={(e) => upd(p.id, { name: e.target.value })} /></div>
                   <div><Label>Endpoint</Label>
-                    <select className={input} value={p.base_url === "node1" ? "node1" : "url"} onChange={(e) => upd(p.id, { base_url: e.target.value === "node1" ? "node1" : "https://" })}>
-                      <option value="node1">Verxl node1 router (bulbasaur)</option><option value="url">OpenAI-compatible URL</option>
+                    <select className={input} value={p.base_url === "node1" ? "node1" : (p.base_url || "").startsWith("route:") ? "route" : /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(p.base_url || "") ? "local" : "url"}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        upd(p.id, { base_url: v === "node1" ? "node1" : v === "local" ? "http://127.0.0.1:8095/v1" : v === "route" ? `route:${(data.routing_routes || [])[0]?.name || ""}` : "https://" });
+                      }}>
+                      <option value="node1">Verxl node1 router (bulbasaur)</option>
+                      <option value="local">Self-hosted on your device (non-Ollama, via relay)</option>
+                      <option value="route">Your personal route (route:name)</option>
+                      <option value="url">OpenAI-compatible URL</option>
                     </select>
-                    {p.base_url !== "node1" && <input className={`${input} mt-1.5`} value={p.base_url || ""} onChange={(e) => upd(p.id, { base_url: e.target.value })} placeholder="https://api.example.com/v1" />}
+                    {p.base_url !== "node1" && <input className={`${input} mt-1.5`} value={p.base_url || ""} onChange={(e) => upd(p.id, { base_url: e.target.value })} placeholder="https://api.example.com/v1 or http://127.0.0.1:8095/v1" />}
                   </div>
-                  <div><Label>API key {p.has_key ? "(stored)" : ""}</Label>{p.base_url === "node1" ? <div className="py-1.5 text-[12px] text-[#8b989e]">Uses the server's node1 key</div> : <input className={input} type="password" value={p.api_key || ""} onChange={(e) => upd(p.id, { api_key: e.target.value })} placeholder={p.has_key ? "leave empty to keep" : "sk-…"} />}</div>
+                  <div><Label>API key {p.from_routing_provider_id ? "(from Routing)" : p.has_key ? "(stored)" : ""}</Label>{p.base_url === "node1" || (p.base_url || "").startsWith("route:") ? <div className="py-1.5 text-[12px] text-[#8b989e]">{p.base_url === "node1" ? "Uses the server's node1 key" : "Uses the route's own keys"}</div> : <input className={input} type="password" value={p.api_key || ""} onChange={(e) => upd(p.id, { api_key: e.target.value })} placeholder={p.from_routing_provider_id ? "copied from Routing on save" : p.has_key ? "leave empty to keep" : "sk-… (optional for local)"} />}</div>
                   <div><Label>Status</Label>
                     <select className={input} value={p.status} onChange={(e) => upd(p.id, { status: e.target.value })}><option value="ACTIVE">Live</option><option value="PAUSED">Paused</option></select>
                   </div>
                 </div>
-                <label className="flex items-center gap-2 text-[12.5px] text-[#a9b6b2]"><input type="checkbox" checked={p.is_official_bridge} onChange={(e) => upd(p.id, { is_official_bridge: e.target.checked })} />Show as an official bridge (the model maker's own API)</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => upd(p.id, { is_official_bridge: true })} className={`rounded-[3px] border px-2.5 py-1 text-[12px] ${p.is_official_bridge ? "border-[#9ab8d9] bg-[#9ab8d9]/15 text-[#9ab8d9]" : "border-white/10 text-[#8b989e] hover:text-white"}`}>Official provider</button>
+                  <button type="button" onClick={() => upd(p.id, { is_official_bridge: false })} className={`rounded-[3px] border px-2.5 py-1 text-[12px] ${!p.is_official_bridge ? "border-[#b8f6dd] bg-[#b8f6dd]/15 text-[#b8f6dd]" : "border-white/10 text-[#8b989e] hover:text-white"}`}>Verxl / Community provider</button>
+                </div>
                 <div className="space-y-2">
                   <Label>Models</Label>
                   {p.models.map((m, i) => (

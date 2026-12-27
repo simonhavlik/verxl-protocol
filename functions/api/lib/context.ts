@@ -2,6 +2,7 @@
 // rough figures by model family, else 128k. A route's context is its cap if set, else its first step's model.
 const FAMILY: [RegExp, number][] = [
   [/bonsai/i, 24576],
+  [/deepseek-v4/i, 1048576],
   [/gemini/i, 1000000],
   [/gpt-6|gpt-5|o\d/i, 400000],
   [/kimi|moonshot/i, 256000],

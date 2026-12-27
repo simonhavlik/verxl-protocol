@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Search, X, Check, Copy, Users, Cpu, ShieldCheck, Server, Route as RouteIcon, Sparkles, KeyRound, RefreshCw } from "lucide-react";
 import { PriceChart, Spark } from "./SharePage";
 import { isTempDisabled, TEMP_DISABLED_LABEL } from "../lib/tempModels";
+import { contextOf } from "../../functions/api/lib/context";
 
 export type CatalogModel = {
   id: string; name: string; maker: string; kind: "official" | "verxl" | "shared" | "provider" | "route" | "byok";
@@ -154,7 +155,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
           maker: p.name,
           kind: "byok",
           params_b: guessParamsB(fallbackModel),
-          context: null,
+          context: contextOf(fallbackModel, null),
           price_in: null,
           price_out: null,
           sharers: 0,
@@ -181,7 +182,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
           maker: p.name,
           kind: "byok",
           params_b: guessParamsB(m.id),
-          context: m.ctx,
+          context: contextOf(m.id, m.ctx),
           price_in: null,
           price_out: null,
           sharers: 0,
@@ -249,7 +250,7 @@ export const ModelBrowser: React.FC<Props> = ({ mode, token, value, recent = [],
       maker: p.name,
       kind: "byok",
       params_b: guessParamsB(mid),
-      context: null,
+      context: contextOf(mid, null),
       price_in: null,
       price_out: null,
       sharers: 0,

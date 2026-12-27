@@ -10,7 +10,7 @@ type Preset = { name: string; base_url: string; key_optional?: boolean; note?: s
 type Provider = {
   id: string; name: string; preset: string; base_url: string; has_key: boolean; key_last4: string | null;
   per_min: number | null; per_hour: number | null; per_day: number | null; disabled: boolean; app_only?: boolean;
-  last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null; chat_status?: number; chat_ms?: number; models_error?: string };
+  last_test: null | { at: string; models_status?: number; model_count?: number | null; free_count?: number | null; chat_status?: number; chat_ms?: number; models_error?: string; cached_models?: string[] };
 };
 type Step = { provider_id: string; model: string; skip_if_busy?: boolean };
 type Route = { name: string; api_key_id: string; steps: Step[]; settings: { timeout_s?: number; slow_s?: number; ctx_cap?: number }; position: number; _old?: string };
@@ -40,6 +40,12 @@ const CopyIdIcon = () => (
     <path d="M6 3.5V2.5h4v1" />
   </svg>
 );
+const PublishIcon = () => (
+  <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M2.5 8h11M8 2.5c1.7 1.5 1.7 9.5 0 11M8 2.5c-1.7 1.5-1.7 9.5 0 11" />
+  </svg>
+);
 
 export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSummary?: (s: { providers: number; routes: string[] }) => void }> = ({ token, onSummary }) => {
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -49,6 +55,8 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   const [ctx, setCtx] = useState<Record<string, number>>({}); // context windows reported by providers
   const [queue, setQueue] = useState<Queue | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [adminCfg, setAdminCfg] = useState<any>(null);
+  const [publishing, setPublishing] = useState<null | { kind: "provider"; provider: Provider } | { kind: "route"; route: Route }>(null);
   const [showStats, setShowStats] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [period, setPeriod] = useState<number>(24 * 7);
@@ -93,18 +101,22 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     return () => clearInterval(t);
   }, [period, api, token]);
 
+  // Admin check (hidden from non-admins): powers AdminPanel and 1-click publish-to-Verxl from Routing.
+  useEffect(() => {
+    if (!token) return;
+    let stop = false;
+    api("/api/routing/admin").then((a: any) => { if (!stop && a?.is_admin) setAdminCfg(a); }).catch(() => {});
+    return () => { stop = true; };
+  }, [api, token]);
+
   // Admin only: the verxl network's own router (free models it relies on, and which have died).
   useEffect(() => {
-    if (!token || !showStats) return;
+    if (!token || !showStats || !adminCfg?.is_admin) return;
     let stop = false;
-    api("/api/routing/admin").then((a: any) => {
-      if (!a?.is_admin || stop) return;
-      const get = () => api(`/api/routing/network?hours=${Math.min(period, 168)}`).then((n) => { if (!stop) setNetwork(n); })
-        .catch((e: any) => { if (!stop) setNetwork({ error: String(e?.message || e) }); });
-      get();
-    }).catch(() => {});
+    api(`/api/routing/network?hours=${Math.min(period, 168)}`).then((n) => { if (!stop) setNetwork(n); })
+      .catch((e: any) => { if (!stop) setNetwork({ error: String(e?.message || e) }); });
     return () => { stop = true; };
-  }, [showStats, period, api, token]);
+  }, [showStats, period, api, token, adminCfg]);
 
   // ---- saving: every change to a route is saved shortly after the last edit
   const persist = useCallback((r: Route) => {
@@ -246,6 +258,7 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   }, [stats]);
 
   if (!token) return null;
+  const isAdmin = Boolean(adminCfg?.is_admin);
   const pIndex = new Map(providers.map((p, i) => [p.id, i]));
 
   return (
@@ -293,6 +306,18 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
           onError={(m) => setNote({ err: true, text: m })} />
       )}
 
+      {isAdmin && publishing && (
+        <AdminPublishBox
+          api={api}
+          target={publishing}
+          discoveredModels={publishing.kind === "provider" ? (models[publishing.provider.id] || publishing.provider.last_test?.cached_models || []) : []}
+          ctxMap={ctx}
+          onClose={() => setPublishing(null)}
+          onPublished={(msg) => { setPublishing(null); setNote({ text: msg }); }}
+          onError={(m) => setNote({ err: true, text: m })}
+        />
+      )}
+
       <div className="grid gap-3 md:grid-cols-[230px_1fr]">
         {/* providers palette */}
         <div className="space-y-1.5">
@@ -305,6 +330,10 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                 <div className="text-[11.5px] text-[#F3F6F5] truncate">{p.name}</div>
                 <div className="text-[11.5px] text-[#65737B] truncate">{p.preset === "verxl" ? "verxl · billed" : p.preset === "chatgpt" ? (p.has_key ? "signed in · your plan" : "signed out") : p.preset === "local" ? "self-hosted · personal" : p.has_key ? `key ••${p.key_last4}` : "no key"}{p.app_only && <span className="text-[#D9C99A]"> · on your device</span>}</div>
               </div>
+              {isAdmin && p.preset !== "verxl" && (
+                <button type="button" className={`${C.icon} text-[#c9b8f6]/80 hover:text-[#c9b8f6]`} title="Admin · publish publicly to Verxl" aria-label={`Publish ${p.name} publicly`}
+                  onClick={() => { setEditing(null); setPublishing({ kind: "provider", provider: p }); }}><PublishIcon /></button>
+              )}
               {p.preset !== "verxl" && !presets[p.preset]?.signin && (
                 <button type="button" className={C.icon} title="Duplicate provider" aria-label={`Duplicate ${p.name}`} onClick={() => void duplicateProvider(p)}><DupIcon /></button>
               )}
@@ -335,6 +364,10 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                   }))} />
                   <span className="text-[11px] text-[#65737B] w-12 text-right">{saved[r.name] === "saving" ? "saving" : saved[r.name] === "error" ? "error" : ""}</span>
                   <button type="button" className={C.icon} title="Copy model id" aria-label="Copy model id" onClick={() => navigator.clipboard?.writeText(r.name).catch(() => {})}><CopyIdIcon /></button>
+                  {isAdmin && (
+                    <button type="button" className={`${C.icon} text-[#c9b8f6]/80 hover:text-[#c9b8f6]`} title="Admin · publish route publicly to Verxl" aria-label={`Publish route ${r.name}`}
+                      onClick={() => { setEditing(null); setPublishing({ kind: "route", route: r }); }}><PublishIcon /></button>
+                  )}
                   <button type="button" className={C.icon} title="Duplicate route" aria-label="Duplicate route" onClick={() => void duplicateRoute(r)}><DupIcon /></button>
                   <button type="button" className={C.icon} title="Delete route" aria-label="Delete route" onClick={() => removeRoute(r.name)}>×</button>
                 </div>
@@ -433,7 +466,133 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
         curl https://verxl.com/v1/chat/completions -H "Authorization: Bearer $VERXL_API_KEY" -H "X-Title: my-app" -d '{`{"model": "${routes[0]?.name || "your-route"}", "messages": [...]}`}'
         <span className="ml-3">⇥ skip when busy · ⧗ wait · response header X-Verxl-Served-By names the model that answered</span>
       </div>
-      <AdminPanel api={api} onChange={load} />
+      <AdminPanel api={api} initial={adminCfg} onChange={load} />
+    </div>
+  );
+};
+
+/** Hidden admin-only publisher: turn any personal provider (including non-Ollama local) or route into a public Verxl model. */
+const AdminPublishBox: React.FC<{
+  api: Api;
+  target: { kind: "provider"; provider: Provider } | { kind: "route"; route: Route };
+  discoveredModels: string[];
+  ctxMap: Record<string, number>;
+  onClose: () => void;
+  onPublished: (msg: string) => void;
+  onError: (msg: string) => void;
+}> = ({ api, target, discoveredModels, ctxMap, onClose, onPublished, onError }) => {
+  const isProv = target.kind === "provider";
+  const prov = isProv ? target.provider : null;
+  const route = !isProv ? target.route : null;
+  const guessModel = isProv
+    ? (discoveredModels[0] || (prov!.preset === "local" && /8095|deepseek|flash/i.test(`${prov!.name} ${prov!.base_url}`) ? "deepseek-v4.1-flash-abliterated" : ""))
+    : route!.name;
+  const guessCtx = isProv
+    ? contextOf(guessModel || prov!.name, ctxMap[guessModel])
+    : routeContext(route!.steps, route!.settings, ctxMap);
+
+  const [pubName, setPubName] = useState(isProv ? prov!.name : `Route: ${route!.name}`);
+  const [modelId, setModelId] = useState(guessModel);
+  const [upstreamModel, setUpstreamModel] = useState(guessModel);
+  const [displayName, setDisplayName] = useState(guessModel || (isProv ? prov!.name : route!.name));
+  const [ctxWindow, setCtxWindow] = useState(String(guessCtx || 128000));
+  const [inPrice, setInPrice] = useState("0");
+  const [outPrice, setOutPrice] = useState("0");
+  const [official, setOfficial] = useState(false);
+  const [thinks, setThinks] = useState(true);
+  const [tools, setTools] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const pickModel = (m: string) => {
+    setModelId(m);
+    setUpstreamModel(m);
+    setDisplayName(m);
+    setCtxWindow(String(contextOf(m, ctxMap[m])));
+  };
+
+  const publish = async () => {
+    if (!modelId.trim()) { onError("Enter a public model ID."); return; }
+    setBusy(true);
+    try {
+      await api("/api/admin/models", {
+        method: "PUT",
+        body: JSON.stringify({
+          provider: {
+            name: pubName.trim() || modelId.trim(),
+            base_url: isProv ? prov!.base_url : `route:${route!.name}`,
+            ...(isProv ? { from_routing_provider_id: prov!.id } : {}),
+            is_official_bridge: official,
+            status: "ACTIVE",
+            models: [{
+              model_id: modelId.trim(),
+              name: displayName.trim() || modelId.trim(),
+              upstream_model: upstreamModel.trim() || modelId.trim(),
+              context_window: Math.max(1024, Number(ctxWindow) || 128000),
+              prompt_rate: Math.max(0, Number(inPrice) || 0),
+              completion_rate: Math.max(0, Number(outPrice) || 0),
+              allow_thinking: thinks,
+              allow_tools: tools,
+            }],
+          },
+        }),
+      });
+      onPublished(`Published ${modelId.trim()} (${official ? "official provider" : "community provider"}). Live on /v1 within 10s.`);
+    } catch (e: any) {
+      onError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={`${C.box} p-3 sm:p-4 space-y-2.5 bg-[#070A0F] border-[#c9b8f6]/45`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] px-1.5 py-0.5 bg-[#c9b8f6]/15 text-[#c9b8f6]">Admin</span>
+        <span className="text-[13px] text-[#F3F6F5]">Publish {isProv ? prov!.name : `route ${route!.name}`} to Verxl</span>
+        <span className="text-[11px] text-[#65737B] truncate">
+          {isProv ? (prov!.preset === "local" ? `non-Ollama self-hosted (${prov!.base_url}) via your device relay` : prov!.base_url) : `route:${route!.name}`}
+        </span>
+        <button type="button" className={`${C.icon} ml-auto`} title="Close" aria-label="Close" onClick={onClose}>×</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => setOfficial(true)}
+          className={`px-2.5 py-1 text-[11.5px] border rounded-[2px] ${official ? "border-[#9ab8d9] bg-[#9ab8d9]/15 text-[#9ab8d9]" : "border-white/10 text-[#8B989E] hover:text-[#F3F6F5]"}`}>
+          Official provider
+        </button>
+        <button type="button" onClick={() => setOfficial(false)}
+          className={`px-2.5 py-1 text-[11.5px] border rounded-[2px] ${!official ? "border-[#B8F6DD] bg-[#B8F6DD]/15 text-[#B8F6DD]" : "border-white/10 text-[#8B989E] hover:text-[#F3F6F5]"}`}>
+          Verxl / Community provider
+        </button>
+        {discoveredModels.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 ml-auto">
+            <span className="text-[11px] text-[#65737B]">detected:</span>
+            {discoveredModels.slice(0, 6).map((m) => (
+              <button key={m} type="button" onClick={() => pickModel(m)}
+                className={`px-1.5 py-0.5 text-[11px] font-mono border rounded-[2px] ${modelId === m ? "border-[#B8F6DD]/60 text-[#B8F6DD]" : "border-white/10 text-[#8B989E] hover:text-white"}`}>
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <label className="space-y-0.5"><span className={C.label}>Provider label</span><input className={`${C.input} w-full`} value={pubName} onChange={(e) => setPubName(e.target.value)} /></label>
+        <label className="space-y-0.5"><span className={C.label}>Public model ID</span><input className={`${C.input} w-full`} value={modelId} onChange={(e) => { setModelId(e.target.value); if (!displayName || displayName === modelId) setDisplayName(e.target.value); if (!upstreamModel || upstreamModel === modelId) setUpstreamModel(e.target.value); }} placeholder="deepseek-v4.1-flash-abliterated" /></label>
+        <label className="space-y-0.5"><span className={C.label}>Upstream model</span><input className={`${C.input} w-full`} value={upstreamModel} onChange={(e) => setUpstreamModel(e.target.value)} /></label>
+        <label className="space-y-0.5"><span className={C.label}>Context ({fmtCtx(Number(ctxWindow) || 0)})</span><input className={`${C.input} w-full`} inputMode="numeric" value={ctxWindow} onChange={(e) => setCtxWindow(e.target.value.replace(/\D/g, ""))} /></label>
+        <label className="space-y-0.5"><span className={C.label}>In $/1M</span><input className={`${C.input} w-full`} inputMode="decimal" value={inPrice} onChange={(e) => setInPrice(e.target.value)} /></label>
+        <label className="space-y-0.5"><span className={C.label}>Out $/1M</span><input className={`${C.input} w-full`} inputMode="decimal" value={outPrice} onChange={(e) => setOutPrice(e.target.value)} /></label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-1.5 text-[11.5px] text-[#C9D3D1]"><input type="checkbox" checked={thinks} onChange={(e) => setThinks(e.target.checked)} className="accent-[#B8F6DD]" />Thinks</label>
+        <label className="flex items-center gap-1.5 text-[11.5px] text-[#C9D3D1]"><input type="checkbox" checked={tools} onChange={(e) => setTools(e.target.checked)} className="accent-[#B8F6DD]" />Tools</label>
+        <button type="button" disabled={busy} onClick={() => void publish()}
+          className="px-3 py-1 text-[11.5px] rounded-[2px] bg-[#B8F6DD] text-[#070A0F] border border-[#B8F6DD] hover:bg-[#d2fbe9] disabled:opacity-40">
+          {busy ? "Publishing…" : "Publish to Verxl"}
+        </button>
+        <button type="button" className={C.btn} onClick={onClose}>Cancel</button>
+        <a href="/console?admin=models" className="ml-auto text-[11.5px] text-[#8B989E] hover:text-[#B8F6DD] underline">Manage all published models →</a>
+      </div>
     </div>
   );
 };
@@ -603,9 +762,9 @@ const SignIn: React.FC<{ api: Api; providerId?: string; label?: string; note?: s
 };
 
 /** Hidden unless the signed-in user is the admin: which provider types verxl's own servers may call. */
-const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChange }) => {
+const AdminPanel: React.FC<{ api: Api; initial?: any; onChange: () => void }> = ({ api, initial, onChange }) => {
   type Adm = { disabled_presets: string[]; personal_admin: boolean; personal_emails: string[]; presets: Record<string, string> };
-  const [a, setA] = useState<Adm | null>(null);
+  const [a, setA] = useState<Adm | null>(initial || null);
   const [err, setErr] = useState<string | null>(null);
   const [friend, setFriend] = useState("");
   const save = async (patch: Partial<Adm>) => {
@@ -614,7 +773,7 @@ const AdminPanel: React.FC<{ api: Api; onChange: () => void }> = ({ api, onChang
     try { const j = await api("/api/routing/admin", { method: "PUT", body: JSON.stringify(patch) }); setA((x) => (x ? { ...x, ...j } : x)); onChange(); }
     catch (e: any) { setErr(e.message); }
   };
-  useEffect(() => { api("/api/routing/admin").then((j) => { if (j.is_admin) setA(j); }).catch(() => {}); }, [api]);
+  useEffect(() => { if (initial?.is_admin) setA(initial); }, [initial]);
   if (!a) return null;
   const toggle = (k: string) =>
     save({ disabled_presets: a.disabled_presets.includes(k) ? a.disabled_presets.filter((x) => x !== k) : [...a.disabled_presets, k] });
