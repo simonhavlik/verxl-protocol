@@ -315,6 +315,8 @@ const wss = new WebSocketServer({ server, path: "/relay", maxPayload: 12 * 1024 
 
 wss.on("connection", (ws, req) => {
   if (!ORIGINS.has(req.headers.origin || "")) { ws.close(1008, "origin"); return; }
+  ws.alive = true;
+  ws.on("pong", () => { ws.alive = true; });
   let me = null; // { uid, role, id }
   const t = setTimeout(() => ws.close(1008, "hello"), 15000);
   ws.on("message", async (data) => {
@@ -398,5 +400,11 @@ wss.on("connection", (ws, req) => {
 const ids = new WeakMap();
 function clientId(ws) { if (!ids.has(ws)) ids.set(ws, crypto.randomUUID().slice(0, 8)); return ids.get(ws); }
 
-setInterval(() => { for (const ws of wss.clients) { try { ws.ping(); } catch {} } }, 25000).unref();
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.alive === false) { try { ws.terminate(); } catch {} continue; }
+    ws.alive = false;
+    try { ws.ping(); } catch { try { ws.terminate(); } catch {} }
+  }
+}, 20000).unref();
 server.listen(PORT, "127.0.0.1", () => console.log("relay listening", PORT, RELAY_KEY ? "(device nodes on)" : "(device nodes off: no RELAY_KEY)"));
