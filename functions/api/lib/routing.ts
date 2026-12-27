@@ -586,8 +586,10 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   for (const [idx, { s }] of ordered.entries()) {
     const p = byId.get(s.provider_id);
     if (!p || p.disabled) continue;
-    const label = `${p.name}:${s.model}`;
-    if (handled.has(`${p.id}:${s.model}`)) continue;   // the app already tried this step itself
+    const cachedFirst = Array.isArray(p.last_test?.cached_models) && p.last_test.cached_models.length ? String(p.last_test.cached_models[0]) : "";
+    const stepModel = s.model || cachedFirst || (p.preset === "local" || isLocalBaseUrl(p.base_url) || p.preset === "custom" ? "default" : "");
+    const label = `${p.name}:${stepModel || "default"}`;
+    if (handled.has(`${p.id}:${stepModel}`)) continue;   // the app already tried this step itself
     // App-only steps (ChatGPT for most people) used to need the Verxl app itself as the caller. With device nodes on,
     // they first go through one of the person's devices; only when none can, the old app-only handling applies.
     const appOnlyStep = appOnly.set.has(p.preset);
@@ -595,19 +597,19 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       const canRun = client === "native" || (client === "browser" && p.preset !== "chatgpt");
       if (!canRun) {
         const why = p.preset === "chatgpt" ? (viaDevices ? "no device of yours online, and not called from the Verxl app" : "runs from the Verxl app") : "runs from Verxl chat or the app";
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "skip", detail: why });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "skip", detail: why });
         tried.push(`${label} (${why})`);
         return null;
       }
       try {
-        const step = await clientStep(env, p, s.model);
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "handoff", detail: client });
+        const step = await clientStep(env, p, stepModel);
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "handoff", detail: client });
         flush();
         return new Response(JSON.stringify({
-          error: { type: "client_step", message: `${label} runs on your device.` }, client_step: { ...step, id: `${p.id}:${s.model}`, label, route: profile },
+          error: { type: "client_step", message: `${label} runs on your device.` }, client_step: { ...step, id: `${p.id}:${stepModel}`, label, route: profile },
         }), { status: 409, headers: { ...JSON_HEADERS, "Cache-Control": "no-store" } });
       } catch (err: any) {
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "error", detail: String(err?.message || err).slice(0, 160) });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "error", detail: String(err?.message || err).slice(0, 160) });
         tried.push(`${label} (sign-in expired)`);
         return null;
       }
@@ -619,7 +621,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     }
     const skip = capReason(recent, p);
     if (skip) {
-      log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "skip", detail: skip });
+      log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "skip", detail: skip });
       tried.push(`${label} (${skip})`);
       continue;
     }
@@ -636,23 +638,23 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           await execPg("UPDATE routing_providers SET api_key_enc = $1, updated_at = now() WHERE id = $2", [await encryptSecret(env, JSON.stringify(fresh)), p.id]);
         }
         // only accounts on personal routing (the admin and people the admin adds) use the relay
-        const req = thinkFor(body, "chatgpt", s.model).body;
+        const req = thinkFor(body, "chatgpt", stepModel).body;
         let gptVia = "";
         let chat: any;
         try {
           chat = viaDevices
-            ? await chatgptComplete(tokens, req, s.model, ctrl.signal, null, deviceFetcher(env, out, (v) => { gptVia = v; }))
+            ? await chatgptComplete(tokens, req, stepModel, ctrl.signal, null, deviceFetcher(env, out, (v) => { gptVia = v; }))
             // only accounts on personal routing (the admin and people the admin adds) use the personal relay
-            : await chatgptComplete(tokens, req, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
+            : await chatgptComplete(tokens, req, stepModel, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
         } catch (e) {
           if (!(e instanceof NoDevice)) throw e;
           if (appOnlyStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
           gptVia = `personal relay (no device: ${String(e.message).slice(0, 60)})`;
-          chat = await chatgptComplete(tokens, req, s.model, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
+          chat = await chatgptComplete(tokens, req, stepModel, ctrl.signal, appOnly.personal ? egressFrom(env) : null);
         }
         clearTimeout(timer);
         const total = Date.now() - t0;
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: [stream ? "stream" : "", gptVia ? `via ${gptVia}` : ""].filter(Boolean).join(" · ") || null });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "ok", status: 200, latencyMs: total, detail: [stream ? "stream" : "", gptVia ? `via ${gptVia}` : ""].filter(Boolean).join(" · ") || null });
         flush();
         return new Response(stream ? asSSE(chat) : JSON.stringify(chat), {
           status: 200,
@@ -665,7 +667,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         clearTimeout(timer);
         const status = err instanceof ChatGPTError ? err.status : 0;
         const outcome = status ? outcomeOf(status) : err?.name === "AbortError" ? "timeout" : "error";
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: status || null, latencyMs: Date.now() - t0, detail: String(err?.message || err).slice(0, 160) });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome, status: status || null, latencyMs: Date.now() - t0, detail: String(err?.message || err).slice(0, 160) });
         tried.push(`${label} (${outcome})`);
         continue;
       }
@@ -679,7 +681,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${caller.bearer}`, "X-Title": app,
                      ...(s.skip_if_busy ? { "X-If-Busy": "skip" } : {}) },
-          body: JSON.stringify({ ...thinkFor(body, "verxl", s.model).body, model: s.model }),
+          body: JSON.stringify({ ...thinkFor(body, "verxl", stepModel).body, model: stepModel }),
           signal: ctrl.signal,
         });
       } else {
@@ -696,25 +698,25 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         const localStep = p.preset === "local" || isLocalBaseUrl(p.base_url);
         const mustUseDevice = appOnlyStep || localStep;
         // a smaller model than the conversation needs: compact on the way, only when it doesn't fit
-        const fit = await fitContext(body, s.model, async (text, maxTokens) => {
+        const fit = await fitContext(body, stepModel, async (text, maxTokens) => {
           const r = await providerFetch(env, url, { method: "POST", headers, signal: AbortSignal.timeout(180000), body: JSON.stringify({
-            model: s.model, stream: false, max_tokens: maxTokens,
+            model: stepModel, stream: false, max_tokens: maxTokens,
             messages: [{ role: "system", content: SUMMARY_PROMPT }, { role: "user", content: text }] }) }, out, mustUseDevice);
           const j: any = await r.res.json().catch(() => ({}));
           const summary = j?.choices?.[0]?.message?.content;
           if (!r.res.ok || typeof summary !== "string" || !summary.trim()) throw new Error(`compaction failed (${r.res.status})`);
           return summary;
         }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
-        if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "compacted", detail: "conversation compacted to fit this model" });
-        const stepBody = thinkFor(fit.body, p.preset, s.model).body;
-        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: s.model }), signal: ctrl.signal }, out, mustUseDevice);
+        if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "compacted", detail: "conversation compacted to fit this model" });
+        const stepBody = thinkFor(fit.body, p.preset, stepModel).body;
+        let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: stepModel }), signal: ctrl.signal }, out, mustUseDevice);
         if (sent.noDevice && appOnlyStep && !localStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
         if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {
           // a provider that rejects the thinking setting still answers without it
           const why = await sent.res.clone().text().catch(() => "");
           if (/reason|effort|think/i.test(why)) {
-            log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "retry", status: 400, detail: "thinking setting rejected; retried without it" });
-            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: s.model }), signal: ctrl.signal }, out, mustUseDevice);
+            log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "retry", status: 400, detail: "thinking setting rejected; retried without it" });
+            sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...withoutThink(stepBody), model: stepModel }), signal: ctrl.signal }, out, mustUseDevice);
           }
         }
         upstream = sent.res;
@@ -727,7 +729,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         const rawErr = (await upstream.text().catch(() => "")).slice(0, 200);
         const detail = ((via ? `via ${via}: ` : "") + rawErr).slice(0, 160);
         const outcome = outcomeOf(upstream.status, detail);
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome, status: upstream.status, latencyMs: ms, detail });
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome, status: upstream.status, latencyMs: ms, detail });
         const offlineHint = /fetch failed|ECONNREFUSED|no device|self-hosted/i.test(rawErr) ? "offline / not running on device" : outcome === "busy" ? "busy" : `HTTP ${upstream.status}`;
         tried.push(`${label} (${offlineHint})`);
         continue;

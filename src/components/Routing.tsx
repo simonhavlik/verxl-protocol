@@ -212,7 +212,10 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
     if (!d) return;
     if (d.kind === "provider") {
       const p = providers.find((x) => x.id === d.id);
-      change(route, (r) => { r.steps.splice(index, 0, { provider_id: d.id, model: p?.preset === "verxl" ? "bonsai-2.5-27b" : p?.preset === "chatgpt" ? "gpt-6-luna" : "", skip_if_busy: false }); return r; });
+      const liveList = p ? models[p.id] || [] : [];
+      const cachedList = p?.last_test?.cached_models || [];
+      const singleModel = liveList.length === 1 ? liveList[0] : cachedList.length === 1 ? cachedList[0] : "";
+      change(route, (r) => { r.steps.splice(index, 0, { provider_id: d.id, model: p?.preset === "verxl" ? "bonsai-2.5-27b" : p?.preset === "chatgpt" ? "gpt-6-luna" : singleModel, skip_if_busy: false }); return r; });
       if (p && p.preset !== "verxl" && !models[p.id]) loadModels(p);
       return;
     }
@@ -230,8 +233,20 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
   const loadModels = async (p: Provider) => {
     try {
       const r = await api("/api/routing/test", { method: "POST", body: JSON.stringify({ id: p.id }) });
-      if (r.result?.models) setModels((m) => ({ ...m, [p.id]: r.result.models.map((x: any) => x.id) }));
-      if (r.result?.models) setCtx((c) => ({ ...c, ...Object.fromEntries(r.result.models.filter((x: any) => x.ctx).map((x: any) => [String(x.id), Number(x.ctx)])) }));
+      if (r.result?.models) {
+        const ids: string[] = r.result.models.map((x: any) => String(x.id));
+        setModels((m) => ({ ...m, [p.id]: ids }));
+        setCtx((c) => ({ ...c, ...Object.fromEntries(r.result.models.filter((x: any) => x.ctx).map((x: any) => [String(x.id), Number(x.ctx)])) }));
+        // If this provider serves a single model, auto-fill any empty steps using it (no manual model input needed).
+        if (ids.length === 1) {
+          setRoutes((rs) => rs.map((rt) => {
+            if (!rt.steps.some((st) => st.provider_id === p.id && !st.model)) return rt;
+            const next = { ...rt, steps: rt.steps.map((st) => (st.provider_id === p.id && !st.model ? { ...st, model: ids[0] } : st)) };
+            persist(next);
+            return next;
+          }));
+        }
+      }
     } catch { /* suggestions are optional */ }
   };
 
@@ -376,7 +391,8 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                     const p = providers.find((x) => x.id === s.provider_id);
                     const st = statsFor.get(`${s.provider_id}|${s.model}`);
                     const listId = `m-${r.name}-${i}`;
-                    const opts = p?.preset === "verxl" ? models.__verxl || [] : models[s.provider_id] || [];
+                    const opts = p?.preset === "verxl" ? models.__verxl || [] : (models[s.provider_id]?.length ? models[s.provider_id] : p?.last_test?.cached_models || []);
+                    const singleAuto = !typing[listId] && ((opts.length === 1 && (!s.model || s.model === opts[0])) || (opts.length === 0 && !s.model && p?.preset === "local"));
                     const optLabel = (m: string) => `${m} · ${fmtCtx(contextOf(m, ctx[m]))}`;
                     return (
                       <li key={i} draggable onDragStart={(e) => { e.stopPropagation(); drag.current = { kind: "step", route: r.name, index: i }; }}
@@ -394,7 +410,15 @@ export const Routing: React.FC<{ token: string | null; keys: ApiKeyItem[]; onSum
                           ) : p && p.preset !== "verxl" && p.preset !== "chatgpt" && s.model && (models[p.id] || []).length > 0 && !(models[p.id] || []).includes(s.model) ? (
                             <div className="text-[11.5px] text-[#D9C99A] truncate" title="This model is missing from the provider's current model list: it was probably retired or renamed.">! No longer listed by {p.name}</div>
                           ) : null}
-                          {opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
+                          {singleAuto ? (
+                            <div className="flex items-center gap-1 py-0.5">
+                              <span className="text-[11.5px] font-mono text-[#C9D3D1] truncate flex-1">
+                                {opts.length === 1 ? opts[0] : "single model · auto"}
+                              </span>
+                              <button type="button" className="text-[10.5px] text-[#65737B] hover:text-[#B8F6DD] shrink-0" title="Set custom model id"
+                                onClick={() => setTyping((t) => ({ ...t, [listId]: true }))}>edit</button>
+                            </div>
+                          ) : opts.length > 0 && !typing[listId] && (!s.model || opts.includes(s.model)) ? (
                             <div className="relative">
                               <select className={`${C.input} w-full appearance-none py-1 pr-5`} value={s.model} aria-label="Model"
                                 onChange={(e) => {
