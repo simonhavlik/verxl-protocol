@@ -37,6 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: "share", label: "Share" },
   ];
   const moreItems = [
+    { id: "docs", label: "Docs" },
     { id: "playground", label: "Playground" },
     { id: "byok", label: "Bring your own keys" },
     { id: "about", label: "About" },
@@ -187,12 +188,15 @@ export const Header: React.FC<HeaderProps> = ({
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <span>Search</span><kbd className="font-sans text-[11px] text-white/30">⌘K</kbd>
           </button>
-          <a
-            href="/docs"
-            className="hidden px-2 py-1.5 text-[13px] text-white/55 transition-colors hover:text-white sm:block"
+          <button
+            type="button"
+            onClick={() => setActiveTab("docs")}
+            className={`hidden px-2 py-1.5 text-[13px] transition-colors sm:block ${
+              activeTab === "docs" ? "text-[#b8f6dd]" : "text-white/55 hover:text-white"
+            }`}
           >
             Docs
-          </a>
+          </button>
         </div>
       </div>
 

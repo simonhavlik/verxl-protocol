@@ -19,6 +19,7 @@ import { MobileAppNav } from "./components/MobileAppNav";
 const Home = lazy(() => import("./components/home/Home").then((m) => ({ default: m.Home })));
 const Products = lazy(() => import("./components/products/Products").then((m) => ({ default: m.Products })));
 const SharePage = lazy(() => import("./components/SharePage").then((m) => ({ default: m.SharePage })));
+const DocsPage = lazy(() => import("./components/DocsPage").then((m) => ({ default: m.DocsPage })));
 const Chat = lazy(() => import("./components/Chat").then((m) => ({ default: m.Chat })));
 const Playground = lazy(() => import("./components/Playground").then((m) => ({ default: m.Playground })));
 const Registry = lazy(() => import("./components/Registry").then((m) => ({ default: m.Registry })));
@@ -194,6 +195,7 @@ function getTabFromPath(): string {
   if (path.startsWith("/share")) return "share";
   if (path.startsWith("/byok")) return "byok";
   if (path.startsWith("/products")) return "products";
+  if (path.startsWith("/docs")) return "docs";
   if (path.startsWith("/protocol")) return "protocol";
   if (path.includes("chat")) return "chat";
   if (path.includes("whitepaper")) return "whitepaper";
@@ -303,7 +305,7 @@ export default function App() {
         <CommandPalette />
         <div className={`${appMode ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#05070b] text-slate-100 flex flex-col font-sans selection:bg-[#b8f6dd] selection:text-[#07110d] relative ${isProductRoute && !appMode ? "lg:h-[100dvh] lg:overflow-hidden" : ""}`}>
           {/* Shmack OS Shifting Dynamic Background for all marketing tabs */}
-          {activeTab !== "overview" && activeTab !== "oldhome" && activeTab !== "products" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}
+          {activeTab !== "overview" && activeTab !== "oldhome" && activeTab !== "products" && activeTab !== "docs" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}
 
           {/* Marketing header; product routes use their own app chrome on desktop. */}
           {!appMode && (
@@ -322,6 +324,12 @@ export default function App() {
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[100svh] bg-[#05070b]" />}>
                 <Products onNavigate={handleTabChange} />
+              </Suspense>
+            </div>
+          ) : activeTab === "docs" ? (
+            <div className="flex-1 flex flex-col relative z-10">
+              <Suspense fallback={<div className="min-h-[100svh] bg-[#070a0f]" />}>
+                <DocsPage onNavigate={handleTabChange} />
               </Suspense>
             </div>
           ) : activeTab === "byok" ? (
