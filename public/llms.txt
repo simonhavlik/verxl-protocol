@@ -1,122 +1,123 @@
-# Verxl Protocol — Inference API
+# Verxl — Inference API, Model Sharing, Personal Routing & Agent Guide
 
-> OpenAI-compatible inference routing and non-custodial clearing. The protocol takes 50 bps; the provider keeps 99.5%, settled in USDC on Arbitrum. Documentation, model discovery and health are public. Every inference request requires `Authorization: Bearer vrxl_live_...` and a funded balance; there is no free compute tier.
+> One OpenAI-compatible endpoint (`https://verxl.com/v1`) for:
+> 1. **Paid API:** official frontier providers & Verxl hosts (99.5% to provider, 50 bps protocol fee) and community-shared computers (`local/<model>`, 95% to sharer).
+> 2. **Share & Earn (`/share`):** desktop Macs & GPU PCs share verified official Ollama models and keep 95% per token.
+> 3. **Personal Routing & Own Devices (`/routes`):** encrypt your own API keys, sign in with subscriptions, or connect personal self-hosted OpenAI servers (`127.0.0.1` via desktop app or headless Linux server node) and call them via named routes or `byok/<provider_id>/<model_id>` at $0 Verxl billing.
 
-## Start here (no authentication)
+## 1. Public discovery (no key required)
 
-- Docs: https://verxl.com/docs
-- OpenAPI 3.1: https://verxl.com/openapi.json
-- Models: https://verxl.com/v1/models
-- Health: https://verxl.com/api/health
-- API host: https://api.verxl.com (same paths)
-- Apex host: https://verxl.com
+Safe for any AI agent to inspect without credentials:
 
-## Public discovery (no key)
-
-These resources are public and safe for an AI agent to inspect:
-
-- `GET https://verxl.com/v1/models` — model ids, context, published prices, docs links
-- `GET https://verxl.com/openapi.json` — OpenAPI 3.1
 - `GET https://verxl.com/llms.txt` — this file
-- `GET https://verxl.com/api/health` — edge + protocol health
+- `GET https://verxl.com/docs` — human + agent HTML docs (no SPA required)
+- `GET https://verxl.com/openapi.json` — OpenAPI 3.1 schema
+- `GET https://verxl.com/v1/models` — live published models, context windows, capabilities & prices (also includes the caller's personal routes when `Authorization: Bearer vrxl_live_...` is sent)
+- `GET https://verxl.com/api/market` — live community-shared `local/<model>` catalog, online sharers & prices
+- `GET https://verxl.com/api/health` — edge and protocol health
+- `POST https://verxl.com/mcp` — Streamable HTTP MCP server (discovery/setup tools need no key)
 
-No key is required for these reads. No completion request is free.
+## 2. Paid Inference API (Primary)
 
-## Authentication for inference
+Base URL: `https://verxl.com/v1` (OpenAI Chat Completions compatible, CORS `*`, SSE streaming).
 
+Authentication:
 ```
 Authorization: Bearer vrxl_live_...
 ```
+Create and fund a key at `https://verxl.com/console` (USDC on Arbitrum or account balance).
 
-Every completion requires a key and a funded balance. Create and fund one at https://verxl.com/console. A missing or invalid key returns `401`. Models:
-- `deepseek-v4.1-flash` — 1M context, official bridge
-- `mimo-v2.6-flash` — 1M context, official bridge
+### Model ID namespaces on `POST /v1/chat/completions`
 
-## Models
+1. **Official & Verxl models:** exact ID from `GET /v1/models` (e.g. `deepseek-v4.1-flash`, `mimo-v2.6-flash`, `bonsai-2.5-27b`, `qwen3.5-4b-uncensored-64k`).
+2. **Community-shared computers:** `local/<model>` from `GET /api/market` (e.g. `local/qwen3-32b`). Routed to the cheapest available verified computer; billed from caller's balance.
+3. **Personal route by name:** `<route-name>` created in `/routes` or `PUT /api/routing/routes` (e.g. `verxl-fast`). Billed only on `verxl` steps; $0 Verxl fee on BYOK/local steps.
+4. **Direct personal provider model (no route needed):** `byok/<provider_id>/<model_id>` (discoverable via `GET /api/routing/models`).
 
-| id | context | prompt $/1M | completion $/1M | access |
-|---|---:|---:|---:|---|
-| qwen3.5-4b-uncensored-64k | 65,536 | 0.05 | 0.10 | key + balance |
-| deepseek-v4.1-flash | 1,000,000 | 0.30 | 1.20 | key + balance |
-| mimo-v2.6-flash | 1,000,000 | 0.14 | 0.28 | key + balance |
+### Request & response details
 
-DeepSeek off-peak pricing is 50% off outside 01:00–04:00 and 06:00–10:00 UTC Monday–Friday, and all weekend. The 50 bps protocol fee is separate and is deducted from the compute charge.
+Accepts OpenAI fields (`model`, `messages`, `temperature`, `max_tokens`, `stream`, `tools`) plus Verxl thinking controls:
+- `think`: boolean or `"off" | "low" | "medium" | "high" | "max"` (alias `enable_thinking`)
+- `reasoning_effort`: `"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"` (caller-controlled; Verxl passes it through)
+- Optional headers: `X-Title` (tags calls in routing stats), `X-If-Busy: skip`
+- Response telemetry headers: `X-Verxl-Served-By`, `X-Verxl-Route`, `X-Verxl-Reasoning-Effort`
 
-## Provider models
+### Connecting common clients & coding harnesses
 
-Approved provider models are added to `/v1/models` automatically after admin approval. Each model's `capabilities` declares `reasoning`, `temperature` and `tools`; only those parameters are forwarded. Unsupported parameters return `400` with `thinking_not_supported`, `temperature_not_supported` or `tools_not_supported`.
+- **OpenAI SDK (Python / JS):** `base_url="https://verxl.com/v1"`, `api_key=os.environ["VERXL_API_KEY"]`.
+- **DeepSeek Harness (`~/.dsh`):**
+  1. Put `VERXL_API_KEY: vrxl_live_...` under `refs:` in `~/.dsh/.credentials.yaml` (`chmod 600`).
+  2. Add a `verxl` provider under `llm-pi-ai.config.providers` in `~/.dsh/profiles/desktop/cordis.patch.yml` with `api: openai-completions`, `baseURL: https://verxl.com/v1`, `apiKeyEnv: VERXL_API_KEY`, and desired `models:` entries (e.g. `deepseek-v4.1-flash`, a route name, or `byok/<provider_id>/<model_id>`).
+- **OpenCode / Cursor / Cline:** OpenAI-compatible provider with Base URL `https://verxl.com/v1` and API Key `vrxl_live_...`.
 
-## Request shape
+## 3. Share your computer & earn (`/share`)
 
-```json
-{
-  "model": "qwen3.5-4b-uncensored-64k",
-  "messages": [
-    {"role": "system", "content": "Answer directly."},
-    {"role": "user", "content": "Hello."}
-  ],
-  "temperature": 0.7,
-  "max_tokens": 128,
-  "stream": false
-}
+- Install the desktop app:
+  - macOS / Linux desktop: `curl -fsSL https://verxl.com/install.sh | bash`
+  - Windows (PowerShell): `irm https://verxl.com/install.ps1 | iex`
+- Open `/share` inside the app to check hardware, install/start official Ollama, download models, enable **Only when I'm away**, and pick pricing (`5% under market`, `at market`, or custom fixed price via `PUT /api/market/mine`).
+- Public sharing requires verified official Ollama + model digest match against `ollama.com`. Sharers keep 95% per token.
+
+## 4. Personal Routing, Self-Hosted Models & Headless Linux Servers
+
+Every routing endpoint below accepts `Authorization: Bearer vrxl_live_...` (the user's standard Verxl API key) so AI agents can automate setup cleanly.
+
+### Headless Linux Server Node (no GUI, systemd --user, Node 22+)
+
+```bash
+# Interactive install
+curl -fsSL https://verxl.com/install-server.sh | bash
+
+# Non-interactive (for agents/automation)
+VERXL_API_KEY="$VERXL_API_KEY" VERXL_NODE_NAME="my-server" \
+  curl -fsSL https://verxl.com/install-server.sh | bash
 ```
 
-`messages`, `model`, `temperature`, `max_tokens` and `stream` follow the OpenAI Chat Completions API. The API also accepts `think` (boolean or off/low/medium/high/max), `enable_thinking` (boolean alias), and `reasoning_effort` (none/minimal/low/medium/high/xhigh/max). Thinking is caller-controlled; Verxl does not override it. Temperature is supported, range 0–2, default 0.7. Use an exact model id from `/v1/models`.
+Installed CLI (`verxl-server`):
+- `verxl-server status | start | stop | restart | logs [-f]`
+- `verxl-server local on|off` — toggles `VERXL_ALLOW_LOCAL` (allows personal routes to call loopback `127.0.0.1` OpenAI servers like llama.cpp / vLLM / Colab tunnels; personal use only, never public market)
+- `verxl-server code on|off` — toggles `VERXL_CODE` (runs remote Verxl Code `pi` agent so the server appears among the user's machines in Verxl Code)
+- `verxl-server update` — updates node scripts and restarts
 
-## Response shape
+### Routing & Device Management REST API (`Authorization: Bearer vrxl_live_...`)
 
-```json
-{
-  "id": "chatcmpl_01JVERXL",
-  "object": "chat.completion",
-  "created": 1762000000,
-  "model": "qwen3.5-4b-uncensored-64k",
-  "choices": [{
-    "index": 0,
-    "message": {"role": "assistant", "content": "..."},
-    "finish_reason": "stop"
-  }],
-  "usage": {"prompt_tokens": 24, "completion_tokens": 23, "total_tokens": 47}
-}
-```
+- `GET /api/routing/providers` — list personal providers & available presets (`verxl`, `openai`, `deepseek`, `anthropic`, `mistral`, `gemini`, `xai`, `moonshot`, `openrouter`, `kilo`, `chatgpt`, `local`, `custom`)
+- `POST /api/routing/providers` — add provider:
+  - New: `{"preset": "local", "name": "My Local LLM", "base_url": "http://127.0.0.1:8095/v1"}` (or BYOK with `"api_key": "..."`)
+  - Clone existing: `{"clone_from": "prov_..."}`
+- `PATCH /api/routing/providers` — update `{id, name?, base_url?, api_key?, per_min?, per_hour?, per_day?, disabled?}`
+- `DELETE /api/routing/providers?id=prov_...` — delete provider
+- `GET /api/routing/models` — list live and cached models across all active personal providers (use `byok/<provider_id>/<model_id>` to call any model directly)
+- `POST /api/routing/test` — probe provider `{id, model?}`
+- `GET /api/routing/routes` — list user's named routes
+- `PUT /api/routing/routes` — create/update route: `{"name": "my-route", "steps": [{"provider_id": "prov_...", "model": "", "skip_if_busy": false}], "settings": {"timeout_s": 90, "ctx_cap": 131072}}` (leave `model: ""` for single-model local servers)
+- `DELETE /api/routing/routes?name=my-route` — delete route
+- `GET /api/routing/devices` — list online/offline user devices (`name`, `platform`, `version`, `online`, `allow_local`, `code`, `served`) and routing settings
+- `PUT /api/routing/devices` — update `{own_hardware?, mode?: "sticky"|"order", order?: string[], cloud_fallback?}`
+- `DELETE /api/routing/devices?id=<device_id>` — forget offline device
+- `GET /api/routing/stats?hours=168` — success rate, TTFT, failures and call history
 
-SSE responses use OpenAI `data:` chunks and terminate with `data: [DONE]`.
+## 5. Errors
 
-## Errors
+All non-2xx responses return `{"error": {"message": "...", "type": "...", "code": "..."}}`:
+- `400` invalid JSON or unsupported capability (`thinking_not_supported`, `tools_not_supported`, `temperature_not_supported`)
+- `401` missing/invalid/revoked Bearer key
+- `402` insufficient balance for paid model
+- `409` `client_step` (app-only step requires online device node or Verxl app)
+- `429` rate limit exceeded
+- `503` `route_exhausted` (step offline / unreachable on device; inspect `error.tried`)
 
-All non-2xx responses use:
+## 6. MCP Server (`https://verxl.com/mcp`)
 
-```json
-{"error":{"message":"...","type":"invalid_request_error","code":"bad_json"}}
-```
+Tools: `verxl_get_started`, `verxl_list_models`, `verxl_get_api_key`, `verxl_payment_instructions` (all public, no key) and `verxl_chat` (requires funded `vrxl_live_...` key argument).
 
-Common statuses: `400` invalid request, `401` missing/invalid Authorization, `402` insufficient balance, `429` rate limit, `500` upstream failure.
+## 7. Links
 
-## MCP
-
-Remote MCP server: `https://verxl.com/mcp` (Streamable HTTP, JSON responses).
-
-Tools:
-- `verxl_get_started` — no key; exact paid setup and URLs
-- `verxl_list_models` — no key
-- `verxl_get_api_key` — no key; returns console URL and user steps; cannot create/fund a key
-- `verxl_payment_instructions` — no key; treasury, chain, token, minimum; cannot sign
-- `verxl_chat` — requires a funded `vrxl_live_...` key passed as an argument
-
-The server never holds funds, keys or private keys. The user approves the wallet deposit in the console. There is no free compute tier.
-
-## CORS and agents
-
-- `Access-Control-Allow-Origin: *`
-- `GET`/`OPTIONS` on `/v1/models`
-- `POST`/`OPTIONS` on `/v1/chat/completions`
-- Every inference request needs a key; the public reads above do not.
-- For agent use, read `/openapi.json` first and call `/v1/models`; do not scrape the SPA.
-- Settlement is non-custodial; Verxl does not hold user funds.
-
-## Human links
-
-- Product: https://verxl.com
-- Chat: https://verxl.com/chat
-- Console: https://verxl.com/console
+- Home: https://verxl.com
+- Docs: https://verxl.com/docs
+- Chat & Code: https://verxl.com/chat
+- Routes: https://verxl.com/routes
+- Share: https://verxl.com/share
+- Console (Keys & Billing): https://verxl.com/console
+- Downloads: https://verxl.com/products#downloads
 - Source: https://github.com/simonhavlik/verxl-protocol

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Verxl Inference API",
-    "version": "1.0.0",
-    "description": "OpenAI-compatible inference clearing. Route a request, receive the completion and see the 50 bps protocol fee and provider payout. Documentation, model discovery and health are public; every inference call requires a funded Verxl API key.",
+    "version": "2.0.0",
+    "description": "OpenAI-compatible inference API for official frontier bridges (99.5% to provider, 50 bps protocol), community-shared computers (local/<model>, 95% to sharer), and personal BYOK/self-hosted routes (named routes and byok/<provider_id>/<model_id>). Discovery endpoints are public; inference and personal routing endpoints accept Authorization: Bearer vrxl_live_....",
     "contact": {
       "name": "Verxl",
       "url": "https://verxl.com/docs"
@@ -30,12 +30,12 @@
   },
   "servers": [
     {
-      "url": "https://api.verxl.com",
-      "description": "Dedicated API host"
+      "url": "https://verxl.com",
+      "description": "Canonical API & platform host"
     },
     {
-      "url": "https://verxl.com",
-      "description": "Apex host"
+      "url": "https://api.verxl.com",
+      "description": "Dedicated API alias"
     }
   ],
   "security": [
@@ -158,6 +158,16 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "Route exhausted or self-hosted device offline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -179,6 +189,257 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/market": {
+      "get": {
+        "operationId": "listCommunityMarket",
+        "summary": "List community-shared Ollama models (local/<model>) and live prices",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Live community sharing market"
+          }
+        }
+      }
+    },
+    "/api/routing/providers": {
+      "get": {
+        "operationId": "listRoutingProviders",
+        "summary": "List the caller's personal routing providers and presets",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Providers and presets"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRoutingProvider",
+        "summary": "Add a personal provider (BYOK, local self-hosted 127.0.0.1, custom) or clone_from an existing one",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "example": "local"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "My GPU Server"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "example": "http://127.0.0.1:8095/v1"
+                  },
+                  "api_key": {
+                    "type": "string"
+                  },
+                  "clone_from": {
+                    "type": "string",
+                    "description": "Clone an existing provider id"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created provider"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateRoutingProvider",
+        "summary": "Update a personal routing provider",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated provider"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRoutingProvider",
+        "summary": "Delete a personal routing provider (?id=prov_...)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/api/routing/routes": {
+      "get": {
+        "operationId": "listRoutingRoutes",
+        "summary": "List the caller's personal named routes",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Named routes"
+          }
+        }
+      },
+      "put": {
+        "operationId": "upsertRoutingRoute",
+        "summary": "Create or update a named personal route",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "steps"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "my-private-route"
+                  },
+                  "old_name": {
+                    "type": "string"
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "provider_id": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string",
+                          "description": "Model id (may be empty for single-model local servers)"
+                        },
+                        "skip_if_busy": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "settings": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved route"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRoutingRoute",
+        "summary": "Delete a named personal route (?name=...)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/api/routing/models": {
+      "get": {
+        "operationId": "listPersonalProviderModels",
+        "summary": "Discover live and cached models across all personal providers (callable as byok/<provider_id>/<model_id>)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Personal providers and their models"
+          }
+        }
+      }
+    },
+    "/api/routing/test": {
+      "post": {
+        "operationId": "testRoutingProvider",
+        "summary": "Probe a personal provider's /models endpoint (and optional chat completion)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Probe result"
+          }
+        }
+      }
+    },
+    "/api/routing/devices": {
+      "get": {
+        "operationId": "listRoutingDevices",
+        "summary": "List connected and offline personal devices/servers and egress routing preferences",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Devices and settings"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateRoutingDevices",
+        "summary": "Update own_hardware, sticky/order mode, order, and cloud_fallback",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated device settings"
           }
         }
       }
@@ -302,7 +563,8 @@
             "enum": [
               "system",
               "user",
-              "assistant"
+              "assistant",
+              "tool"
             ]
           },
           "content": {
@@ -319,11 +581,8 @@
         "properties": {
           "model": {
             "type": "string",
-            "enum": [
-              "qwen3.5-4b-uncensored-64k",
-              "deepseek-v4.1-flash",
-              "mimo-v2.6-flash"
-            ]
+            "description": "Published model id from GET /v1/models, community model local/<id>, personal route name, or direct personal provider model byok/<provider_id>/<model_id>.",
+            "example": "deepseek-v4.1-flash"
           },
           "messages": {
             "type": "array",
