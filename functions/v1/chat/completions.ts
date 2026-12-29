@@ -757,20 +757,25 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       const upstreamController = new AbortController();
       const timeoutId = setTimeout(() => upstreamController.abort(), ep.timeoutMs || 10000);
 
+      const isGoogleUpstream = ep.url.includes("generativelanguage.googleapis.com");
+      const upstreamReasoningEffort = isGoogleUpstream && requestedReasoningEffort === "max"
+        ? "xhigh"
+        : requestedReasoningEffort;
       const upstreamPayload = JSON.stringify({
         model: ep.modelName,
         messages,
         ...(!dynamicModel || dynamicModel.allowTemperature ? { temperature } : {}),
         max_tokens: maxTokens,
         stream,
+        ...(stream && isGoogleUpstream ? { stream_options: { include_usage: true } } : {}),
         ...(Array.isArray((body as any).tools) && (!dynamicModel || dynamicModel.allowTools) ? { tools: (body as any).tools } : {}),
         ...(typeof (body as any).tool_choice === "string" && (!dynamicModel || dynamicModel.allowTools)
           ? { tool_choice: (body as any).tool_choice }
           : {}),
         // Thinking is caller-controlled through think, enable_thinking or
         // reasoning_effort. Normalize aliases without overriding a user value.
-        ...(requestedReasoningEffort && (!dynamicModel || dynamicModel.allowThinking) && requestedModel !== "bonsai-2.5-27b"
-          ? { reasoning_effort: requestedReasoningEffort }
+        ...(upstreamReasoningEffort && (!dynamicModel || dynamicModel.allowThinking) && requestedModel !== "bonsai-2.5-27b"
+          ? { reasoning_effort: upstreamReasoningEffort }
           : {}),
         // TEMPORARY: Bonsai's template only knows enable_thinking plus effort medium|xhigh
         // (low behaves like xhigh), so map verxl's levels onto it; default is medium.
@@ -806,6 +811,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       if (upstreamResponse.ok && upstreamResponse.body) {
         if (stream) {
           let completionTokenCount = 0;
+          let streamedPromptTokens: number | null = null;
+          let streamedCompletionTokens: number | null = null;
           let sawFinishReason = false;
           let sawDone = false;
           const textDecoder = new TextDecoder();
@@ -849,6 +856,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                     }
                   }
                 }
+                if (obj.usage && typeof obj.usage === "object") {
+                  const pt = Number(obj.usage.prompt_tokens || 0);
+                  const ct = Number(obj.usage.completion_tokens || 0);
+                  const tt = Number(obj.usage.total_tokens || 0);
+                  if (pt > 0) streamedPromptTokens = pt;
+                  const billableCt = Math.max(ct, tt > pt ? tt - pt : 0);
+                  if (billableCt > 0) streamedCompletionTokens = billableCt;
+                }
                 completionTokenCount++;
                 return `data: ${JSON.stringify(obj)}`;
               } catch {
@@ -885,9 +900,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
               }
               demoLog?.finish(demoText, "ok");
               if (authenticatedUser) {
-                const actualTokens = Math.max(4, completionTokenCount);
+                const actualPromptTokens = streamedPromptTokens ?? estimatedPromptTokens;
+                const actualTokens = streamedCompletionTokens ?? Math.max(4, completionTokenCount);
                 const computeCost =
-                  (estimatedPromptTokens / 1e6) * promptRatePerM +
+                  (actualPromptTokens / 1e6) * promptRatePerM +
                   (actualTokens / 1e6) * completionRatePerM;
                 const fee = computeCost * 0.005; // 50 bps protocol fee
                 const totalDeduction = computeCost + fee;
@@ -916,7 +932,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                           authenticatedUser.key_id,
                           providerId,
                           requestedModel,
-                          estimatedPromptTokens,
+                          actualPromptTokens,
                           actualTokens,
                           totalDeduction,
                           fee,
@@ -948,7 +964,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                           authenticatedUser.key_id || null,
                           providerId,
                           requestedModel,
-                          estimatedPromptTokens,
+                          actualPromptTokens,
                           actualTokens,
                           totalDeduction,
                           fee,
@@ -982,8 +998,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
               headers: { "Content-Type": "application/json", ...protocolHeaders },
             });
           }
-          const completionTokens = json.usage?.completion_tokens || 32;
-          const promptTokens = json.usage?.prompt_tokens || estimatedPromptTokens;
+          const promptTokens = Number(json.usage?.prompt_tokens || estimatedPromptTokens);
+          const rawCompletionTokens = Number(json.usage?.completion_tokens || 32);
+          const totalReportedTokens = Number(json.usage?.total_tokens || 0);
+          // Include thinking/reasoning tokens billed at the output rate (e.g. Google Gemini).
+          const completionTokens = Math.max(rawCompletionTokens, totalReportedTokens > promptTokens ? totalReportedTokens - promptTokens : 0);
           const computeCost =
             (promptTokens / 1e6) * promptRatePerM +
             (completionTokens / 1e6) * completionRatePerM;
