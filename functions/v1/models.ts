@@ -1,9 +1,10 @@
 // Cloudflare Pages Function: /v1/models
 // Standard OpenAI SDK compatible model registry endpoint with 1M context, cached tokens & special hours fees
 
-import { routeContext } from "../api/lib/context";
+import { contextOf, routeContext } from "../api/lib/context";
+import { CHATGPT_MODELS } from "../api/lib/chatgpt";
 import { db, queryPg } from "../api/lib/db";
-import { ensureSchema, identify } from "../api/lib/routing";
+import { ensureSchema, identify, listProviders } from "../api/lib/routing";
 import { marketNow } from "../api/lib/market";
 import { localModel } from "../api/lib/localModels";
 import { bonsaiPrice } from "../api/lib/settings";
@@ -210,10 +211,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       owned_by: "verxl",
       permission: [],
       root: "bonsai-2.5-27b",
-      context_window: 65536,
-      context_length: 65536,
-      max_model_len: 65536,
-      context_display: "65,536 tokens (64K)",
+      context_window: 73728,
+      context_length: 73728,
+      max_model_len: 73728,
+      context_display: "73,728 tokens (72K)",
       tier: "Verxl GPU, Prague (Ternary Bonsai 2.5 27B, Qwen3.8-27B base)",
       is_official_bridge: false,
       capabilities: MODEL_CAPABILITIES,
@@ -237,24 +238,82 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     });
   } catch { /* keep listed price */ }
 
-  // The caller's own routes (Console → Routes) are models too, but only for them: listed when a key or session is sent.
+  // The caller's own routes (Console → Routes) and personal provider models (byok/<provider>/<model>)
+  // are models too, but only for them: listed when a key or session is sent.
+  let hasCaller = false;
   try {
     const caller = await identify(context.request);
     if (caller) {
+      hasCaller = true;
       await ensureSchema();
-      const routes = await queryPg<{ profile: string; steps: any[]; settings: any }>(
-        "SELECT DISTINCT ON (profile) profile, steps, settings FROM routing_profiles WHERE user_id = $1 AND api_key_id IN ('', $2) ORDER BY profile, api_key_id DESC",
-        [caller.userId, caller.keyId || ""]);
+      const [routes, providers] = await Promise.all([
+        queryPg<{ profile: string; steps: any[]; settings: any }>(
+          "SELECT DISTINCT ON (profile) profile, steps, settings FROM routing_profiles WHERE user_id = $1 AND api_key_id IN ('', $2) ORDER BY profile, api_key_id DESC",
+          [caller.userId, caller.keyId || ""]),
+        listProviders(caller.userId).catch(() => []),
+      ]);
+      const knownByProv = new Map<string, Set<string>>();
       for (const r of routes) {
         models = [...models, {
           id: r.profile, object: "model", created: 1795870000, owned_by: "your-route", permission: [], root: r.profile,
           tier: `Your route · ${(r.steps || []).length} step${(r.steps || []).length === 1 ? "" : "s"}`,
           is_user_route: true, context_length: routeContext(r.steps || [], r.settings || {}), is_official_bridge: false, capabilities: MODEL_CAPABILITIES, parameters: MODEL_PARAMETERS,
         } as any];
+        for (const s of r.steps || []) {
+          if (s?.provider_id && s?.model) {
+            if (!knownByProv.has(s.provider_id)) knownByProv.set(s.provider_id, new Set());
+            knownByProv.get(s.provider_id)!.add(String(s.model));
+          }
+        }
+      }
+      // Personal provider models (DB-cached + ChatGPT presets + route-referenced models — zero upstream latency)
+      const byokSeen = new Set<string>();
+      for (const p of providers) {
+        if (p.disabled || p.preset === "verxl") continue;
+        const pModels = new Map<string, number | null>();
+        if (p.preset === "chatgpt") {
+          for (const mid of CHATGPT_MODELS) pModels.set(mid, null);
+        }
+        const testModels = Array.isArray(p.last_test?.models) ? p.last_test.models : [];
+        for (const m of testModels) {
+          const mid = String(m?.id || "").trim();
+          if (mid) pModels.set(mid, Number(m?.ctx) > 0 ? Number(m.ctx) : null);
+        }
+        const cached = Array.isArray(p.last_test?.cached_models) ? p.last_test.cached_models : [];
+        for (const mid of cached) {
+          const s = String(mid || "").trim();
+          if (s && !pModels.has(s)) pModels.set(s, null);
+        }
+        for (const mid of knownByProv.get(p.id) || []) {
+          if (mid && !pModels.has(mid)) pModels.set(mid, null);
+        }
+        for (const [mid, reportedCtx] of pModels.entries()) {
+          const fullId = `byok/${p.id}/${mid}`;
+          if (byokSeen.has(fullId)) continue;
+          byokSeen.add(fullId);
+          const ctx = contextOf(mid, reportedCtx);
+          models = [...models, {
+            id: fullId,
+            name: `${mid} · ${p.name}`,
+            object: "model",
+            created: 1795870000,
+            owned_by: p.name || "your-provider",
+            permission: [],
+            root: mid,
+            tier: `${p.name} (personal provider)`,
+            is_user_byok: true,
+            context_window: ctx,
+            context_length: ctx,
+            max_model_len: ctx,
+            is_official_bridge: false,
+            capabilities: MODEL_CAPABILITIES,
+            parameters: MODEL_PARAMETERS,
+          } as any];
+        }
       }
     }
   } catch {
-    // routes are an extra; the public list must work without them
+    // routes and personal providers are extras; the public list must work without them
   }
 
   // Models people are sharing from their own computers right now (Verxl app → Share).
@@ -302,7 +361,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       status: 200,
       headers: {
         "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=10, s-maxage=10, stale-while-revalidate=30",
+        "Cache-Control": hasCaller ? "private, no-store" : "public, max-age=10, s-maxage=10, stale-while-revalidate=30",
         ...CORS_HEADERS,
       },
     }

@@ -55,7 +55,7 @@ const brief = (args: any) => {
   return String(args.command ?? args.path ?? args.pattern ?? JSON.stringify(args)).slice(0, 160);
 };
 
-export const CodeAgent: React.FC<{ token: string | null; models: { id: string; name: string }[]; onChat: () => void; onSignIn: () => void }> = ({ token, models, onChat, onSignIn }) => {
+export const CodeAgent: React.FC<{ token: string | null; models: { id: string; name: string }[]; onRememberModel?: (m: CatalogModel) => void; onChat: () => void; onSignIn: () => void }> = ({ token, models, onRememberModel, onChat, onSignIn }) => {
   const [folder, setFolder] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_folder") || ""; } catch { return ""; } });
   const [status, setStatus] = useState<"idle" | "connecting" | "ready" | "error">("idle");
   const [err, setErr] = useState<string | null>(null);
@@ -273,7 +273,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
     } catch {}
   };
 
-  const connect = async (restart = false, dir = folder) => {
+  const connect = async (restart = false, dir = folder, modelOverride?: string) => {
     if (!token) return;
     link.current?.close(); link.current = null;
     setErr(null); setStatus("connecting");
@@ -282,7 +282,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       if (!n) { setStatus("idle"); return; }
       const off = n.onRecord(onRecord);
       link.current = { send: (o: any) => n.send(JSON.stringify(o)), close: () => off() };
-      await n.start({ cwd: dir, token, model, restart });
+      await n.start({ cwd: dir, token, model: modelOverride ?? model, restart });
       await afterConnect();
     } catch (e: any) { setStatus("error"); setErr(String(e?.message || e)); }
   };
@@ -389,9 +389,21 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   };
 
   const pickModel = async (id: string) => {
+    setErr(null);
     setModel(id);
     try { localStorage.setItem("vrxl_code_model", id); } catch {}
-    if (status === "ready") await call({ type: "set_model", provider: "verxl", modelId: id });
+    if (status === "ready") {
+      const res = await call({ type: "set_model", provider: "verxl", modelId: id });
+      if (res && res.success === false) {
+        // pi's models.json is fetched at startup; if this model (e.g. newly added route or personal provider)
+        // wasn't in the initial snapshot, reload pi seamlessly in --continue mode to pick it up.
+        if (!chosen.current && native()) {
+          await connect(true, folder, id);
+          return;
+        }
+        setErr(res.error || `${id} isn't loaded on the remote machine yet. Restart the remote agent to pick it up.`);
+      }
+    }
   };
   const pickThink = async (l: string) => { setThink(l); if (status === "ready") await call({ type: "set_thinking_level", level: l }); };
   const newSession = async () => { if (status !== "ready") return; await call({ type: "new_session" }); setItems([]); void loadPast(); };
@@ -478,7 +490,17 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
       </>}
     </div>
   ) : null;
-  const modelName = (models.find((m) => m.id === model) || { name: model || "Choose a model" }).name;
+  const shortModelLabel = (id: string) => {
+    if (!id) return "Choose a model";
+    const found = models.find((m) => m.id === id);
+    if (found) return found.name;
+    if (id.startsWith("byok/")) {
+      const parts = id.split("/");
+      return parts.slice(2).join("/") || id;
+    }
+    return id;
+  };
+  const modelName = shortModelLabel(model);
   const modelSel = (cls: string) => (
     <button type="button" onClick={() => setPicking(true)} className={`${cls} flex items-center gap-1.5 text-left`} aria-label="Model" title="Choose a model">
       <span className="truncate">{modelName}</span><span className="shrink-0 text-[#65737b]">▾</span>
@@ -486,10 +508,7 @@ export const CodeAgent: React.FC<{ token: string | null; models: { id: string; n
   );
   const pickFromBrowser = async (m: CatalogModel) => {
     setPicking(false);
-    if (status === "ready" && !models.some((x) => x.id === m.id)) {
-      setErr(`${m.name} isn't loaded in Code yet. Code loads your models when it starts; restart Code (or the app) to pick it up.`);
-      return;
-    }
+    onRememberModel?.(m);
     await pickModel(m.id);
   };
 

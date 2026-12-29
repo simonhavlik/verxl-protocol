@@ -286,7 +286,7 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
   {
     // TEMPORARY (2026-11-28): Bonsai 2.5 27B test on the Bulbasaur GPU.
     id: "bonsai-2.5-27b",
-    name: "Bonsai 2.5 27B (24K)",
+    name: "Bonsai 2.5 27B (72K)",
     tag: "Bare-Metal Reasoning Test",
     category: "bare-metal",
     promptRate: 0.10,
@@ -295,8 +295,8 @@ export const AVAILABLE_MODELS: ModelConfig[] = [
     specialHoursPromptRate: null,
     specialHoursCompletionRate: null,
     specialHoursDesc: null,
-    context: "65,536 tokens (64K)",
-    contextTokens: 65536,
+    context: "73,728 tokens (72K)",
+    contextTokens: 73728,
     speed: "~33 TPS",
     provider: "Prague node",
     isOfficialBridge: false,
@@ -1624,7 +1624,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     // TEMPORARY (2026-11-30): only the bulbasaur model runs; the composer offers a switch.
     if (isTempDisabled(targetSession.model)) return;
     // routes use the user's own providers, so they need no balance
-    if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model) && targetSession.model !== "bonsai-2.5-27b" && !String(targetSession.model).startsWith("local/")) {
+    if (balanceUsd <= 0.0 && !myRoutes.includes(targetSession.model) && targetSession.model !== "bonsai-2.5-27b" && !String(targetSession.model).startsWith("local/") && !String(targetSession.model).startsWith("byok/")) {
       setShowDepositModal(true);
       return;
     }
@@ -2198,7 +2198,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   if (mode === "code") {
     return (
       <div className="flex h-[100dvh] min-h-0 w-full">
-        <CodeAgent token={authToken} models={modelList.map((m) => ({ id: m.id, name: m.name }))} onChat={() => setMode("chat")}
+        <CodeAgent token={authToken} models={modelList.map((m) => ({ id: m.id, name: m.name }))} onRememberModel={rememberModel} onChat={() => setMode("chat")}
           onSignIn={() => { setMode("chat"); setShowAuthModal(true); }} />
       </div>
     );
@@ -2427,18 +2427,13 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               >
                 <Cpu className="h-3.5 w-3.5 text-[#b8f6dd]" />
                 <span className="max-w-[150px] truncate font-medium sm:max-w-[240px]">
-                  {(modelList.find((m) => m.id === activeSession?.model) || AVAILABLE_MODELS[0]).name}
+                  {(modelList.find((m) => m.id === activeSession?.model)?.name)
+                    || (activeSession?.model?.startsWith("byok/") ? activeSession.model.split("/").slice(2).join("/") : activeSession?.model)
+                    || AVAILABLE_MODELS[0].name}
                   {isTempDisabled(activeSession?.model || "") ? ` · ${TEMP_DISABLED_LABEL}` : ""}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
-
-              {/* Model Dropdown Menu with Search, Filter & Last Used */}
-              {showModelDropdown && (
-                <ModelBrowser mode="modal" token={authToken} value={activeSession?.model} recent={recentModelIds}
-                  onClose={() => setShowModelDropdown(false)}
-                  onPick={(m) => { rememberModel(m); selectModel(m.id); }} />
-              )}
             </div>
           </div>
 
@@ -2530,31 +2525,20 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             <Menu className="w-5 h-5" />
           </button>
           <button type="button" onClick={() => setMode("code")} className="shrink-0 border border-white/15 px-2 py-2 font-mono text-[10px] text-[#b8f6dd]" aria-label="Switch to Code">Code</button>
-          <label className="relative mx-1 flex min-w-0 flex-1 items-center border border-white/15 bg-[#0a0f14] active:border-[#b8f6dd]/60">
-            <span className="pointer-events-none shrink-0 pl-2 text-[11px] text-[#65737b]">Model</span>
-            <select
-              value={activeSession.model}
-              onChange={(e) => selectModel(e.target.value)}
-              className="h-9 min-w-0 flex-1 appearance-none truncate bg-transparent pl-2 pr-7 font-mono text-[12px] font-semibold text-white outline-none"
-              aria-label="Select model"
-            >
-              <optgroup label="Verxl models" className="bg-[#0a0f14] text-white">
-                {AVAILABLE_MODELS.map((m) => (
-                  <option key={m.id} value={m.id} disabled={isTempDisabled(m.id)} className="bg-[#0a0f14] text-white">
-                    {m.name}{isTempDisabled(m.id) ? ` (${TEMP_DISABLED_LABEL})` : ""}
-                  </option>
-                ))}
-              </optgroup>
-              {myRoutes.length > 0 && (
-                <optgroup label="My routes" className="bg-[#0a0f14] text-white">
-                  {myRoutes.map((r) => (
-                    <option key={r} value={r} className="bg-[#0a0f14] text-white">{r}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[#b8f6dd]" aria-hidden="true" />
-          </label>
+          <button
+            type="button"
+            onClick={() => setShowModelDropdown(true)}
+            className="relative mx-1 flex h-9 min-w-0 flex-1 items-center gap-1.5 border border-white/15 bg-[#0a0f14] px-2 text-left active:border-[#b8f6dd]/60"
+            aria-label="Select model"
+          >
+            <span className="shrink-0 text-[11px] text-[#65737b]">Model</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px] font-semibold text-white">
+              {(modelList.find((m) => m.id === activeSession?.model)?.name)
+                || (activeSession?.model?.startsWith("byok/") ? activeSession.model.split("/").slice(2).join("/") : activeSession?.model)
+                || AVAILABLE_MODELS[0].name}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#b8f6dd]" aria-hidden="true" />
+          </button>
           <button
             onClick={() => setShowSettingsModal(true)}
             className="p-2.5 text-[#8b989e] active:scale-95"
@@ -2572,6 +2556,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         </header>
 
         {/* Messages Scroll Area */}
+        {showModelDropdown && (
+          <ModelBrowser mode="modal" token={authToken} value={activeSession?.model} recent={recentModelIds}
+            onClose={() => setShowModelDropdown(false)}
+            onPick={(m) => { rememberModel(m); selectModel(m.id); }} />
+        )}
         <div
           ref={scrollContainerRef}
           onScroll={handleChatScroll}

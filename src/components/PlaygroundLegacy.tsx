@@ -80,11 +80,11 @@ const MODEL_CATALOG: CatalogEntry[] = [
     short: "Bonsai 27B",
     tag: "QWEN BASE · BARE-METAL",
     route: "Prague bare-metal",
-    detail: "64k context · Bonsai 2.5 27B (Qwen3.8-27B base) · GPU host",
+    detail: "72k context · Bonsai 2.5 27B (Qwen3.8-27B base) · GPU host",
     prompt: 0.1,
     completion: 0.3,
     cached: 0.02,
-    context: "64k",
+    context: "72k",
     free: true,
   },
   {
