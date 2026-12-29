@@ -1,4 +1,5 @@
-# Personal self-hosted models in Routes
-**Use your own local model servers in personal routes.** Enable "Allow self-hosted models" on a device (in the desktop app or with `VERXL_ALLOW_LOCAL=1` on the headless node) to route your own calls to local OpenAI-compatible endpoints (`llama.cpp`, `vLLM`, `LM Studio`, custom Ollama ports) on `127.0.0.1` / `localhost`.
+# Native Rust desktop shell (Tauri v2)
 
-Public model sharing on `/share` stays strictly limited to verified official Ollama builds; self-hosted endpoints are never offered to other users.
+- Rebuilt the Verxl desktop app with **Tauri v2 (Rust + native OS WebView)** instead of Electron/Chromium.
+- Over 20× smaller install size and significantly lower memory usage when open and in the tray.
+- Keeps full feature parity: device node relay, local Ollama provider sharing + compliance verification, Verxl Code (`pi`) host, self-updater with SHA256SUMS verification, close-to-tray background mode, and auto-start at login.

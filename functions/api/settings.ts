@@ -76,6 +76,46 @@ export const onRequestPut: PagesFunction<Env> = async ({ request }) => {
     searchKey: typeof body.searchKey === "string" ? body.searchKey.trim().slice(0, 512) : "",
     searchBaseUrl: typeof body.searchBaseUrl === "string" ? body.searchBaseUrl.trim().slice(0, 500) : "",
     searchTool: body.searchTool !== false,
+    ...(body.memory && typeof body.memory === "object"
+      ? {
+          memory: {
+            enabled: Boolean(body.memory.enabled),
+            provider: body.memory.provider === "custom" ? "custom" : "honcho",
+            urls: Array.isArray(body.memory.urls)
+              ? body.memory.urls.map((u: any) => String(u).trim()).filter(Boolean).slice(0, 6)
+              : [],
+            workspace: String(body.memory.workspace || "").trim().slice(0, 64),
+            peer: String(body.memory.peer || "").trim().slice(0, 64),
+            aiPeer: String(body.memory.aiPeer || "").trim().slice(0, 64),
+            apiKey: typeof body.memory.apiKey === "string" ? body.memory.apiKey.trim().slice(0, 512) : "",
+          },
+        }
+      : {}),
+    ...(Array.isArray(body.mcpConnections)
+      ? {
+          mcpConnections: body.mcpConnections
+            .filter((c: any) => c && typeof c.url === "string")
+            .map((c: any) => ({ name: String(c.name || c.url).slice(0, 80), url: String(c.url).slice(0, 500) }))
+            .slice(0, 30),
+        }
+      : {}),
+    ...(Array.isArray(body.schedules)
+      ? {
+          schedules: body.schedules
+            .filter((s: any) => s && typeof s.id === "string" && typeof s.prompt === "string")
+            .map((s: any) => ({
+              id: String(s.id).slice(0, 64),
+              name: String(s.name || s.id).slice(0, 80),
+              every_mins: Math.max(1, Math.min(43200, Number(s.every_mins) || 60)),
+              cwd: String(s.cwd || "").slice(0, 400),
+              prompt: String(s.prompt).slice(0, 4000),
+              model: s.model ? String(s.model).slice(0, 80) : null,
+              enabled: s.enabled !== false,
+              last_run_ms: Number(s.last_run_ms) || 0,
+            }))
+            .slice(0, 50),
+        }
+      : {}),
   };
   try {
     await writeChatSettings(user.id, settings);

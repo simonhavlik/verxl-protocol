@@ -15,10 +15,13 @@ jobs:
         include:
           - name: macOS
             os: macos-15
+            bundles: dmg
           - name: Windows
             os: windows-latest
+            bundles: nsis
           - name: Linux
             os: ubuntu-22.04
+            bundles: appimage
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -28,12 +31,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Install Linux WebKitGTK deps
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libgtk-3-dev
+      - name: Install Tauri CLI
         run: npm install --no-audit --no-fund
-      - name: Build package
-        run: npm run dist -- --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Build Tauri package
+        run: npx tauri build --bundles ${{ matrix.bundles }}
+      - name: Build headless verxl-node (Rust <10MB RAM)
+        if: matrix.name != 'Windows'
+        working-directory: apps/desktop/verxl-node-rs
+        run: cargo build --release
+      - name: Stage normalized desktop artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          V=$(node -p "require('./package.json').version")
+          if [ "${{ matrix.name }}" = "macOS" ]; then
+            SRC=$(find src-tauri/target/release/bundle/dmg -name '*.dmg' | head -n 1)
+            cp "$SRC" "dist/Verxl-${V}-mac-arm64.dmg"
+            cp verxl-node-rs/target/release/verxl-node "dist/Verxl-${V}-node-mac-arm64"
+          elif [ "${{ matrix.name }}" = "Windows" ]; then
+            SRC=$(find src-tauri/target/release/bundle/nsis -name '*.exe' | head -n 1)
+            cp "$SRC" "dist/Verxl-${V}-win-x64.exe"
+          else
+            SRC=$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' | head -n 1)
+            cp "$SRC" "dist/Verxl-${V}-linux-x86_64.AppImage"
+            cp verxl-node-rs/target/release/verxl-node "dist/Verxl-${V}-node-linux-x86_64"
+          fi
+          ls -lh dist/
       - uses: actions/upload-artifact@v4
         with:
           name: verxl-desktop-${{ matrix.name }}
@@ -41,6 +74,7 @@ jobs:
             apps/desktop/dist/*.dmg
             apps/desktop/dist/*.exe
             apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*-node-*
           if-no-files-found: error
 
   android:
@@ -106,7 +140,7 @@ jobs:
           set -euo pipefail
           V="${TAG#v}"
           mkdir out
-          find built -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} out/ \;
+          find built -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' -o -name '*-node-*' \) -exec cp {} out/ \;
           cp built/verxl-android-apk/app-debug.apk "out/Verxl-${V}-android.apk"
           ls -la out
           # stable names too, so verxl.com can always link to releases/latest without editing the site

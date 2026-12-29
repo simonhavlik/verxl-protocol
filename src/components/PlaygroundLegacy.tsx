@@ -80,11 +80,11 @@ const MODEL_CATALOG: CatalogEntry[] = [
     short: "Bonsai 27B",
     tag: "QWEN BASE · BARE-METAL",
     route: "Prague bare-metal",
-    detail: "36k context · Bonsai 2.5 27B (Qwen3.8-27B base) · GPU host",
+    detail: "64k context · Bonsai 2.5 27B (Qwen3.8-27B base) · GPU host",
     prompt: 0.1,
     completion: 0.3,
     cached: 0.02,
-    context: "36k",
+    context: "64k",
     free: true,
   },
   {
@@ -860,7 +860,7 @@ main();`,
           </div>
           <div className="text-[11px] leading-relaxed text-slate-300 space-y-1.5">
             <p>
-              <strong>Deterministic Research Parity:</strong> Verxl Protocol provides decentralized, permissionless inference clearing. This terminal connects directly to our bare-metal Prague cluster (Bulbasaur) serving {/* TEMPORARY (2026-11-30): was <strong>Qwen 3.5 4B Uncensored (64k Context)</strong> */}<strong>Bonsai 2.5 27B (Qwen3.8-27B base, 36k Context)</strong> as-is without corporate guardrail filtering or synthetic alignment penalties, intended for deterministic benchmarking and open research.
+              <strong>Deterministic Research Parity:</strong> Verxl Protocol provides decentralized, permissionless inference clearing. This terminal connects directly to our bare-metal Prague cluster (Bulbasaur) serving {/* TEMPORARY (2026-11-30): was <strong>Qwen 3.5 4B Uncensored (64k Context)</strong> */}<strong>Bonsai 2.5 27B (Qwen3.8-27B base, 64k Context)</strong> as-is without corporate guardrail filtering or synthetic alignment penalties, intended for deterministic benchmarking and open research.
             </p>
             <p className="text-slate-400">
               <strong>Precaution Notice:</strong> If Verxl Protocol receives verified notification of harmful, unlawful, or malicious exploitation violating statutory regulations or network safety standards, node routing guarantees will be revoked and node operators remain subject to automated 10% collateral slashing via Aragon DAO governance (VIP-1). The protocol operates in parity with open-source model repositories (Hugging Face / Apache 2.0).
@@ -1145,7 +1145,7 @@ main();`,
                   <Terminal className="w-8 h-8 opacity-30 text-blue-400" />
                   <p className="text-xs font-mono text-slate-400">
                     {/* TEMPORARY (2026-11-30): was "... to query Qwen 3.5 4B Uncensored (64k Context)." */}
-                    Terminal idle. Press "Execute Bulbasaur Live Stream" to query Bonsai 2.5 27B (36k Context).
+                    Terminal idle. Press "Execute Bulbasaur Live Stream" to query Bonsai 2.5 27B (64k Context).
                   </p>
                 </div>
               ) : null}

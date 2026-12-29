@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Verxl desktop capabilities strictly scoped to https://verxl.com",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://verxl.com/*", "https://verxl.com"]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "dialog:default",
+    "opener:default",
+    "autostart:default"
+  ]
+}
