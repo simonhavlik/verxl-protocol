@@ -1,6 +1,6 @@
 [package]
 name = "verxl-node"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 description = "Ultra-lightweight headless Verxl server node (<10 MB idle RAM, on-demand pi-rust, schedules, Honcho memory)"
 

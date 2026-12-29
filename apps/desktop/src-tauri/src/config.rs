@@ -178,9 +178,57 @@ pub fn save_token(data_dir: &Path, token: &str) {
 }
 
 pub fn load_token(data_dir: &Path) -> String {
-    fs::read_to_string(data_dir.join("token"))
-        .map(|s| s.trim().to_string())
+    if let Ok(s) = fs::read_to_string(data_dir.join("token")) {
+        let t = s.trim().to_string();
+        if !t.is_empty() {
+            return t;
+        }
+    }
+    // Seamless one-time migration from legacy Electron app data dir
+    if let Some(parent) = data_dir.parent() {
+        for legacy in ["verxl-desktop", "Verxl"] {
+            if let Ok(s) = fs::read_to_string(parent.join(legacy).join("token")) {
+                let t = s.trim().to_string();
+                if t.starts_with("vtok_") {
+                    save_token(data_dir, &t);
+                    return t;
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+pub fn save_chat_sig(data_dir: &Path, key_id: &str, sig: &str) {
+    let _ = fs::create_dir_all(data_dir);
+    let f = data_dir.join("chat-sigs.json");
+    let mut map: HashMap<String, String> = fs::read_to_string(&f)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    map.insert(key_id.to_string(), sig.to_string());
+    if let Ok(txt) = serde_json::to_string(&map) {
+        if fs::write(&f, txt).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&f, fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+}
+
+pub fn load_chat_sig(data_dir: &Path, key_id: &str) -> String {
+    let f = data_dir.join("chat-sigs.json");
+    fs::read_to_string(&f)
+        .ok()
+        .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+        .and_then(|m| m.get(key_id).cloned())
         .unwrap_or_default()
+}
+
+pub fn clear_chat_sigs(data_dir: &Path) {
+    let _ = fs::remove_file(data_dir.join("chat-sigs.json"));
 }
 
 pub struct DeviceId {

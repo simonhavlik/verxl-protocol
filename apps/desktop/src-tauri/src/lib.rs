@@ -11,8 +11,9 @@ mod updater;
 use agent::{list_sessions, AgentHost};
 use compliance::Compliance;
 use config::{
-    default_cwd, device_id, device_name, load_settings, load_token, node_platform, now_ms,
-    save_settings, save_token, Settings, SharedModel, ALLOWED_ORIGIN, APP_URL,
+    clear_chat_sigs, default_cwd, device_id, device_name, load_chat_sig, load_settings, load_token,
+    node_platform, now_ms, save_chat_sig, save_settings, save_token, Settings, SharedModel,
+    ALLOWED_ORIGIN, APP_URL,
 };
 use egress::{provider_request, EgressRunner, ProviderReq, ProviderResp};
 use provider::{
@@ -394,6 +395,60 @@ async fn verxl_node_signin(
 }
 
 #[tauri::command]
+async fn verxl_node_signout(
+    window: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+) -> Result<bool, String> {
+    guard_window(&window)?;
+    let _ = std::fs::remove_file(state.data_dir.join("token"));
+    clear_chat_sigs(&state.data_dir);
+    Ok(true)
+}
+
+#[tauri::command]
+async fn verxl_node_saved_token(
+    window: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, String> {
+    guard_window(&window)?;
+    Ok(load_token(&state.data_dir))
+}
+
+#[tauri::command]
+async fn verxl_chat_sig_save(
+    window: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+    key_id: String,
+    sig: String,
+) -> Result<bool, String> {
+    guard_window(&window)?;
+    if !key_id.is_empty() && sig.starts_with("0x") {
+        save_chat_sig(&state.data_dir, &key_id, &sig);
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+async fn verxl_chat_sig_load(
+    window: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+    key_id: String,
+) -> Result<String, String> {
+    guard_window(&window)?;
+    Ok(load_chat_sig(&state.data_dir, &key_id))
+}
+
+#[tauri::command]
+async fn verxl_chat_sig_clear(
+    window: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+) -> Result<bool, String> {
+    guard_window(&window)?;
+    clear_chat_sigs(&state.data_dir);
+    Ok(true)
+}
+
+#[tauri::command]
 async fn verxl_node_info(
     window: WebviewWindow,
     state: State<'_, Arc<AppState>>,
@@ -767,6 +822,11 @@ pub fn run() {
             verxl_update_info,
             verxl_update_check,
             verxl_node_signin,
+            verxl_node_signout,
+            verxl_node_saved_token,
+            verxl_chat_sig_save,
+            verxl_chat_sig_load,
+            verxl_chat_sig_clear,
             verxl_node_info,
             verxl_provider_info,
             verxl_provider_recheck,

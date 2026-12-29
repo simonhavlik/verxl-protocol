@@ -60,11 +60,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const renamedKeys = useRef<Record<string, string>>({});
-  // In the Verxl desktop app: hand the sign-in to the app, so this device can carry the person's routes
-  // (device node) even when Code was never opened. A plain browser has no verxlNative and skips this.
+  const explicitLogout = useRef<boolean>(false);
+  // In the Verxl desktop app: hand the sign-in to the app, and restore a saved desktop token automatically
+  // so the user signs in once and stays signed in across launches and updates.
   useEffect(() => {
     const n = typeof window !== "undefined" ? (window as any).verxlNative?.node : null;
-    if (token && n?.signin) n.signin(token).catch(() => {});
+    if (token && n?.signin) {
+      explicitLogout.current = false;
+      n.signin(token).catch(() => {});
+    } else if (!token && !explicitLogout.current && n?.savedToken) {
+      n.savedToken().then((saved: string) => {
+        if (typeof saved === "string" && saved.startsWith("vtok_")) {
+          localStorage.setItem("vrxl_auth_token", saved);
+          setToken(saved);
+        }
+      }).catch(() => {});
+    }
   }, [token]);
 
   const normalizeUser = (rawUser: any): UserProfile | null => {
@@ -260,7 +271,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    explicitLogout.current = true;
     void resetMetaMaskSdk();
+    try {
+      void (window as any).verxlNative?.node?.signout?.();
+    } catch {}
     if (typeof window !== "undefined") {
       localStorage.removeItem("vrxl_auth_token");
       localStorage.removeItem("vrxl_custom_api_key");

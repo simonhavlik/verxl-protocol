@@ -59,10 +59,35 @@ export const hasWalletProvider = (): boolean =>
 export const clearChatKeyCache = (): void => {
   KEY_CACHE.clear();
   void clearPersistedChatKeys();
+  try {
+    void (window as any).verxlNative?.node?.clearChatSigs?.();
+  } catch {}
 };
 
 export const getCachedChatKey = (wallet: string, userId: string): CryptoKey | null =>
   KEY_CACHE.get(`${wallet.toLowerCase()}:${userId}`) || null;
+
+async function keyFromSignature(signature: string, userId: string): Promise<CryptoKey> {
+  const ikm = await crypto.subtle.importKey(
+    "raw",
+    hexToBytes(signature),
+    "HKDF",
+    false,
+    ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: encoder.encode("verxl-chat-v1"),
+      info: encoder.encode(userId),
+    },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
 
 export async function deriveChatKey(wallet: string, userId: string): Promise<CryptoKey> {
   const cacheId = `${wallet.toLowerCase()}:${userId}`;
@@ -74,7 +99,13 @@ export async function deriveChatKey(wallet: string, userId: string): Promise<Cry
     throw new Error("MetaMask is not available in this browser.");
   }
 
-  const accounts = await provider.request({ method: "eth_requestAccounts" });
+  let accounts: any = null;
+  try {
+    accounts = await provider.request({ method: "eth_accounts" });
+  } catch {}
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    accounts = await provider.request({ method: "eth_requestAccounts" });
+  }
   if (
     Array.isArray(accounts) &&
     accounts.length > 0 &&
@@ -100,43 +131,27 @@ export async function deriveChatKey(wallet: string, userId: string): Promise<Cry
     throw new Error("Wallet signature was rejected or malformed.");
   }
 
-  const ikm = await crypto.subtle.importKey(
-    "raw",
-    hexToBytes(signature),
-    "HKDF",
-    false,
-    ["deriveKey"]
-  );
-
-  const key = await crypto.subtle.deriveKey(
-    {
-      name: "HKDF",
-      hash: "SHA-256",
-      salt: encoder.encode("verxl-chat-v1"),
-      info: encoder.encode(userId),
-    },
-    ikm,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"]
-  );
+  const key = await keyFromSignature(signature, userId);
 
   KEY_CACHE.set(cacheId, key);
   await persistChatKey(wallet, userId, key);
+  try {
+    await (window as any).verxlNative?.node?.saveChatSig?.(cacheId, signature);
+  } catch {}
   return key;
 }
 
 const gzip = async (bytes: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(
     await new Response(
-      new Blob([bytes.buffer as ArrayBuffer]).stream().pipeThrough(new CompressionStream("gzip"))
+      new Blob([bytes as any]).stream().pipeThrough(new CompressionStream("gzip"))
     ).arrayBuffer()
   );
 
 const gunzip = async (bytes: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(
     await new Response(
-      new Blob([bytes.buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream("gzip"))
+      new Blob([bytes as any]).stream().pipeThrough(new DecompressionStream("gzip"))
     ).arrayBuffer()
   );
 
@@ -210,11 +225,12 @@ export async function persistChatKey(wallet: string, userId: string, key: Crypto
 }
 
 export async function getPersistedChatKey(wallet: string, userId: string): Promise<CryptoKey | null> {
+  const id = keyId(wallet, userId);
   try {
     const db = await openKeyDb();
-    return await new Promise<CryptoKey | null>((resolve, reject) => {
+    const idbKey = await new Promise<CryptoKey | null>((resolve, reject) => {
       const tx = db.transaction(KEY_STORE, "readonly");
-      const req = tx.objectStore(KEY_STORE).get(keyId(wallet, userId));
+      const req = tx.objectStore(KEY_STORE).get(id);
       req.onsuccess = () => {
         const value = req.result;
         resolve(value instanceof CryptoKey ? value : null);
@@ -222,10 +238,21 @@ export async function getPersistedChatKey(wallet: string, userId: string): Promi
       req.onerror = () => reject(req.error || new Error("Could not read chat key."));
       tx.oncomplete = () => db.close();
     });
+    if (idbKey) return idbKey;
   } catch (err) {
     console.warn("Chat key cache unavailable:", err);
-    return null;
   }
+  // Desktop app fallback: derive from local 0600 signature file so WKWebView/update never re-prompts
+  try {
+    const sig: string = await (window as any).verxlNative?.node?.loadChatSig?.(id);
+    if (typeof sig === "string" && /^0x[0-9a-fA-F]{130}$/.test(sig)) {
+      const key = await keyFromSignature(sig, userId);
+      KEY_CACHE.set(id, key);
+      void persistChatKey(wallet, userId, key);
+      return key;
+    }
+  } catch {}
+  return null;
 }
 
 export async function clearPersistedChatKeys(): Promise<void> {

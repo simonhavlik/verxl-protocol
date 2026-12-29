@@ -31,6 +31,11 @@
     request: (req) => invoke("verxl_provider_request", { req }),
     node: {
       signin: (token) => invoke("verxl_node_signin", { token: String(token || "") }),
+      signout: () => invoke("verxl_node_signout"),
+      savedToken: () => invoke("verxl_node_saved_token"),
+      saveChatSig: (keyId, sig) => invoke("verxl_chat_sig_save", { keyId: String(keyId || ""), sig: String(sig || "") }),
+      loadChatSig: (keyId) => invoke("verxl_chat_sig_load", { keyId: String(keyId || "") }),
+      clearChatSigs: () => invoke("verxl_chat_sig_clear"),
       info: () => invoke("verxl_node_info"),
     },
     provider: {
