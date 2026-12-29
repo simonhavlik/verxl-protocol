@@ -601,6 +601,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     return s.model || cachedFirst || (p.preset === "local" || isLocalBaseUrl(p.base_url) || p.preset === "custom" ? "default" : "");
   };
 
+  const runRoute = async (): Promise<Response> => {
   for (const [idx, { s }] of ordered.entries()) {
     const p = byId.get(s.provider_id);
     if (!p || p.disabled) continue;
@@ -663,8 +664,10 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     }
     const t0 = Date.now();
     const ctrl = new AbortController();
-    // the last step has nothing to fall back to, so it may take as long as it needs
-    const timer = idx < ordered.length - 1 ? setTimeout(() => ctrl.abort(), timeoutMs) : undefined;
+    // the last step has nothing to fall back to, so it may take as long as it needs;
+    // Bonsai reads long prompts + thinks on a single local GPU, so allow up to 10 min (keepalive prevents CF 524).
+    const stepTimeoutMs = /bonsai/i.test(stepModel) ? Math.max(timeoutMs, 600_000) : timeoutMs;
+    const timer = idx < ordered.length - 1 ? setTimeout(() => ctrl.abort(), stepTimeoutMs) : undefined;
     if (p.preset === "chatgpt") {
       try {
         let tokens = JSON.parse((await decryptSecret(env, p.api_key_enc)) || "{}") as ChatGPTTokens;
@@ -758,7 +761,6 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         upstream = sent.res;
         via = sent.via;
       }
-      if (!stream) clearTimeout(timer);
       const ms = Date.now() - t0;
       if (!upstream.ok) {
         clearTimeout(timer);
@@ -798,6 +800,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       }
       // Non-streaming: make sure there is an answer before committing to this provider.
       const text = await upstream.text();
+      clearTimeout(timer);
       let ok = false;
       try {
         const j = JSON.parse(text);
@@ -806,8 +809,9 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       } catch { ok = false; }
       const total = Date.now() - t0;
       if (!ok) {
-        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "bad_answer", status: 200, latencyMs: total, detail: text.slice(0, 160) });
-        tried.push(`${label} (empty answer)`);
+        const bodyOutcome = outcomeOf(400, text) === "too_long" ? "too_long" : "bad_answer";
+        log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: bodyOutcome, status: 200, latencyMs: total, detail: text.slice(0, 160) });
+        tried.push(`${label} (${bodyOutcome === "too_long" ? "too long for model context" : "empty answer"})`);
         continue;
       }
       log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: s.model, outcome: "ok", status: 200, latencyMs: total, detail: via ? `via ${via}` : null });
@@ -824,6 +828,63 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: null, model: null, outcome: "exhausted", detail: tried.join("; ") });
   flush();
   return new Response(JSON.stringify({ error: { message: `Could not reach ${profile}: ${tried.join("; ") || "none available"}.`, type: "route_exhausted", tried } }), { status: 503, headers: JSON_HEADERS });
+  };
+
+  // Cloudflare drops any response that sends zero bytes for ~100-120s (HTTP 524).
+  // Fast calls (<45s) return the exact upstream Response untouched; slower calls (e.g. Bonsai
+  // reading long prompts or thinking for 2+ minutes) commit a 200 stream and send valid keepalive
+  // bytes every 15s (leading JSON spaces or SSE comments) while the route loop keeps running and
+  // falling through normally.
+  const routePromise = runRoute();
+  let kaTimer: ReturnType<typeof setTimeout> | undefined;
+  const raced = await Promise.race([
+    routePromise.then((res) => ({ kind: "res" as const, res })),
+    new Promise<{ kind: "keepalive" }>((resolve) => { kaTimer = setTimeout(() => resolve({ kind: "keepalive" }), 45_000); }),
+  ]);
+  if (raced.kind === "res") {
+    clearTimeout(kaTimer);
+    return raced.res;
+  }
+  const enc = new TextEncoder();
+  const filler = enc.encode(stream ? ": keepalive\n\n" : " ");
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  writer.write(filler).catch(() => {});
+  const pulse = setInterval(() => { writer.write(filler).catch(() => {}); }, 15_000);
+  context.waitUntil((async () => {
+    try {
+      const res = await routePromise;
+      clearInterval(pulse);
+      if (stream && res.ok && res.body && (res.headers.get("Content-Type") || "").includes("event-stream")) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          await writer.write(value);
+        }
+      } else {
+        const txt = await res.text();
+        await writer.write(enc.encode(stream ? `data: ${txt.replace(/\r?\n/g, " ")}\n\ndata: [DONE]\n\n` : txt));
+      }
+    } catch (e: any) {
+      clearInterval(pulse);
+      const errJson = JSON.stringify({ error: { message: String(e?.message || "Route failed."), type: "route_error" } });
+      await writer.write(enc.encode(stream ? `data: ${errJson}\n\ndata: [DONE]\n\n` : errJson)).catch(() => {});
+    } finally {
+      clearInterval(pulse);
+      await writer.close().catch(() => {});
+    }
+  })());
+  return new Response(readable, {
+    status: 200,
+    headers: {
+      "Content-Type": stream ? "text/event-stream" : "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "X-Verxl-Served-By, X-Verxl-Route",
+      "X-Verxl-Route": profile,
+      "Cache-Control": "no-cache",
+    },
+  });
 }
 
 // ---------------------------------------------------------------- stats
