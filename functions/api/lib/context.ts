@@ -20,9 +20,11 @@ export function contextOf(model: string, reported?: number | null): number {
 
 export const fmtCtx = (n: number) => (n >= 1000000 ? `${Math.round(n / 100000) / 10}M` : `${Math.round(n / 1000)}k`);
 
-/** The context a route offers: its cap, or the first step's model, never more than the cap. */
+/** The context a route offers: its cap, or the largest context window among its steps (since prompts that exceed a smaller step skip to larger steps). */
 export function routeContext(steps: { model?: string }[], settings: { ctx_cap?: number } = {}, reported: Record<string, number> = {}): number {
-  const first = steps && steps[0] ? contextOf(String(steps[0].model || ""), reported[String(steps[0].model || "")]) : 128000;
+  const maxStep = steps && steps.length
+    ? Math.max(...steps.map((s) => contextOf(String(s?.model || ""), reported[String(s?.model || "")])))
+    : 128000;
   const cap = Number(settings.ctx_cap) || 0;
-  return cap > 0 ? Math.min(cap, first) : first;
+  return cap > 0 ? Math.min(cap, maxStep) : maxStep;
 }

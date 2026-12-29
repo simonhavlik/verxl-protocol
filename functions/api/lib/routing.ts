@@ -13,6 +13,7 @@
 // with that user's own credentials and runs it from the browser or the Verxl desktop/Android app.
 
 import { SUMMARY_PROMPT, fitContext } from "./compact";
+import { contextOf, fmtCtx } from "./context";
 import { queryPg, execPg } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
 import { thinkFor, withoutThink } from "./think";
@@ -413,15 +414,15 @@ async function recentEvents(userId: string): Promise<Recent[]> {
   return queryPg<Recent>(
     `SELECT provider_id, model, outcome, latency_ms, EXTRACT(EPOCH FROM now() - created_at)::int AS age_s
        FROM routing_events
-      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted')
+      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','too_long')
       ORDER BY created_at DESC LIMIT 3000`,
     [userId],
   );
 }
 
 function healthOf(recent: Recent[], providerId: string, model: string, slowS: number): "" | "slow" | "degraded" {
-  // "busy" is not a fault (the model is just occupied), so it never counts against health
-  const mine = recent.filter((e) => e.provider_id === providerId && e.model === model && e.age_s < 1800 && e.outcome !== "busy").slice(0, 12);
+  // "busy" and "too_long" are not faults of the model, so they never count against health
+  const mine = recent.filter((e) => e.provider_id === providerId && e.model === model && e.age_s < 1800 && e.outcome !== "busy" && e.outcome !== "too_long").slice(0, 12);
   const fails = mine.filter((e) => e.outcome !== "ok").length;
   if (mine.length >= 3 && fails / mine.length >= 0.6) return "degraded";
   const oks = mine.filter((e) => e.outcome === "ok").slice(0, 5).map((e) => (e.latency_ms || 0) / 1000).sort((a, b) => a - b);
@@ -432,7 +433,7 @@ function healthOf(recent: Recent[], providerId: string, model: string, slowS: nu
 function capReason(recent: Recent[], p: ProviderRow): string | null {
   const mine = recent.filter((e) => e.provider_id === p.id);
   const last429 = mine.find((e) => e.outcome === "rate_limited");
-  const counted = mine.filter((e) => e.outcome !== "busy");
+  const counted = mine.filter((e) => e.outcome !== "busy" && e.outcome !== "too_long");
   if (last429 && last429.age_s < COOLDOWN_AFTER_429_S) return "cooling down after a rate limit";
   if (p.per_min && counted.filter((e) => e.age_s < 60).length >= p.per_min) return "minute cap";
   if (p.per_hour && counted.filter((e) => e.age_s < 3600).length >= p.per_hour) return "hour cap";
@@ -457,6 +458,7 @@ export async function logEvent(e: {
 
 function outcomeOf(status: number, detail = ""): string {
   if (status === 503 && /"(type|code)":\s*"busy"/.test(detail)) return "busy";
+  if ((status === 400 || status === 413) && /context.{0,30}(length|window|limit|size|exceed)|maximum context|too long|n_ctx|token.{0,20}(limit|exceed)|input.{0,20}too large/i.test(detail)) return "too_long";
   if (status === 429) return "rate_limited";
   if (status === 401 || status === 402 || status === 403) return "refused";
   if (status === 404) return "gone";
@@ -583,13 +585,47 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
   const flush = () => context.waitUntil(Promise.all(pending));
   const tried: string[] = [];
 
+  // Rough prompt token count (~3.5 chars/token conservative so we skip a too-small model before wasting a 400)
+  const estPromptTokens = Math.ceil(
+    (JSON.stringify(body?.messages || []).length + (body?.tools ? JSON.stringify(body.tools).length : 0)) / 3.5,
+  );
+  const reportedCtxFor = (p: ProviderRow | undefined, modelId: string): number | null => {
+    const list = p?.last_test?.models;
+    if (!Array.isArray(list)) return null;
+    const hit = list.find((m: any) => String(m?.id || "") === modelId && Number(m?.ctx) > 0);
+    return hit ? Number(hit.ctx) : null;
+  };
+  const stepCtxOf = (p: ProviderRow | undefined, modelId: string) => contextOf(modelId, reportedCtxFor(p, modelId));
+  const resolveStepModel = (p: ProviderRow, s: Step) => {
+    const cachedFirst = Array.isArray(p.last_test?.cached_models) && p.last_test.cached_models.length ? String(p.last_test.cached_models[0]) : "";
+    return s.model || cachedFirst || (p.preset === "local" || isLocalBaseUrl(p.base_url) || p.preset === "custom" ? "default" : "");
+  };
+
   for (const [idx, { s }] of ordered.entries()) {
     const p = byId.get(s.provider_id);
     if (!p || p.disabled) continue;
-    const cachedFirst = Array.isArray(p.last_test?.cached_models) && p.last_test.cached_models.length ? String(p.last_test.cached_models[0]) : "";
-    const stepModel = s.model || cachedFirst || (p.preset === "local" || isLocalBaseUrl(p.base_url) || p.preset === "custom" ? "default" : "");
+    const stepModel = resolveStepModel(p, s);
     const label = `${p.name}:${stepModel || "default"}`;
     if (handled.has(`${p.id}:${stepModel}`)) continue;   // the app already tried this step itself
+
+    // Context-aware fallthrough: if the prompt won't fit this step's context window (leaving room for output)
+    // and a later active step in the route has a larger window, skip straight to the larger model with zero compaction loss.
+    const stepCtx = stepCtxOf(p, stepModel);
+    const reserveOut = Math.min(Number(body?.max_tokens || body?.max_completion_tokens) || 4096, Math.floor(stepCtx * 0.3));
+    const stepBudget = Math.floor(stepCtx * 0.9) - reserveOut;
+    const hasLargerLaterStep = ordered.slice(idx + 1).some(({ s: ns }) => {
+      const np = byId.get(ns.provider_id);
+      if (!np || np.disabled) return false;
+      const nm = resolveStepModel(np, ns);
+      if (handled.has(`${np.id}:${nm}`)) return false;
+      return stepCtxOf(np, nm) > stepCtx;
+    });
+    if (estPromptTokens > stepBudget && hasLargerLaterStep) {
+      const why = `prompt ~${fmtCtx(estPromptTokens)} exceeds ${fmtCtx(stepCtx)} context; using larger step`;
+      log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "skip", detail: why });
+      tried.push(`${label} (${why})`);
+      continue;
+    }
     // App-only steps (ChatGPT for most people) used to need the Verxl app itself as the caller. With device nodes on,
     // they first go through one of the person's devices; only when none can, the old app-only handling applies.
     const appOnlyStep = appOnly.set.has(p.preset);
@@ -666,7 +702,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       } catch (err: any) {
         clearTimeout(timer);
         const status = err instanceof ChatGPTError ? err.status : 0;
-        const outcome = status ? outcomeOf(status) : err?.name === "AbortError" ? "timeout" : "error";
+        const outcome = status ? outcomeOf(status, String(err?.message || "")) : err?.name === "AbortError" ? "timeout" : "error";
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome, status: status || null, latencyMs: Date.now() - t0, detail: String(err?.message || err).slice(0, 160) });
         tried.push(`${label} (${outcome})`);
         continue;
@@ -728,9 +764,13 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
         clearTimeout(timer);
         const rawErr = (await upstream.text().catch(() => "")).slice(0, 200);
         const detail = ((via ? `via ${via}: ` : "") + rawErr).slice(0, 160);
-        const outcome = outcomeOf(upstream.status, detail);
+        const outcome = outcomeOf(upstream.status, rawErr);
         log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome, status: upstream.status, latencyMs: ms, detail });
-        const offlineHint = /fetch failed|ECONNREFUSED|no device|self-hosted/i.test(rawErr) ? "offline / not running on device" : outcome === "busy" ? "busy" : `HTTP ${upstream.status}`;
+        const offlineHint = /fetch failed|ECONNREFUSED|no device|self-hosted/i.test(rawErr)
+          ? "offline / not running on device"
+          : outcome === "busy" ? "busy"
+          : outcome === "too_long" ? "too long for model context"
+          : `HTTP ${upstream.status}`;
         tried.push(`${label} (${offlineHint})`);
         continue;
       }
@@ -793,7 +833,7 @@ export async function routingStats(userId: string, hours: number) {
   const [models, providers, apps, profiles, timeline, recentFails] = await Promise.all([
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, e.model,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted')) AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
@@ -802,25 +842,25 @@ export async function routingStats(userId: string, hours: number) {
               count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
               count(*) FILTER (WHERE outcome = 'busy') AS busy,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 hour') AS hits_1h,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS hits_1h,
               round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
               percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
               percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
               max(e.created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
-              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted')) AS last_fail
+              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS last_fail
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3 ORDER BY attempts DESC`, params),
     queryPg(
       `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, p.preset, p.per_min, p.per_hour, p.per_day,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted')) AS attempts,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
               count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
               count(*) FILTER (WHERE outcome = 'refused') AS refused,
               count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 minute') AS used_min,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 hour') AS used_hour,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted') AND e.created_at > now() - interval '1 day') AS used_day
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 minute') AS used_min,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS used_hour,
+              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 day') AS used_day
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
         GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`, params),
@@ -839,21 +879,21 @@ export async function routingStats(userId: string, hours: number) {
     queryPg(
       `SELECT date_trunc('hour', e.created_at) AS hour, COALESCE(p.name, e.provider_id, 'none') AS provider,
               count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted')) AS failed
+              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS failed
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
         WHERE e.user_id = $1 AND e.created_at > now() - $2::interval
         GROUP BY 1, 2 ORDER BY 1`, params),
     queryPg(
       `SELECT e.created_at, COALESCE(p.name, e.provider_id) AS provider, e.model, e.outcome, e.status_code, e.detail, e.app, e.profile
          FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted')
+        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')
         ORDER BY e.created_at DESC LIMIT 30`, params),
   ]);
   // Day-by-day history for the whole period (hourly buckets are only useful for a day or two).
   const daily = await queryPg(
     `SELECT date_trunc('day', created_at) AS day,
             count(*) FILTER (WHERE outcome = 'ok') AS ok,
-            count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','busy')) AS failed
+            count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','busy','too_long')) AS failed
        FROM routing_events WHERE user_id = $1 AND created_at > now() - $2::interval AND provider_id IS NOT NULL
       GROUP BY 1 ORDER BY 1`, params);
   // Last few attempts per model, newest first: a model whose recent tries all failed is flagged even
@@ -865,7 +905,7 @@ export async function routingStats(userId: string, hours: number) {
                     row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS n
                FROM routing_events
               WHERE user_id = $1 AND provider_id IS NOT NULL AND created_at > now() - interval '30 days'
-                AND outcome NOT IN ('skip','handoff','retry','compacted','busy')) t
+                AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')) t
       WHERE n <= 5 GROUP BY 1, 2`, [userId]);
   const tries = new Map(lastTries.map((r) => [`${r.provider_id}|${r.model}`, r]));
   for (const m of models as any[]) {
