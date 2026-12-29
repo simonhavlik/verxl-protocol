@@ -58,7 +58,7 @@ To the fullest extent permissible under Czech law, the Academic Collaborators wa
 Party A (Šimon Havlík) has provided 100.0% of all capital, hardware infrastructure, and operational financing for the project, including:
 - managed PostgreSQL 17 telemetry (Cloudflare Hyperdrive);
 - Bulbasaur Prague bare-metal Vulkan GPU cluster;
-- Oracle Cloud Diglett VM (OMP and Honcho machine memory daemon);
+- managed orchestration and telemetry infrastructure;
 - Cloudflare Workers edge proxy routing and domain registrations (`verxl.com`);
 - Web3 development RPCs (Alchemy Ethereum Sepolia & Arbitrum One nodes).
 

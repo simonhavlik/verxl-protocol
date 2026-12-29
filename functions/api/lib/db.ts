@@ -8,7 +8,7 @@ if (types && typeof types.setTypeParser === "function") {
   types.setTypeParser(20, (val: string) => (val === null ? 0 : parseInt(val, 10)));
 }
 
-// Charizard PostgreSQL Configuration (strictly isolated to 'verxl' schema)
+// PostgreSQL Configuration (strictly isolated to 'verxl' schema)
 // Used across Verxl Protocol for non-custodial user balances, api keys, deposits, and usage records.
 let _env: any = null;
 
@@ -38,7 +38,7 @@ export function createPgClient(connStr?: string): pg.Client {
 }
 
 /**
- * Execute a query against Charizard PostgreSQL in schema 'verxl'.
+ * Execute a query against PostgreSQL in schema 'verxl'.
  * Ensures zero interference with any 'public.*' tables used by other apps.
  */
 export async function queryPg<T = any>(
@@ -62,7 +62,7 @@ export async function queryPg<T = any>(
 }
 
 /**
- * Execute a mutation query (INSERT, UPDATE, DELETE) against Charizard PostgreSQL.
+ * Execute a mutation query (INSERT, UPDATE, DELETE) against PostgreSQL.
  */
 export async function execPg(
   sql: string,
@@ -125,7 +125,7 @@ export function normalizeSqlForPostgres(sql: string): string {
 
 /**
  * Clean, drop-in replacement for the old Cloudflare D1 interface.
- * Strictly executes on Charizard PostgreSQL (schema: verxl) with zero SQLite / D1 overhead.
+ * Strictly executes on PostgreSQL (schema: verxl) with zero SQLite / D1 overhead.
  */
 export const db = {
   prepare(sql: string) {

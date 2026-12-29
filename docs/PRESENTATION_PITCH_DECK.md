@@ -55,7 +55,7 @@
 * **Slide Title:** **What is your role in the project?**
 * **Team Responsibilities & Division of Labor (Founding Trio · VŠE Praha):**
   * **Šimon Havlík — Project Lead & Head Developer (Lead Protocol Architect):**
-    * End-to-end technical system architecture: Aragon OSx DAO deployment on Sepolia, `VerxlStakingRegistry.sol` smart contract, Cloudflare edge proxy (`verxl.com/v1`), Charizard VPS socat tunnel, Arbitrum USDC escrow settlement, and deterministic consensus probing.
+    * End-to-end technical system architecture: Aragon OSx DAO deployment on Sepolia, `VerxlStakingRegistry.sol` smart contract, Cloudflare edge proxy (`verxl.com/v1`), managed PostgreSQL telemetry, Arbitrum USDC escrow settlement, and deterministic consensus probing.
   * **Daniel Kolárovský — Quality Assurance & Process Verification Lead:**
     * Directs protocol quality control frameworks, independent process audit verification, empirical SLA benchmarking across European GPU providers, and deterministic TTFT testing.
   * **Miroslava Valová — Regulatory Compliance & Market Strategy Lead:**
@@ -118,6 +118,6 @@
   * **Gateway & Web:** `https://verxl.com`
   * **Aragon DAO on Sepolia:** `app.aragon.org/#/daos/sepolia/verxl-dao.dao.eth`
   * **GitHub Repository:** `github.com/simonhavlik/verxl-protocol`
-  * **Contact:** Šimon Havlík (Team Leader) | VŠE Student Email: `havs04@vse.cz`
+  * **Contact:** Šimon Havlík (Team Leader) | Email: `me@simonhavlik.com`
 * **Q&A Transition:** *"We are ready for your questions, feedback, and peer evaluations!"*
 * **Visual Elements:** VŠE FIR Logo, Verxl DAO Square Logo, and QR code to project repository and live Sepolia DAO.

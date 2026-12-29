@@ -1,6 +1,6 @@
 -- Add LiteRouter (free tier) as a provider in verxl's dynamic model catalog.
 -- Models appear in /v1/models and route through findCatalogModel() -> providers.base_url.
--- Run on charizard:  sudo -u postgres psql -d kiam -f 2026-11-28_add_literouter_provider.sql
+-- Run against PostgreSQL: psql "$DATABASE_URL" -f 2026-11-28_add_literouter_provider.sql
 -- NOTE: LiteRouter free tier = 200 requests/hour, 600 per 4 h, 1 concurrent, 7 s cooldown,
 --       shared by EVERY verxl caller using this row. Context measured 2026-11-27: ≥128k tokens, no summarization.
 -- Replace <LITEROUTER_API_KEY> before running (kept out of git on purpose).

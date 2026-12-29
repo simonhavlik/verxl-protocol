@@ -88,7 +88,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const id = `otp_${crypto.randomUUID()}`;
   const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
-  // Insert code into Charizard PostgreSQL (schema: verxl)
+  // Insert code into PostgreSQL (schema: verxl)
   try {
     await db.prepare(
       "INSERT INTO auth_codes (id, email, code, expires_at, used, created_at) VALUES (?, ?, ?, ?, 0, CURRENT_TIMESTAMP)"

@@ -33,7 +33,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
   const now = Date.now();
 
-  // 1. Verify code in Charizard PostgreSQL (schema: verxl)
+  // 1. Verify code in PostgreSQL (schema: verxl)
   const codeRow = await db.prepare(
     "SELECT id, expires_at FROM auth_codes WHERE email = ? AND code = ? AND used = 0 ORDER BY created_at DESC LIMIT 1"
   )

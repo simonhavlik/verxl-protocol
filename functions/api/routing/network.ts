@@ -22,7 +22,7 @@ export const onRequestGet: PagesFunction = async ({ request, env }) => {
     });
     if (!r.ok) throw new Error(`node1 answered HTTP ${r.status}`);
     const s: any = await r.json();
-    // Keep only what the console shows; drop app names' raw request lists and Honcho internals.
+    // Keep only what the console shows; drop app names' raw request lists and internal telemetry.
     return new Response(JSON.stringify({
       updated: s.updated, hours: s.hours,
       models: (s.models || []).map((m: any) => ({

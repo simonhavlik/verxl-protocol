@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/auth/set-password
-// Set or update cryptographic password for authenticated Verxl user (PostgreSQL on Charizard, verxl.users)
+// Set or update cryptographic password for authenticated Verxl user (PostgreSQL, verxl.users)
 
 import { CORS_HEADERS, hashPassword, verifySessionToken } from "../lib/auth";
 import { db } from "../lib/db";
@@ -52,7 +52,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message: "Password configured successfully. Stored in Charizard PostgreSQL.",
+        message: "Password configured successfully.",
         has_password: true,
       }),
       { status: 200, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }

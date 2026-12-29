@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/auth/2fa/enable
-// Confirm 6-digit TOTP code and permanently activate 2FA in verxl.users (Charizard PostgreSQL)
+// Confirm 6-digit TOTP code and permanently activate 2FA in verxl.users (PostgreSQL)
 
 import { CORS_HEADERS, verifySessionToken } from "../../lib/auth";
 import { db } from "../../lib/db";
@@ -63,7 +63,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    // Mark 2FA enabled in Charizard PostgreSQL
+    // Mark 2FA enabled in PostgreSQL
     await db.prepare(
       "UPDATE users SET two_factor_enabled = true, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
     )
@@ -80,7 +80,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message: "Two-Factor Authentication (2FA) successfully enabled and secured with Charizard PostgreSQL.",
+        message: "Two-Factor Authentication (2FA) successfully enabled.",
         two_factor_enabled: true,
         recovery_codes: recoveryCodes,
       }),

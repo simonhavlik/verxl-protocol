@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/auth/login-password
-// Authenticate user with Email + Cryptographic Password (verxl.users on Charizard PostgreSQL)
+// Authenticate user with Email + Cryptographic Password (verxl.users in PostgreSQL)
 // If 2FA is active, challenges for TOTP token or recovery code
 
 import { CORS_HEADERS, signChallengeToken, signSessionToken, verifyPassword } from "../lib/auth";

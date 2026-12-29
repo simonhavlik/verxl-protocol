@@ -1,5 +1,5 @@
 // Cloudflare Pages Function: /api/governance/proposals
-// Live Aragon OSx DAO proposals persisted in Charizard PostgreSQL (verxl.proposals & verxl.votes)
+// Live Aragon OSx DAO proposals persisted in PostgreSQL (verxl.proposals & verxl.votes)
 
 interface Env {}
 
@@ -70,7 +70,7 @@ const PROPOSALS_DATA: Proposal[] = [
     proposalIndex: 2,
     title: "Onboard Prague Bare-Metal Bulbasaur Node (Qwen 3.5 4B) & Route 50 bps Protocol Fee",
     description:
-      "Formally ratify Prague bare-metal cluster Bulbasaur (node1.verxl.com:11434, Qwen 2.5/3.5 Coder 4B) into the decentralized provider registry with 50 bps routing fee directed to Aragon OSx DAO treasury vault.",
+      "Formally ratify Prague bare-metal cluster Bulbasaur (node1.verxl.com, Qwen 2.5/3.5 Coder 4B) into the decentralized provider registry with 50 bps routing fee directed to Aragon OSx DAO treasury vault.",
     creator: "0x14f16b208Fcb3cf56E74B0eA4EaC4f1816eE742b",
     creatorName: "Šimon Havlík (Project Lead & Head Developer)",
     status: "PASSED",

@@ -48,7 +48,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const otpauthUrl = generateOtpAuthUrl(user.email, secret);
     const recoveryCodes = generateRecoveryCodes(8);
 
-    // Save temporary secret and recovery codes to user record in Charizard PostgreSQL
+    // Save temporary secret and recovery codes to user record in PostgreSQL
     // (Notice: two_factor_enabled remains false until confirmed with a valid 6-digit code)
     await db.prepare(
       "UPDATE users SET two_factor_secret = ?, recovery_codes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
