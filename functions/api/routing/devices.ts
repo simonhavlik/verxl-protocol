@@ -8,9 +8,9 @@ const json = (data: unknown, status = 200) =>
 
 export const onRequestOptions: PagesFunction = async () => new Response(null, { status: 204, headers: CORS_HEADERS });
 
-async function view(env: any, userId: string, forget?: string) {
+async function view(env: any, userId: string, forget?: string, overrideSettings?: ReturnType<typeof cleanNodeSettings>) {
   const [settings, dev] = await Promise.all([
-    nodeSettings(userId),
+    overrideSettings ? Promise.resolve(overrideSettings) : nodeSettings(userId),
     relayDevices(env, userId, forget).catch(() => ({ sticky: null, devices: [], unavailable: true })),
   ]);
   return { settings, ...dev };
@@ -31,7 +31,7 @@ export const onRequestPut: PagesFunction = async ({ request, env }) => {
   const body: any = await request.json().catch(() => ({}));
   const next = cleanNodeSettings({ ...(await nodeSettings(caller.userId)), ...body });
   await saveNodeSettings(caller.userId, next);
-  return json(await view(env, caller.userId));
+  return json(await view(env, caller.userId, undefined, next));
 };
 
 export const onRequestDelete: PagesFunction = async ({ request, env }) => {

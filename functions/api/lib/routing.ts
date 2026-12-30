@@ -665,8 +665,10 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
     const t0 = Date.now();
     const ctrl = new AbortController();
     // the last step has nothing to fall back to, so it may take as long as it needs;
-    // Bonsai reads long prompts + thinks on a single local GPU, so allow up to 10 min (keepalive prevents CF 524).
-    const stepTimeoutMs = /bonsai/i.test(stepModel) ? Math.max(timeoutMs, 600_000) : timeoutMs;
+    // Bonsai & Gemini thinking models can take >2 min on large prompts (keepalive prevents CF 524).
+    const stepTimeoutMs = /bonsai/i.test(stepModel) ? Math.max(timeoutMs, 600_000)
+      : /gemini-(4|3\.1-pro)/i.test(stepModel) ? Math.max(timeoutMs, 300_000)
+      : timeoutMs;
     const timer = idx < ordered.length - 1 ? setTimeout(() => ctrl.abort(), stepTimeoutMs) : undefined;
     if (p.preset === "chatgpt") {
       try {
@@ -747,7 +749,23 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           return summary;
         }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
         if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "compacted", detail: "conversation compacted to fit this model" });
-        const stepBody = thinkFor(fit.body, p.preset, stepModel).body;
+        const rawStepBody = thinkFor(fit.body, p.preset, stepModel).body;
+        const stepBody = url.includes("generativelanguage.googleapis.com") && Array.isArray(rawStepBody.messages)
+          ? {
+              ...rawStepBody,
+              messages: rawStepBody.messages.map((m: any) => {
+                if (!m || m.role !== "assistant" || !Array.isArray(m.tool_calls) || !m.tool_calls.length) return m;
+                return {
+                  ...m,
+                  tool_calls: m.tool_calls.map((tc: any) =>
+                    tc && typeof tc === "object" && !tc.extra_content?.google?.thought_signature
+                      ? { ...tc, extra_content: { ...(tc.extra_content || {}), google: { ...(tc.extra_content?.google || {}), thought_signature: "skip_thought_signature_validator" } } }
+                      : tc
+                  ),
+                };
+              }),
+            }
+          : rawStepBody;
         let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: stepModel }), signal: ctrl.signal }, out, mustUseDevice);
         if (sent.noDevice && appOnlyStep && !localStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
         if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {

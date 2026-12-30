@@ -687,11 +687,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (isNode1) headers.Authorization = `Bearer ${(context.env as any)?.NODE1_API_KEY || ""}`;
     else if (dynamicModel.apiKey) headers.Authorization = `Bearer ${dynamicModel.apiKey}`;
+    const isGoogleUrl = url.includes("generativelanguage.googleapis.com");
     upstreamEndpoints = [{
       url,
       headers,
       modelName: dynamicModel.modelId,
-      timeoutMs: isNode1 || isLocalSelfHosted ? 600000 : 120000,
+      timeoutMs: isNode1 || isLocalSelfHosted || isGoogleUrl ? 600000 : 180000,
       deviceUid: isLocalSelfHosted ? (dynamicModel.ownerUserId || "usr_simonhavlik") : null,
     }];
   } else if (requestedModel.includes("mimo") || requestedModel.includes("deepseek")) {
@@ -752,26 +753,54 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ];
   }
 
+  let lastUpstreamStatus = 502;
+  let lastUpstreamMessage = "All upstream inference nodes failed. No answer was generated.";
+
+  const prepareMessagesForUpstream = (msgs: any[], isGoogle: boolean) => {
+    if (!isGoogle || !Array.isArray(msgs)) return msgs;
+    // Google's OpenAI-compat Gemini 3+/4 endpoint rejects assistant tool_calls that lack
+    // extra_content.google.thought_signature (e.g. mid-conversation failover from GPT/Bonsai).
+    // Inject Google's documented skip sentinel only when a tool_call has no real signature.
+    return msgs.map((m) => {
+      if (!m || m.role !== "assistant" || !Array.isArray(m.tool_calls) || !m.tool_calls.length) return m;
+      let changed = false;
+      const fixedCalls = m.tool_calls.map((tc: any) => {
+        if (!tc || typeof tc !== "object") return tc;
+        if (tc.extra_content?.google?.thought_signature) return tc;
+        changed = true;
+        return {
+          ...tc,
+          extra_content: {
+            ...(tc.extra_content && typeof tc.extra_content === "object" ? tc.extra_content : {}),
+            google: {
+              ...(tc.extra_content?.google && typeof tc.extra_content.google === "object" ? tc.extra_content.google : {}),
+              thought_signature: "skip_thought_signature_validator",
+            },
+          },
+        };
+      });
+      return changed ? { ...m, tool_calls: fixedCalls } : m;
+    });
+  };
+
   for (const ep of upstreamEndpoints) {
     try {
-      const upstreamController = new AbortController();
-      const timeoutId = setTimeout(() => upstreamController.abort(), ep.timeoutMs || 10000);
-
       const isGoogleUpstream = ep.url.includes("generativelanguage.googleapis.com");
       const upstreamReasoningEffort = isGoogleUpstream && requestedReasoningEffort === "max"
         ? "xhigh"
         : requestedReasoningEffort;
+      const upstreamMessages = prepareMessagesForUpstream(messages, isGoogleUpstream);
+      const hasToolChoice = (typeof (body as any).tool_choice === "string" || (typeof (body as any).tool_choice === "object" && (body as any).tool_choice !== null)) && (!dynamicModel || dynamicModel.allowTools);
       const upstreamPayload = JSON.stringify({
         model: ep.modelName,
-        messages,
+        messages: upstreamMessages,
         ...(!dynamicModel || dynamicModel.allowTemperature ? { temperature } : {}),
         max_tokens: maxTokens,
         stream,
         ...(stream && isGoogleUpstream ? { stream_options: { include_usage: true } } : {}),
         ...(Array.isArray((body as any).tools) && (!dynamicModel || dynamicModel.allowTools) ? { tools: (body as any).tools } : {}),
-        ...(typeof (body as any).tool_choice === "string" && (!dynamicModel || dynamicModel.allowTools)
-          ? { tool_choice: (body as any).tool_choice }
-          : {}),
+        ...(hasToolChoice ? { tool_choice: (body as any).tool_choice } : {}),
+        ...((body as any).response_format && typeof (body as any).response_format === "object" ? { response_format: (body as any).response_format } : {}),
         // Thinking is caller-controlled through think, enable_thinking or
         // reasoning_effort. Normalize aliases without overriding a user value.
         ...(upstreamReasoningEffort && (!dynamicModel || dynamicModel.allowThinking) && requestedModel !== "bonsai-2.5-27b"
@@ -791,22 +820,51 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           : {}),
       });
 
-      const upstreamResponse = ep.deviceUid
-        ? (await providerFetch(
-            context.env,
-            ep.url,
-            { method: "POST", headers: ep.headers, body: upstreamPayload, signal: upstreamController.signal },
-            { userId: ep.deviceUid, personal: true, nodes: { own_hardware: true, mode: "sticky", order: [], cloud_fallback: false } },
-            true,
-          )).res
-        : await fetch(ep.url, {
-            method: "POST",
-            headers: ep.headers,
-            body: upstreamPayload,
-            signal: upstreamController.signal,
-          });
+      const doFetch = async () => {
+        const upstreamController = new AbortController();
+        const timeoutId = setTimeout(() => upstreamController.abort(), ep.timeoutMs || 10000);
+        try {
+          return ep.deviceUid
+            ? (await providerFetch(
+                context.env,
+                ep.url,
+                { method: "POST", headers: ep.headers, body: upstreamPayload, signal: upstreamController.signal },
+                { userId: ep.deviceUid, personal: true, nodes: { own_hardware: true, mode: "sticky", order: [], cloud_fallback: false } },
+                true,
+              )).res
+            : await fetch(ep.url, {
+                method: "POST",
+                headers: ep.headers,
+                body: upstreamPayload,
+                signal: upstreamController.signal,
+              });
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      };
 
-      clearTimeout(timeoutId);
+      let upstreamResponse = await doFetch();
+      // Retry once on transient upstream 429/5xx (e.g., brief Google/OpenAI backend hiccup)
+      if (!upstreamResponse.ok && [429, 500, 502, 503, 504].includes(upstreamResponse.status)) {
+        await upstreamResponse.body?.cancel?.().catch(() => {});
+        await new Promise((r) => setTimeout(r, 800));
+        upstreamResponse = await doFetch();
+      }
+
+      if (!upstreamResponse.ok) {
+        const errText = (await upstreamResponse.text().catch(() => "")).slice(0, 400);
+        lastUpstreamStatus = upstreamResponse.status;
+        if (errText) {
+          try {
+            const parsed = JSON.parse(errText);
+            const first = Array.isArray(parsed) ? parsed[0] : parsed;
+            const msg = first?.error?.message || first?.message || errText;
+            lastUpstreamMessage = `${ep.modelName} (${upstreamResponse.status}): ${String(msg).slice(0, 260)}`;
+          } catch {
+            lastUpstreamMessage = `${ep.modelName} (${upstreamResponse.status}): ${errText.slice(0, 260)}`;
+          }
+        }
+      }
 
       if (upstreamResponse.ok && upstreamResponse.body) {
         if (stream) {
@@ -1131,10 +1189,20 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           });
           };
 
-          if (requestedModel === "bonsai-2.5-27b") {
-            // Bonsai can wait minutes behind background jobs on its single GPU slot, and
-            // Cloudflare drops a response that sends nothing for ~100 s (HTTP 524). Commit a
-            // 200 now and send spaces (leading JSON whitespace) until the answer is ready.
+          if (requestedModel === "bonsai-2.5-27b" || isGoogleUpstream) {
+            // Long-thinking models (Bonsai, Gemini) can pause >100s before returning a JSON body,
+            // and Cloudflare drops a silent response at ~100s (HTTP 524). Wait 45s first so fast
+            // responses return untouched, then stream valid leading JSON whitespace every 15s.
+            const work = finishNonStream();
+            let ka: ReturnType<typeof setTimeout> | undefined;
+            const raced = await Promise.race([
+              work.then((res) => ({ kind: "res" as const, res })),
+              new Promise<{ kind: "ka" }>((resolve) => { ka = setTimeout(() => resolve({ kind: "ka" }), 45000); }),
+            ]);
+            if (raced.kind === "res") {
+              clearTimeout(ka);
+              return raced.res;
+            }
             const encoder = new TextEncoder();
             const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
             const writer = writable.getWriter();
@@ -1144,11 +1212,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             }, 15000);
             context.waitUntil((async () => {
               try {
-                const res = await finishNonStream();
+                const res = await work;
                 await writer.write(encoder.encode(await res.text()));
               } catch {
                 await writer.write(encoder.encode(JSON.stringify({
-                  error: { message: "Bonsai failed before answering.", type: "upstream_error", code: "upstream_unavailable" },
+                  error: { message: `${requestedModel} failed before answering.`, type: "upstream_error", code: "upstream_unavailable" },
                 }))).catch(() => {});
               } finally {
                 clearInterval(keepAlive);
@@ -1164,20 +1232,26 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         }
       }
     } catch (err: any) {
-      // Continue to next upstream if available
+      if (err?.name === "AbortError") {
+        lastUpstreamStatus = 504;
+        lastUpstreamMessage = `${ep.modelName} timed out after ${Math.round((ep.timeoutMs || 10000) / 1000)}s.`;
+      } else {
+        lastUpstreamMessage = `${ep.modelName}: ${String(err?.message || err).slice(0, 220)}`;
+      }
     }
   }
 
-  // No canned answer. If every upstream fails, say so.
+  // No canned answer. Surface the actual upstream status/message so logs & routes see why.
   demoLog?.finish(null, "upstream_failed");
+  const outStatus = [400, 401, 403, 404, 413, 422, 429, 500, 502, 503, 504].includes(lastUpstreamStatus) ? lastUpstreamStatus : 502;
   return new Response(
     JSON.stringify({
       error: {
-        message: "All upstream inference nodes failed. No answer was generated.",
-        type: "upstream_error",
-        code: "upstream_unavailable",
+        message: lastUpstreamMessage,
+        type: outStatus >= 500 ? "upstream_error" : "invalid_request_error",
+        code: outStatus === 429 ? "rate_limit_exceeded" : outStatus === 504 ? "upstream_timeout" : "upstream_unavailable",
       },
     }),
-    { status: 502, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
+    { status: outStatus, headers: { "Content-Type": "application/json", ...CORS_HEADERS } }
   );
 };

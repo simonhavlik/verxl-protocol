@@ -1,6 +1,6 @@
 // "Where your calls run": your own Verxl apps carry your routes' provider calls (your ChatGPT plan, your API keys),
 // from your own connection. Keep one device, or set your own order. Lives at the top of Routes.
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ago, machineTint, platformLabel } from "../lib/machines";
 
 type Device = { id: string; name: string; platform: string; node: boolean; allow_local?: boolean; online: boolean; last_seen: number | null; last_ok: number | null; served: number };
@@ -29,11 +29,13 @@ export const Devices: React.FC<{ token: string }> = ({ token }) => {
     setThisDevice((cur) => (cur ? { ...cur, localModels: on } : cur));
     try { await a.settings({ localModels: on }); setTimeout(() => call().catch(() => {}), 500); } catch (e: any) { setErr(e.message); }
   };
+  const reqSeq = useRef(0);
   const call = useCallback(async (init?: RequestInit, q = "") => {
-    const r = await fetch(`/api/routing/devices${q}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const seq = ++reqSeq.current;
+    const r = await fetch(`/api/routing/devices${q}`, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
     const j: any = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-    setV(j); setErr("");
+    if (seq === reqSeq.current) { setV(j); setErr(""); }
   }, [token]);
   useEffect(() => {
     call().catch((e) => setErr(e.message));
