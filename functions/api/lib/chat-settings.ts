@@ -198,6 +198,17 @@ export async function ensureChatSettingsTable(): Promise<void> {
   await db.prepare(
     `ALTER TABLE user_chat_settings ADD COLUMN IF NOT EXISTS extra_json JSONB NOT NULL DEFAULT '{}'::jsonb`
   ).run().catch(() => {});
+  // Legacy tables created user_id as UUID, which breaks string IDs like usr_simonhavlik.
+  await db.prepare(
+    `DO $$ DECLARE c RECORD; BEGIN
+       IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='user_chat_settings' AND column_name='user_id' AND data_type='uuid') THEN
+         FOR c IN SELECT conname FROM pg_constraint WHERE conrelid='user_chat_settings'::regclass AND contype='f' LOOP
+           EXECUTE format('ALTER TABLE user_chat_settings DROP CONSTRAINT %I', c.conname);
+         END LOOP;
+         ALTER TABLE user_chat_settings ALTER COLUMN user_id TYPE TEXT USING user_id::text;
+       END IF;
+     END $$;`
+  ).run().catch(() => {});
   tableReady = true;
 }
 
