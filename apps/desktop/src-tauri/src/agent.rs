@@ -273,28 +273,14 @@ fn pi_rust_target() -> Option<(&'static str, &'static str)> {
 }
 
 /// Ensure native Rust `pi` (yannelli/pi-rust) is installed in `data_dir/pi-bin/pi` (zero Node/Bun).
+/// Always uses Verxl's own SHA256-verified static pi-rust binary rather than arbitrary `pi` scripts on PATH.
 pub async fn ensure_pi_binary(client: &reqwest::Client, data_dir: &Path) -> Result<PathBuf, String> {
     let bin_name = if cfg!(target_os = "windows") { "pi.exe" } else { "pi" };
     let local_bin = data_dir.join("pi-bin").join(bin_name);
-    if local_bin.exists() {
+    if fs::metadata(&local_bin).map(|m| m.is_file() && m.len() > 1_000_000).unwrap_or(false) {
         return Ok(local_bin);
     }
-    // Check PATH or ~/.local/bin/pi before downloading
-    if let Some(h) = dirs::home_dir() {
-        let p = h.join(".local/bin").join(bin_name);
-        if p.exists() {
-            return Ok(p);
-        }
-    }
-    if let Ok(path_var) = std::env::var("PATH") {
-        let sep = if cfg!(target_os = "windows") { ';' } else { ':' };
-        for dir in path_var.split(sep) {
-            let p = Path::new(dir).join(bin_name);
-            if p.exists() {
-                return Ok(p);
-            }
-        }
-    }
+    let _ = fs::remove_file(&local_bin);
 
     let (suffix, _) = pi_rust_target().ok_or_else(|| "Unsupported platform for pi-rust.".to_string())?;
     let rel: Value = client
@@ -409,13 +395,17 @@ pub async fn ensure_pi_binary(client: &reqwest::Client, data_dir: &Path) -> Resu
     }
     let _ = fs::remove_file(&archive_path);
 
-    // Find extracted pi binary (may be nested in a folder)
+    // Find extracted pi binary (may be nested in a folder) and clean up extracted leftovers
     if !local_bin.exists() {
         if let Ok(entries) = fs::read_dir(&bin_dir) {
             for e in entries.flatten() {
-                let cand = e.path().join(bin_name);
+                let p = e.path();
+                let cand = p.join(bin_name);
                 if cand.exists() {
                     let _ = fs::rename(&cand, &local_bin);
+                    if p.is_dir() {
+                        let _ = fs::remove_dir_all(&p);
+                    }
                     break;
                 }
             }
@@ -527,7 +517,16 @@ impl AgentHost {
         restart: bool,
         on_record: Arc<dyn Fn(String) + Send + Sync>,
     ) -> Result<(String, bool), String> {
-        let _ = fs::create_dir_all(&cwd);
+        let cwd = if cwd.trim().is_empty() || fs::create_dir_all(&cwd).is_err() {
+            let fallback = dirs::home_dir()
+                .unwrap_or_else(|| PathBuf::from("."))
+                .to_string_lossy()
+                .to_string();
+            let _ = fs::create_dir_all(&fallback);
+            fallback
+        } else {
+            cwd
+        };
         if !restart {
             let g = self.current.lock().await;
             if let Some(a) = &*g {
@@ -562,6 +561,7 @@ impl AgentHost {
         let mut cmd = Command::new(&pi_bin);
         cmd.args(&args)
             .current_dir(&cwd)
+            .env("TERM", "xterm-256color")
             .env("VERXL_TOKEN", &token)
             .env("PI_CODING_AGENT_DIR", &agent_dir)
             .env("PI_SKIP_VERSION_CHECK", "1")

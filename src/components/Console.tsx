@@ -1,4 +1,5 @@
 import { AdminConsole } from "./AdminConsole";
+import { ConsoleSettingsTab } from "./ConsoleSettingsTab";
 import { ApiSignedOut } from "./ApiSignedOut";
 import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -169,11 +170,11 @@ export const Console: React.FC = () => {
   // Compute Provider Fleet & Model Routing State
   const [providerNodes, setProviderNodes] = useState<ProviderNode[]>([]);
   const [isAdminUser, setIsAdminUser] = useState(false);
-  const [tab, setTab] = useState<"overview" | "keys" | "usage" | "billing" | "provide" | "security" | "admin">(() => { try { const h = window.location.hash.slice(1); return (["overview", "keys", "usage", "billing", "provide", "security", "admin"].includes(h) ? h : "overview") as any; } catch { return "overview"; } });
+  const [tab, setTab] = useState<"overview" | "keys" | "usage" | "billing" | "provide" | "settings" | "security" | "admin">(() => { try { const h = window.location.hash.slice(1); return (["overview", "keys", "usage", "billing", "provide", "settings", "security", "admin"].includes(h) ? h : "overview") as any; } catch { return "overview"; } });
   useEffect(() => { if (!user) return; try { history.replaceState(null, "", `#${tab}`); } catch {} }, [tab, user]);
   // search (⌘K) and links can jump straight to a section
   useEffect(() => {
-    const onHash = () => { const h = window.location.hash.slice(1); if (["overview", "keys", "usage", "billing", "provide", "security", "admin"].includes(h)) setTab(h as any); };
+    const onHash = () => { const h = window.location.hash.slice(1); if (["overview", "keys", "usage", "billing", "provide", "settings", "security", "admin"].includes(h)) setTab(h as any); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -1338,7 +1339,7 @@ main();`,
             <div className="mt-0.5 text-[12.5px] text-white/45">Keys, usage and billing</div>
           </div>
           <nav aria-label="API sections" className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible">
-            {([["overview", "Overview"], ["keys", "API keys"], ["usage", "Usage"], ["billing", "Billing"], ["provide", "Sharing"], ["security", "Security"], ...(isAdminUser ? [["admin", "Admin"]] : [])] as [string, string][]).map(([id, label]) => (
+            {([["overview", "Overview"], ["keys", "API keys"], ["usage", "Usage"], ["billing", "Billing"], ["provide", "Sharing"], ["settings", "Settings"], ["security", "Security"], ...(isAdminUser ? [["admin", "Admin"]] : [])] as [string, string][]).map(([id, label]) => (
               <button key={id} type="button" onClick={() => setTab(id as any)} aria-current={tabShown === id ? "page" : undefined}
                 className={`flex shrink-0 items-center justify-between rounded-lg px-3 py-2 text-left text-[13.5px] transition ${tabShown === id ? "bg-white/[0.07] font-medium text-white" : "text-white/55 hover:bg-white/[0.04] hover:text-white"}`}>
                 <span>{label}</span>
@@ -2365,6 +2366,7 @@ null
           </div>
         </div>
       </>)}
+      {tabShown === "settings" && <ConsoleSettingsTab token={token} />}
       {tabShown === "security" && (<>
         {pageHead("Security", "How you sign in, and what protects your keys and payouts.")}
         <div className={`${ui.card} divide-y divide-white/[0.06]`}>

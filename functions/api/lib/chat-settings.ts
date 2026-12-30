@@ -3,14 +3,53 @@
 import { getJwtSecret } from "./auth";
 import { db } from "./db";
 
+export type MemoryProviderId = "honcho" | "mem0" | "supermemory" | "hindsight" | "custom";
+export type MemoryBudget = "auto" | "compact" | "standard" | "full";
+
 export interface MemorySettings {
   enabled: boolean;
-  provider: "honcho" | "custom";
+  provider: MemoryProviderId;
   urls: string[];
   workspace: string;
   peer: string;
   aiPeer: string;
   apiKey: string;
+  autoRecall?: boolean;
+  autoCapture?: boolean;
+  includeProfile?: boolean;
+  contextBudget?: MemoryBudget;
+  topK?: number;
+  dialectic?: boolean;
+  captureUrl?: string;
+}
+
+const VALID_MEMORY_PROVIDERS = new Set<MemoryProviderId>(["honcho", "mem0", "supermemory", "hindsight", "custom"]);
+const VALID_MEMORY_BUDGETS = new Set<MemoryBudget>(["auto", "compact", "standard", "full"]);
+
+export function cleanMemory(raw: any, fallback?: MemorySettings): MemorySettings {
+  const fb = fallback || DEFAULT_MEMORY;
+  const prov = VALID_MEMORY_PROVIDERS.has(raw?.provider) ? (raw.provider as MemoryProviderId) : fb.provider;
+  const budget = VALID_MEMORY_BUDGETS.has(raw?.contextBudget) ? (raw.contextBudget as MemoryBudget) : (fb.contextBudget || "auto");
+  const topKNum = Number(raw?.topK);
+  const topK = Number.isFinite(topKNum) && topKNum >= 1 ? Math.min(20, Math.round(topKNum)) : (fb.topK || 5);
+  return {
+    enabled: Boolean(raw?.enabled),
+    provider: prov,
+    urls: Array.isArray(raw?.urls)
+      ? raw.urls.map((u: any) => String(u).trim()).filter(Boolean).slice(0, 6)
+      : fb.urls,
+    workspace: String(raw?.workspace ?? fb.workspace ?? "").trim().slice(0, 64),
+    peer: String(raw?.peer ?? fb.peer ?? "").trim().slice(0, 64),
+    aiPeer: String(raw?.aiPeer ?? fb.aiPeer ?? "").trim().slice(0, 64),
+    apiKey: typeof raw?.apiKey === "string" ? raw.apiKey.trim().slice(0, 512) : "",
+    autoRecall: raw?.autoRecall !== false,
+    autoCapture: raw?.autoCapture !== false,
+    includeProfile: raw?.includeProfile !== false,
+    contextBudget: budget,
+    topK,
+    dialectic: Boolean(raw?.dialectic),
+    captureUrl: typeof raw?.captureUrl === "string" ? raw.captureUrl.trim().slice(0, 500) : "",
+  };
 }
 
 export interface McpConnection {
@@ -38,6 +77,23 @@ export interface ChatSettings {
   memory?: MemorySettings;
   mcpConnections?: McpConnection[];
   schedules?: ScheduledTask[];
+  fluid?: FluidSettings;
+}
+
+/** Code: carry a running chat to another machine when its machine goes offline. */
+export interface FluidSettings {
+  on: boolean;
+  mode: "order" | "hardware";
+  order: string[];
+}
+
+export function cleanFluid(raw: any): FluidSettings | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  return {
+    on: raw.on === true,
+    mode: raw.mode === "order" ? "order" : "hardware",
+    order: Array.isArray(raw.order) ? raw.order.map((x: any) => String(x).slice(0, 64)).filter(Boolean).slice(0, 30) : [],
+  };
 }
 
 const SIMON_DEFAULT_MEMORY: MemorySettings = {
@@ -52,16 +108,30 @@ const SIMON_DEFAULT_MEMORY: MemorySettings = {
   peer: "simon",
   aiPeer: "opencode",
   apiKey: "",
+  autoRecall: true,
+  autoCapture: true,
+  includeProfile: true,
+  contextBudget: "auto",
+  topK: 5,
+  dialectic: false,
+  captureUrl: "",
 };
 
 const DEFAULT_MEMORY: MemorySettings = {
   enabled: false,
   provider: "honcho",
-  urls: [],
+  urls: ["https://api.honcho.dev"],
   workspace: "default",
   peer: "user",
   aiPeer: "assistant",
   apiKey: "",
+  autoRecall: true,
+  autoCapture: true,
+  includeProfile: true,
+  contextBudget: "auto",
+  topK: 5,
+  dialectic: false,
+  captureUrl: "",
 };
 
 const textEnc = new TextEncoder();
@@ -160,15 +230,13 @@ export async function readChatSettings(userId: string): Promise<ChatSettings | n
   const extra = row.extra_json && typeof row.extra_json === "object" ? row.extra_json : {};
   const rawMem = extra.memory && typeof extra.memory === "object" ? extra.memory : null;
   const memory: MemorySettings = rawMem
-    ? {
-        enabled: Boolean(rawMem.enabled),
-        provider: rawMem.provider === "custom" ? "custom" : "honcho",
-        urls: Array.isArray(rawMem.urls) ? rawMem.urls.map(String).filter(Boolean).slice(0, 6) : defaultMem.urls,
-        workspace: String(rawMem.workspace || defaultMem.workspace).slice(0, 64),
-        peer: String(rawMem.peer || defaultMem.peer).slice(0, 64),
-        aiPeer: String(rawMem.aiPeer || defaultMem.aiPeer).slice(0, 64),
-        apiKey: rawMem.apiKeyEnc ? await decryptSearchKey(String(rawMem.apiKeyEnc)) : "",
-      }
+    ? cleanMemory(
+        {
+          ...rawMem,
+          apiKey: rawMem.apiKeyEnc ? await decryptSearchKey(String(rawMem.apiKeyEnc)) : "",
+        },
+        defaultMem
+      )
     : defaultMem;
   const mcpConnections: McpConnection[] = Array.isArray(extra.mcpConnections)
     ? extra.mcpConnections
@@ -176,21 +244,29 @@ export async function readChatSettings(userId: string): Promise<ChatSettings | n
         .map((c: any) => ({ name: String(c.name || c.url).slice(0, 80), url: String(c.url).slice(0, 500) }))
         .slice(0, 30)
     : [];
-  const schedules: ScheduledTask[] = Array.isArray(extra.schedules)
-    ? extra.schedules
-        .filter((s: any) => s && typeof s.id === "string" && typeof s.prompt === "string")
-        .map((s: any) => ({
-          id: String(s.id).slice(0, 64),
-          name: String(s.name || s.id).slice(0, 80),
-          every_mins: Math.max(1, Math.min(43200, Number(s.every_mins) || 60)),
-          cwd: String(s.cwd || "").slice(0, 400),
-          prompt: String(s.prompt).slice(0, 4000),
-          model: s.model ? String(s.model).slice(0, 80) : null,
-          enabled: s.enabled !== false,
-          last_run_ms: Number(s.last_run_ms) || 0,
-        }))
-        .slice(0, 50)
-    : [];
+  let rawSchedules: any[] = [];
+  if (typeof extra.schedulesEnc === "string" && extra.schedulesEnc) {
+    try {
+      const dec = await decryptSearchKey(extra.schedulesEnc);
+      const parsed = JSON.parse(dec || "[]");
+      if (Array.isArray(parsed)) rawSchedules = parsed;
+    } catch {}
+  } else if (Array.isArray(extra.schedules)) {
+    rawSchedules = extra.schedules;
+  }
+  const schedules: ScheduledTask[] = rawSchedules
+    .filter((s: any) => s && typeof s.id === "string" && typeof s.prompt === "string")
+    .map((s: any) => ({
+      id: String(s.id).slice(0, 64),
+      name: String(s.name || s.id).slice(0, 80),
+      every_mins: Math.max(1, Math.min(43200, Number(s.every_mins) || 60)),
+      cwd: String(s.cwd || "").slice(0, 400),
+      prompt: String(s.prompt).slice(0, 4000),
+      model: s.model ? String(s.model).slice(0, 80) : null,
+      enabled: s.enabled !== false,
+      last_run_ms: Number(s.last_run_ms) || 0,
+    }))
+    .slice(0, 50);
   return {
     think: (["off", "low", "medium", "high", "xhigh"].includes(row.think) ? row.think : "medium") as ChatSettings["think"],
     searchProvider: (["firecrawl", "exa", "brave", "custom"].includes(row.search_provider)
@@ -202,6 +278,7 @@ export async function readChatSettings(userId: string): Promise<ChatSettings | n
     memory,
     mcpConnections,
     schedules,
+    fluid: cleanFluid(extra.fluid),
   };
 }
 
@@ -210,22 +287,33 @@ export async function writeChatSettings(userId: string, settings: ChatSettings):
   const encryptedKey = await encryptSearchKey(settings.searchKey.slice(0, 512));
   const extra: Record<string, any> = {};
   if (settings.memory) {
+    const m = cleanMemory(settings.memory);
     extra.memory = {
-      enabled: Boolean(settings.memory.enabled),
-      provider: settings.memory.provider === "custom" ? "custom" : "honcho",
-      urls: (settings.memory.urls || []).map((u) => String(u).trim()).filter(Boolean).slice(0, 6),
-      workspace: String(settings.memory.workspace || "").trim().slice(0, 64),
-      peer: String(settings.memory.peer || "").trim().slice(0, 64),
-      aiPeer: String(settings.memory.aiPeer || "").trim().slice(0, 64),
-      apiKeyEnc: settings.memory.apiKey ? await encryptSearchKey(settings.memory.apiKey.slice(0, 512)) : "",
+      enabled: m.enabled,
+      provider: m.provider,
+      urls: m.urls,
+      workspace: m.workspace,
+      peer: m.peer,
+      aiPeer: m.aiPeer,
+      apiKeyEnc: m.apiKey ? await encryptSearchKey(m.apiKey) : "",
+      autoRecall: m.autoRecall !== false,
+      autoCapture: m.autoCapture !== false,
+      includeProfile: m.includeProfile !== false,
+      contextBudget: m.contextBudget || "auto",
+      topK: m.topK || 5,
+      dialectic: Boolean(m.dialectic),
+      captureUrl: m.captureUrl || "",
     };
   }
   if (Array.isArray(settings.mcpConnections)) {
     extra.mcpConnections = settings.mcpConnections.slice(0, 30);
   }
   if (Array.isArray(settings.schedules)) {
-    extra.schedules = settings.schedules.slice(0, 50);
+    // Encrypt schedule prompts, paths, and names at rest in Postgres
+    extra.schedulesEnc = await encryptSearchKey(JSON.stringify(settings.schedules.slice(0, 50)));
   }
+  const fluid = cleanFluid(settings.fluid);
+  if (fluid) extra.fluid = fluid;
   await db
     .prepare(
       `INSERT INTO user_chat_settings

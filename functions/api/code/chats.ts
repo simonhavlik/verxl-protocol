@@ -36,11 +36,30 @@ export const onRequestGet: PagesFunction = async ({ request, env }) => {
     const rows = await queryPg<any>("SELECT id, device_id, device_name, meta_enc, content_enc, size, updated_at FROM code_chats WHERE user_id = $1 AND id = $2", [c.userId, id]);
     const r = rows[0];
     if (!r) return json({ error: "Not found." }, 404);
-    const items = JSON.parse((await decryptSecret(env, r.content_enc)) || "[]");
-    return json({ chat: { id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, ...(await meta(env, r.meta_enc)), items } });
+    const m = await meta(env, r.meta_enc);
+    const rawContent = JSON.parse((await decryptSecret(env, r.content_enc)) || "[]");
+    if (rawContent && typeof rawContent === "object" && rawContent.e2ee && typeof rawContent.ciphertext === "string") {
+      return json({
+        chat: {
+          id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at,
+          e2ee: true,
+          meta_ciphertext: m?.e2ee ? m.ciphertext : undefined,
+          ...(m?.e2ee ? {} : m),
+          content_ciphertext: rawContent.ciphertext,
+          items: [],
+        },
+      });
+    }
+    return json({ chat: { id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, ...(m?.e2ee ? { e2ee: true, meta_ciphertext: m.ciphertext } : m), items: Array.isArray(rawContent) ? rawContent : [] } });
   }
   const rows = await queryPg<any>("SELECT id, device_id, device_name, meta_enc, size, updated_at, pinned, grp_enc FROM code_chats WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 400", [c.userId]);
-  const chats = await Promise.all(rows.map(async (r) => ({ id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, pinned: Boolean(r.pinned), group: await grpOf(env, r.grp_enc), ...(await meta(env, r.meta_enc)) })));
+  const chats = await Promise.all(rows.map(async (r) => {
+    const m = await meta(env, r.meta_enc);
+    return {
+      id: r.id, device_id: r.device_id, device_name: r.device_name, size: r.size, updated_at: r.updated_at, pinned: Boolean(r.pinned), group: await grpOf(env, r.grp_enc),
+      ...(m?.e2ee ? { e2ee: true, meta_ciphertext: m.ciphertext } : m),
+    };
+  }));
   return json({ chats });
 };
 
@@ -51,15 +70,20 @@ export const onRequestPut: PagesFunction = async ({ request, env }) => {
   if (raw.length > MAX) return json({ error: "This chat is too long to keep online." }, 413);
   let b: any; try { b = JSON.parse(raw); } catch { return json({ error: "Bad request." }, 400); }
   const id = String(b.id || "");
-  if (!idOk(id) || !Array.isArray(b.items)) return json({ error: "Bad request." }, 400);
-  const m = { title: String(b.title || "").slice(0, 120), folder: String(b.folder || "").slice(0, 400), session_path: String(b.session_path || "").slice(0, 600) };
-  const content = JSON.stringify(b.items);
+  const isE2ee = Boolean(b.e2ee && typeof b.meta_ciphertext === "string");
+  if (!idOk(id) || (!isE2ee && !Array.isArray(b.items))) return json({ error: "Bad request." }, 400);
+  const metaPayload = isE2ee
+    ? JSON.stringify({ e2ee: true, ciphertext: String(b.meta_ciphertext) })
+    : JSON.stringify({ title: String(b.title || "").slice(0, 120), folder: String(b.folder || "").slice(0, 400), session_path: String(b.session_path || "").slice(0, 600) });
+  const contentPayload = isE2ee && typeof b.content_ciphertext === "string"
+    ? JSON.stringify({ e2ee: true, ciphertext: String(b.content_ciphertext) })
+    : JSON.stringify(Array.isArray(b.items) ? b.items : []);
   if (b.stub) {
     const t = Date.parse(String(b.updated_at || ""));
     await execPg(
       `INSERT INTO code_chats (id, user_id, device_id, device_name, meta_enc, content_enc, size, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,0, $7) ON CONFLICT (user_id, id) DO NOTHING`,
-      [id, c.userId, String(b.device_id || "").slice(0, 32), String(b.device_name || "").slice(0, 60), await encryptSecret(env, JSON.stringify(m)), await encryptSecret(env, "[]"), new Date(Number.isFinite(t) ? t : Date.now()).toISOString()],
+      [id, c.userId, String(b.device_id || "").slice(0, 32), String(b.device_name || "").slice(0, 60), await encryptSecret(env, metaPayload), await encryptSecret(env, isE2ee ? JSON.stringify({ e2ee: true, ciphertext: "" }) : "[]"), new Date(Number.isFinite(t) ? t : Date.now()).toISOString()],
     );
     return json({ ok: true });
   }
@@ -68,7 +92,7 @@ export const onRequestPut: PagesFunction = async ({ request, env }) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7, now())
      ON CONFLICT (user_id, id) DO UPDATE SET device_id = EXCLUDED.device_id, device_name = EXCLUDED.device_name,
        meta_enc = EXCLUDED.meta_enc, content_enc = EXCLUDED.content_enc, size = EXCLUDED.size, updated_at = now()`,
-    [id, c.userId, String(b.device_id || "").slice(0, 32), String(b.device_name || "").slice(0, 60), await encryptSecret(env, JSON.stringify(m)), await encryptSecret(env, content), content.length],
+    [id, c.userId, String(b.device_id || "").slice(0, 32), String(b.device_name || "").slice(0, 60), await encryptSecret(env, metaPayload), await encryptSecret(env, contentPayload), contentPayload.length],
   );
   return json({ ok: true });
 };

@@ -1,6 +1,6 @@
 {
   "name": "verxl-desktop",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "description": "Verxl workspace — chat, code, routes and API (Tauri v2 Rust shell)",
   "author": "Verxl",

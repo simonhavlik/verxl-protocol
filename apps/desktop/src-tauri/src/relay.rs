@@ -231,6 +231,13 @@ impl RelayManager {
                                             }
                                             continue;
                                         }
+                                        if mtype == "remote_stats" {
+                                            let (busy, cur_cwd) = state.agent.status().await;
+                                            let path = cur_cwd.unwrap_or_else(|| state.data_dir.to_string_lossy().to_string());
+                                            let st = crate::hw::stats(&path, busy).await;
+                                            let _ = tx.send(json!({ "to": from, "msg": st }));
+                                            continue;
+                                        }
                                         if mtype == "remote_sessions" {
                                             let (_, cur_cwd) = state.agent.status().await;
                                             let cwd_s = cur_cwd.unwrap_or_default();

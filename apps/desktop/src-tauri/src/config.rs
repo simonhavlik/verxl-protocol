@@ -67,40 +67,56 @@ pub struct MemoryConfig {
     pub enabled: bool,
     #[serde(default = "default_memory_provider")]
     pub provider: String,
-    #[serde(default = "default_honcho_urls")]
+    #[serde(default)]
     pub urls: Vec<String>,
-    #[serde(default = "default_honcho_ws")]
+    #[serde(default = "default_mem_ws")]
     pub workspace: String,
-    #[serde(default = "default_honcho_peer")]
+    #[serde(default = "default_mem_peer")]
     pub peer: String,
-    #[serde(default = "default_honcho_ai")]
+    #[serde(default = "default_mem_ai")]
     pub ai_peer: String,
     #[serde(default)]
     pub api_key: String,
+    #[serde(default = "default_true")]
+    pub auto_recall: bool,
+    #[serde(default = "default_true")]
+    pub auto_capture: bool,
+    #[serde(default = "default_true")]
+    pub include_profile: bool,
+    #[serde(default = "default_mem_budget")]
+    pub context_budget: String,
+    #[serde(default = "default_top_k")]
+    pub top_k: usize,
+    #[serde(default)]
+    pub dialectic: bool,
+    #[serde(default)]
+    pub capture_url: String,
 }
 
 fn default_memory_provider() -> String { "honcho".into() }
-fn default_honcho_urls() -> Vec<String> {
-    vec![
-        "http://diglett.home.arpa:8000".into(),
-        "http://100.64.0.8:8000".into(),
-        "https://212.227.211.88:6769".into(),
-    ]
-}
-fn default_honcho_ws() -> String { "hermes".into() }
-fn default_honcho_peer() -> String { "simon".into() }
-fn default_honcho_ai() -> String { "opencode".into() }
+fn default_mem_ws() -> String { "default".into() }
+fn default_mem_peer() -> String { "user".into() }
+fn default_mem_ai() -> String { "assistant".into() }
+fn default_mem_budget() -> String { "auto".into() }
+fn default_top_k() -> usize { 5 }
 
 impl Default for MemoryConfig {
     fn default() -> Self {
         Self {
             enabled: false,
             provider: default_memory_provider(),
-            urls: default_honcho_urls(),
-            workspace: default_honcho_ws(),
-            peer: default_honcho_peer(),
-            ai_peer: default_honcho_ai(),
+            urls: Vec::new(),
+            workspace: default_mem_ws(),
+            peer: default_mem_peer(),
+            ai_peer: default_mem_ai(),
             api_key: String::new(),
+            auto_recall: true,
+            auto_capture: true,
+            include_profile: true,
+            context_budget: default_mem_budget(),
+            top_k: default_top_k(),
+            dialectic: false,
+            capture_url: String::new(),
         }
     }
 }

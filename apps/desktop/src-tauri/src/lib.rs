@@ -2,6 +2,7 @@ mod agent;
 mod compliance;
 mod config;
 mod egress;
+mod hw;
 mod memory;
 mod provider;
 mod relay;

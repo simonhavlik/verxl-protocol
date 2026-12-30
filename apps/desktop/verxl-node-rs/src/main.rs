@@ -11,6 +11,8 @@ mod config;
 mod egress;
 #[path = "../../src-tauri/src/memory.rs"]
 mod memory;
+#[path = "../../src-tauri/src/hw.rs"]
+mod hw;
 #[path = "../../src-tauri/src/scheduler.rs"]
 mod scheduler;
 
@@ -310,6 +312,12 @@ async fn main() {
                     if let Some(msg) = m.get("msg") {
                         let from = m.get("from").cloned().unwrap_or(Value::Null);
                         let mtype = msg.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                        if mtype == "remote_stats" {
+                            let (busy, cur_cwd) = agent.status().await;
+                            let st = hw::stats(&cur_cwd.unwrap_or_else(|| code_cwd.clone()), busy).await;
+                            let _ = tx.send(json!({ "to": from, "msg": st }));
+                            continue;
+                        }
                         if mtype == "remote_hello" {
                             sync_remote_settings(&http, &base, &token, &data_dir, &settings).await;
                             let s_snap = settings.lock().await.clone();

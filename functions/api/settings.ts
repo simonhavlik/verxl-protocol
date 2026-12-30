@@ -1,6 +1,6 @@
 import { CORS_HEADERS, hashSha256, verifySessionToken } from "./lib/auth";
 import { db } from "./lib/db";
-import { readChatSettings, writeChatSettings, type ChatSettings } from "./lib/chat-settings";
+import { cleanFluid, cleanMemory, readChatSettings, writeChatSettings, type ChatSettings } from "./lib/chat-settings";
 
 interface Env {}
 
@@ -70,26 +70,29 @@ export const onRequestPut: PagesFunction<Env> = async ({ request }) => {
       headers: { "Content-Type": "application/json", ...CORS_HEADERS },
     });
   }
+  const existing = await readChatSettings(user.id).catch(() => null);
   const settings: ChatSettings = {
-    think: validThink(body.think) ? body.think : "medium",
-    searchProvider: validProvider(body.searchProvider) ? body.searchProvider : "firecrawl",
-    searchKey: typeof body.searchKey === "string" ? body.searchKey.trim().slice(0, 512) : "",
-    searchBaseUrl: typeof body.searchBaseUrl === "string" ? body.searchBaseUrl.trim().slice(0, 500) : "",
-    searchTool: body.searchTool !== false,
+    think: validThink(body.think) ? body.think : (existing?.think || "medium"),
+    searchProvider: validProvider(body.searchProvider) ? body.searchProvider : (existing?.searchProvider || "firecrawl"),
+    searchKey: typeof body.searchKey === "string" ? body.searchKey.trim().slice(0, 512) : (existing?.searchKey || ""),
+    searchBaseUrl: typeof body.searchBaseUrl === "string" ? body.searchBaseUrl.trim().slice(0, 500) : (existing?.searchBaseUrl || ""),
+    searchTool: typeof body.searchTool === "boolean" ? body.searchTool : (existing ? existing.searchTool : true),
     ...(body.memory && typeof body.memory === "object"
       ? {
-          memory: {
-            enabled: Boolean(body.memory.enabled),
-            provider: body.memory.provider === "custom" ? "custom" : "honcho",
-            urls: Array.isArray(body.memory.urls)
-              ? body.memory.urls.map((u: any) => String(u).trim()).filter(Boolean).slice(0, 6)
-              : [],
-            workspace: String(body.memory.workspace || "").trim().slice(0, 64),
-            peer: String(body.memory.peer || "").trim().slice(0, 64),
-            aiPeer: String(body.memory.aiPeer || "").trim().slice(0, 64),
-            apiKey: typeof body.memory.apiKey === "string" ? body.memory.apiKey.trim().slice(0, 512) : "",
-          },
+          memory: cleanMemory(
+            {
+              ...body.memory,
+              // Preserve existing encrypted key when client omits or sends empty placeholder while keeping same provider
+              apiKey:
+                typeof body.memory.apiKey === "string"
+                  ? body.memory.apiKey
+                  : existing?.memory?.apiKey || "",
+            },
+            existing?.memory
+          ),
         }
+      : existing?.memory
+      ? { memory: existing.memory }
       : {}),
     ...(Array.isArray(body.mcpConnections)
       ? {
@@ -98,6 +101,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request }) => {
             .map((c: any) => ({ name: String(c.name || c.url).slice(0, 80), url: String(c.url).slice(0, 500) }))
             .slice(0, 30),
         }
+      : existing?.mcpConnections
+      ? { mcpConnections: existing.mcpConnections }
       : {}),
     ...(Array.isArray(body.schedules)
       ? {
@@ -115,6 +120,13 @@ export const onRequestPut: PagesFunction<Env> = async ({ request }) => {
             }))
             .slice(0, 50),
         }
+      : existing?.schedules
+      ? { schedules: existing.schedules }
+      : {}),
+    ...(body.fluid && typeof body.fluid === "object"
+      ? { fluid: cleanFluid(body.fluid) }
+      : existing?.fluid
+      ? { fluid: existing.fluid }
       : {}),
   };
   try {

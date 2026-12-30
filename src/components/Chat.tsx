@@ -55,7 +55,10 @@ import {
   EyeOff,
   Brain,
   Clock,
+  Shuffle,
 } from "lucide-react";
+import { MemorySettingsPanel, type MemorySettingsState } from "./MemorySettingsPanel";
+import { DEFAULT_FLUID, FluidContinuePanel, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
 
 marked.setOptions({
   gfm: true,
@@ -455,21 +458,36 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       ? (stored as ThinkLevel)
       : "medium";
   });
-  const [memorySettings, setMemorySettings] = useState<{
-    enabled: boolean;
-    provider: "honcho" | "custom";
-    urls: string[];
-    workspace: string;
-    peer: string;
-    aiPeer: string;
-    apiKey: string;
-  }>(() => {
+  const [memorySettings, setMemorySettings] = useState<MemorySettingsState>(() => {
     try {
       const s = localStorage.getItem("vrxl_memory_settings");
       if (s) return JSON.parse(s);
     } catch {}
-    return { enabled: false, provider: "honcho", urls: [], workspace: "hermes", peer: "simon", aiPeer: "opencode", apiKey: "" };
+    return {
+      enabled: false,
+      provider: "honcho",
+      urls: ["https://api.honcho.dev"],
+      workspace: "default",
+      peer: "user",
+      aiPeer: "assistant",
+      apiKey: "",
+      autoRecall: true,
+      autoCapture: true,
+      includeProfile: true,
+      contextBudget: "auto",
+      topK: 5,
+      dialectic: false,
+      captureUrl: "",
+    };
   });
+  const [fluid, setFluid] = useState<FluidConfig>(() => {
+    try {
+      const s = localStorage.getItem("vrxl_code_fluid");
+      if (s) return { ...DEFAULT_FLUID, ...JSON.parse(s) };
+    } catch {}
+    return DEFAULT_FLUID;
+  });
+  const [liveCodeDevices, setLiveCodeDevices] = useState<FluidDeviceInfo[]>([]);
   const [schedules, setSchedules] = useState<Array<{
     id: string; name: string; every_mins: number; cwd: string; prompt: string; model?: string | null; enabled: boolean; last_run_ms?: number;
   }>>(() => {
@@ -691,6 +709,10 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           setSchedules(remote.schedules);
           localStorage.setItem("vrxl_schedules", JSON.stringify(remote.schedules));
         }
+        if (remote.fluid && typeof remote.fluid === "object") {
+          setFluid(remote.fluid);
+          localStorage.setItem("vrxl_code_fluid", JSON.stringify(remote.fluid));
+        }
         setSettingsLoaded(true);
       } catch {
         // Keep local settings; do not overwrite the server on a transient read failure.
@@ -728,11 +750,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           memory: memorySettings,
           mcpConnections,
           schedules,
+          fluid,
         }),
       }).catch(() => undefined);
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [authToken, settingsLoaded, globalThink, searchProvider, searchKey, searchBaseUrl, searchToolEnabled, memorySettings, mcpConnections, schedules]);
+  }, [authToken, settingsLoaded, globalThink, searchProvider, searchKey, searchBaseUrl, searchToolEnabled, memorySettings, mcpConnections, schedules, fluid]);
 
   // Recently used models (the model browser lists them first)
   const [recentModelIds, setRecentModelIds] = useState<string[]>(() => {
@@ -1086,7 +1109,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     window.addEventListener("verxl:open-code", code);
     return () => { window.removeEventListener("verxl:chat-settings", settings); window.removeEventListener("verxl:open-code", code); window.removeEventListener("keydown", esc); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [settingsTab, setSettingsTab] = useState<"general" | "search" | "memory" | "mcp" | "schedules" | "account">("general");
+  const [settingsTab, setSettingsTab] = useState<"general" | "search" | "memory" | "fluid" | "mcp" | "schedules" | "account">("general");
   const [showSearchKey, setShowSearchKey] = useState(false);
   const [mcpManualName, setMcpManualName] = useState("");
   const [mcpManualUrl, setMcpManualUrl] = useState("");
@@ -1828,8 +1851,32 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           )
           .join("\n\n")}`
       : "";
-    // No system turn. Compaction context is a user-level summary, never a system prompt.
+    // Memory recall (Honcho, Mem0, Supermemory, Hindsight, Custom) — adapts size to model context window
+    let memoryContext = "";
+    if (authToken && memorySettings.enabled && (memorySettings.autoRecall !== false || memorySettings.includeProfile !== false)) {
+      try {
+        const mr = await fetch("/api/memory", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+          body: JSON.stringify({
+            action: "recall",
+            sessionId: targetSession.id,
+            query: textToSend,
+            isFirstTurn: contextMessages.length <= 1,
+            contextTokens: currentModelConfig.contextTokens,
+          }),
+          signal: controller.signal,
+        });
+        if (mr.ok) {
+          const mj: any = await mr.json().catch(() => ({}));
+          if (mj?.text) memoryContext = String(mj.text);
+        }
+      } catch {}
+    }
+
+    // No system turn. Compaction and memory context are user-level context prefixes, never a system prompt.
     const apiMessages = [
+      ...(memoryContext ? [{ role: "user", content: `${memoryContext}\n\nUse this background memory silently when helpful.` }] : []),
       ...(compaction && boundaryIdx >= 0
         ? [{ role: "user", content: `Earlier conversation summary:\n${compaction.summary}` }]
         : []),
@@ -2072,6 +2119,23 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       );
       syncSessionToDb(updatedWithAssistant);
 
+      // Fire-and-forget turn capture to configured memory provider
+      if (authToken && memorySettings.enabled && memorySettings.autoCapture !== false && !requestFailed && accumulatedContent.trim()) {
+        void fetch("/api/memory", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
+          body: JSON.stringify({
+            action: "capture",
+            sessionId: targetSession.id,
+            model: currentModel,
+            messages: [
+              { role: "user", content: textToSend },
+              { role: "assistant", content: accumulatedContent },
+            ],
+          }),
+        }).catch(() => undefined);
+      }
+
       // Refresh balance from backend
       setTimeout(() => refreshSession(), 1000);
 
@@ -2195,11 +2259,167 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     syncSessionToDb(updated);
   };
 
+  const settingsModalNode = showSettingsModal ? (
+        <Portal>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-0 backdrop-blur-sm select-none sm:p-6">
+            <div className="flex h-[100dvh] w-full flex-col overflow-hidden border border-white/[0.08] bg-[#080c10] shadow-2xl sm:h-[min(760px,88dvh)] sm:w-[min(980px,94vw)] md:flex-row">
+              <aside className="flex shrink-0 flex-col border-b border-white/[0.07] bg-[#070a0f] md:w-[214px] md:border-b-0 md:border-r">
+                <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-white/[0.07] px-4">
+                  <Settings className="h-3.5 w-3.5 text-[#b8f6dd]" />
+                  <span className="text-[11px] text-[#c9d4d8]">Settings</span>
+                </div>
+                <nav className="grid grid-cols-7 gap-1 border-b border-white/[0.06] p-2 md:flex md:flex-col md:border-b-0">
+                  {([
+                    { id: "general", label: "General", Icon: Settings },
+                    { id: "search", label: "Web search", Icon: Globe },
+                    { id: "memory", label: "Memory", Icon: Brain },
+                    { id: "fluid", label: "Fluid continue", Icon: Shuffle },
+                    { id: "mcp", label: "MCP servers", Icon: Server },
+                    { id: "schedules", label: "Schedules", Icon: Clock },
+                    { id: "account", label: "Account", Icon: User },
+                  ] as const).map(({ id, label, Icon }) => {
+                    const active = settingsTab === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setSettingsTab(id)}
+                        className={`flex flex-col items-center justify-center gap-1 border-l-2 px-1 py-2 text-center transition md:flex-row md:justify-start md:gap-2 md:px-3 md:text-left ${
+                          active
+                            ? "border-[#b8f6dd] bg-white/[0.045] text-white"
+                            : "border-transparent text-[#8b989e] hover:bg-white/[0.025] hover:text-white"
+                        }`}
+                      >
+                        <Icon className={`h-3.5 w-3.5 ${active ? "text-[#b8f6dd]" : "text-[#65737b]"}`} />
+                        <span className="text-[7px] md:text-[11px]">{label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div className="mt-auto hidden border-t border-white/[0.07] px-4 py-3 md:block">
+                  <div className="text-[11px] text-[#65737b]">Synced across Chat &amp; Code</div>
+                  <div className="mt-1 truncate text-[11.5px] text-[#9aa7ad]">{activeSession.title}</div>
+                  <div className="mt-2 text-[11px] text-[#65737b]">50 bps · Sepolia</div>
+                </div>
+              </aside>
+
+              <section className="flex min-h-0 flex-1 flex-col">
+                <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
+                  <h2 className="text-[14px] font-medium text-white">
+                    {settingsTab === "general" ? "General" : settingsTab === "search" ? "Web search" : settingsTab === "memory" ? "Memory" : settingsTab === "fluid" ? "Fluid continue" : settingsTab === "mcp" ? "MCP servers" : settingsTab === "schedules" ? "Scheduled tasks" : "Account"}
+                  </h2>
+                  <button
+                    onClick={() => setShowSettingsModal(false)}
+                    className="p-1.5 text-[#8b989e] transition hover:text-white"
+                    aria-label="Close settings"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+                  <div className="max-w-2xl">
+                    {settingsTab === "memory" && (
+                      <MemorySettingsPanel
+                        value={memorySettings}
+                        token={authToken}
+                        onChange={(next) => {
+                          setMemorySettings(next);
+                          try { localStorage.setItem("vrxl_memory_settings", JSON.stringify(next)); } catch {}
+                        }}
+                      />
+                    )}
+                    {settingsTab === "fluid" && (
+                      <FluidContinuePanel
+                        value={fluid}
+                        devices={liveCodeDevices}
+                        onChange={(next) => {
+                          setFluid(next);
+                          try { localStorage.setItem("vrxl_code_fluid", JSON.stringify(next)); } catch {}
+                        }}
+                      />
+                    )}
+                    {settingsTab === "mcp" && (
+                      <div className="space-y-5">
+                        <div className="text-[13px] font-medium text-white">Connected MCP servers</div>
+                        {mcpConnections.length === 0 ? (
+                          <div className="border border-dashed border-white/[0.09] px-4 py-4 text-[11.5px] text-[#8b989e]">No MCP servers connected yet.</div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {mcpConnections.map((c) => (
+                              <div key={c.url} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2">
+                                <div className="min-w-0">
+                                  <div className="truncate text-[11.5px] text-[#d7e2de]">{c.name}</div>
+                                  <div className="truncate text-[11px] text-[#65737b]">{c.url}</div>
+                                </div>
+                                <button type="button" onClick={() => removeMcpServer(c.url)} className="shrink-0 font-mono text-[9px] text-[#8b989e] hover:text-[#d99a9a]">Remove</button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
+                          <input value={mcpManualName} onChange={(e) => setMcpManualName(e.target.value)} placeholder="Name (optional)" className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white outline-none focus:border-[#b8f6dd]/50" />
+                          <input value={mcpManualUrl} onChange={(e) => setMcpManualUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white outline-none focus:border-[#b8f6dd]/50" />
+                          <button type="button" disabled={!/^https?:\/\//.test(mcpManualUrl.trim())} onClick={() => { const url = mcpManualUrl.trim(); if (!/^https?:\/\//.test(url)) return; addMcpServer(mcpManualName.trim() || url, url); setMcpManualName(""); setMcpManualUrl(""); }} className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] text-[#b8f6dd] disabled:opacity-40">Add</button>
+                        </div>
+                      </div>
+                    )}
+                    {settingsTab === "schedules" && (
+                      <div className="space-y-4">
+                        <div className="text-[13px] font-medium text-white">Scheduled tasks</div>
+                        <p className="text-[11px] text-[#8b989e]">Synced across all your devices and run headlessly via <span className="font-mono text-[#c9d4d8]">pi -p</span>.</p>
+                        {schedules.length === 0 ? (
+                          <div className="border border-dashed border-white/[0.09] px-4 py-4 text-[11.5px] text-[#8b989e]">No scheduled tasks yet.</div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {schedules.map((s) => (
+                              <div key={s.id} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2">
+                                <div className="min-w-0">
+                                  <div className="truncate text-[11.5px] text-white">{s.name} · every {s.every_mins}m</div>
+                                  <div className="truncate text-[11px] text-[#65737b]">{s.prompt}</div>
+                                </div>
+                                <button type="button" onClick={() => { const next = schedules.filter((x) => x.id !== s.id); setSchedules(next); try { localStorage.setItem("vrxl_schedules", JSON.stringify(next)); } catch {} }} className="shrink-0 font-mono text-[9px] text-[#8b989e] hover:text-[#d99a9a]">Remove</button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {(settingsTab === "general" || settingsTab === "search" || settingsTab === "account") && mode === "code" && (
+                      <div className="space-y-4 text-[12px] text-[#8b989e]">
+                        <p>Memory, Fluid continue, MCP servers, and Scheduled tasks apply directly to Verxl Code on every connected machine. Switch to Chat for chat-only search &amp; account controls.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" onClick={() => setSettingsTab("memory")} className="border border-[#b8f6dd]/40 px-3 py-1.5 font-mono text-[11px] text-[#b8f6dd]">Memory</button>
+                          <button type="button" onClick={() => setSettingsTab("fluid")} className="border border-white/15 px-3 py-1.5 font-mono text-[11px] text-white">Fluid continue</button>
+                          <button type="button" onClick={() => setSettingsTab("mcp")} className="border border-white/15 px-3 py-1.5 font-mono text-[11px] text-white">MCP</button>
+                          <button type="button" onClick={() => setSettingsTab("schedules")} className="border border-white/15 px-3 py-1.5 font-mono text-[11px] text-white">Schedules</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </Portal>
+  ) : null;
+
   if (mode === "code") {
     return (
-      <div className="flex h-[100dvh] min-h-0 w-full">
-        <CodeAgent token={authToken} models={modelList.map((m) => ({ id: m.id, name: m.name }))} onRememberModel={rememberModel} onChat={() => setMode("chat")}
-          onSignIn={() => { setMode("chat"); setShowAuthModal(true); }} />
+      <div className={`flex min-h-0 w-full lg:h-dvh ${appMode ? "h-[calc(100dvh-56px)]" : "h-[calc(100dvh-121px)]"}`}>
+        <CodeAgent
+          token={authToken}
+          chatKey={chatKey}
+          models={modelList.map((m) => ({ id: m.id, name: m.name }))}
+          onRememberModel={rememberModel}
+          onChat={() => setMode("chat")}
+          fluid={fluid}
+          onFluid={(f) => { setFluid(f); try { localStorage.setItem("vrxl_code_fluid", JSON.stringify(f)); } catch {} }}
+          onDevicesChange={setLiveCodeDevices}
+          onSettings={() => { setSettingsTab("memory"); setShowSettingsModal(true); }}
+          onSignIn={() => { setMode("chat"); setShowAuthModal(true); }}
+        />
+        {settingsModalNode}
       </div>
     );
   }
@@ -3224,11 +3444,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   <Settings className="h-3.5 w-3.5 text-[#b8f6dd]" />
                   <span className="text-[11px] text-[#c9d4d8]">Settings</span>
                 </div>
-                <nav className="grid grid-cols-6 gap-1 border-b border-white/[0.06] p-2 md:flex md:flex-col md:border-b-0">
+                <nav className="grid grid-cols-7 gap-1 border-b border-white/[0.06] p-2 md:flex md:flex-col md:border-b-0">
                   {([
                     { id: "general", label: "General", Icon: Settings },
                     { id: "search", label: "Web search", Icon: Globe },
                     { id: "memory", label: "Memory", Icon: Brain },
+                    { id: "fluid", label: "Fluid continue", Icon: Shuffle },
                     { id: "mcp", label: "MCP servers", Icon: Server },
                     { id: "schedules", label: "Schedules", Icon: Clock },
                     { id: "account", label: "Account", Icon: User },
@@ -3261,7 +3482,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               <section className="flex min-h-0 flex-1 flex-col">
                 <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
                   <h2 className="text-[14px] font-medium text-white">
-                    {settingsTab === "general" ? "General" : settingsTab === "search" ? "Web search" : settingsTab === "memory" ? "Memory" : settingsTab === "mcp" ? "MCP servers" : settingsTab === "schedules" ? "Scheduled tasks" : "Account"}
+                    {settingsTab === "general" ? "General" : settingsTab === "search" ? "Web search" : settingsTab === "memory" ? "Memory" : settingsTab === "fluid" ? "Fluid continue" : settingsTab === "mcp" ? "MCP servers" : settingsTab === "schedules" ? "Scheduled tasks" : "Account"}
                   </h2>
                   <button
                     onClick={() => setShowSettingsModal(false)}
@@ -3578,134 +3799,25 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                     )}
 
                     {settingsTab === "memory" && (
-                      <div className="space-y-6">
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <div className="text-[13px] font-medium text-white">Persistent agent memory</div>
-                            <p className="mt-1 max-w-lg text-[11px] leading-relaxed text-[#8b989e]">
-                              Hermes-compatible memory provider (Honcho or custom HTTP). When enabled, your agents automatically load memory context on session start and log turns in the background across all devices.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = { ...memorySettings, enabled: !memorySettings.enabled };
-                              setMemorySettings(next);
-                              localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                            }}
-                            className={`shrink-0 border px-3 py-1.5 font-mono text-[10px] transition ${
-                              memorySettings.enabled
-                                ? "border-[#b8f6dd]/60 bg-[#b8f6dd]/10 text-[#b8f6dd]"
-                                : "border-white/[0.12] text-[#8b989e] hover:text-white"
-                            }`}
-                          >
-                            {memorySettings.enabled ? "Enabled" : "Disabled"}
-                          </button>
-                        </div>
+                      <MemorySettingsPanel
+                        value={memorySettings}
+                        token={authToken}
+                        onChange={(next) => {
+                          setMemorySettings(next);
+                          try { localStorage.setItem("vrxl_memory_settings", JSON.stringify(next)); } catch {}
+                        }}
+                      />
+                    )}
 
-                        <div className="grid grid-cols-2 gap-1">
-                          {(["honcho", "custom"] as const).map((p) => (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => {
-                                const next = { ...memorySettings, provider: p };
-                                setMemorySettings(next);
-                                localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                              }}
-                              className={`border px-3 py-2 text-left text-[11.5px] transition ${
-                                memorySettings.provider === p
-                                  ? "border-[#b8f6dd]/50 bg-[#b8f6dd]/[0.06] text-white"
-                                  : "border-white/[0.08] text-[#8b989e] hover:text-white"
-                              }`}
-                            >
-                              {p === "honcho" ? "Honcho (Hermes compatible)" : "Custom HTTP endpoint"}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div className="space-y-3">
-                          <div>
-                            <label className="block text-[11px] text-[#8b989e]">
-                              {memorySettings.provider === "honcho" ? "Honcho URLs (comma-separated fallback order, e.g. Tailscale first)" : "Memory context GET URL"}
-                            </label>
-                            <input
-                              value={memorySettings.urls.join(", ")}
-                              onChange={(e) => {
-                                const urls = e.target.value.split(",").map((u) => u.trim()).filter(Boolean);
-                                const next = { ...memorySettings, urls };
-                                setMemorySettings(next);
-                                localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                              }}
-                              placeholder="http://diglett.home.arpa:8000, http://100.64.0.8:8000"
-                              className="mt-1.5 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[11px] text-white placeholder-[#65737b] outline-none focus:border-[#b8f6dd]/50"
-                            />
-                          </div>
-
-                          {memorySettings.provider === "honcho" && (
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                              <div>
-                                <label className="block text-[11px] text-[#8b989e]">Workspace</label>
-                                <input
-                                  value={memorySettings.workspace}
-                                  onChange={(e) => {
-                                    const next = { ...memorySettings, workspace: e.target.value };
-                                    setMemorySettings(next);
-                                    localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                                  }}
-                                  placeholder="hermes"
-                                  className="mt-1 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[11px] text-white outline-none focus:border-[#b8f6dd]/50"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[11px] text-[#8b989e]">Your peer</label>
-                                <input
-                                  value={memorySettings.peer}
-                                  onChange={(e) => {
-                                    const next = { ...memorySettings, peer: e.target.value };
-                                    setMemorySettings(next);
-                                    localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                                  }}
-                                  placeholder="simon"
-                                  className="mt-1 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[11px] text-white outline-none focus:border-[#b8f6dd]/50"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[11px] text-[#8b989e]">AI peer</label>
-                                <input
-                                  value={memorySettings.aiPeer}
-                                  onChange={(e) => {
-                                    const next = { ...memorySettings, aiPeer: e.target.value };
-                                    setMemorySettings(next);
-                                    localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                                  }}
-                                  placeholder="opencode"
-                                  className="mt-1 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[11px] text-white outline-none focus:border-[#b8f6dd]/50"
-                                />
-                              </div>
-                            </div>
-                          )}
-
-                          <div>
-                            <label className="block text-[11px] text-[#8b989e]">API key (optional for local/Tailscale Honcho)</label>
-                            <input
-                              type="password"
-                              value={memorySettings.apiKey}
-                              onChange={(e) => {
-                                const next = { ...memorySettings, apiKey: e.target.value };
-                                setMemorySettings(next);
-                                localStorage.setItem("vrxl_memory_settings", JSON.stringify(next));
-                              }}
-                              placeholder="Leave blank if self-hosted without auth"
-                              className="mt-1 w-full border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[11px] text-white placeholder-[#65737b] outline-none focus:border-[#b8f6dd]/50"
-                            />
-                          </div>
-                        </div>
-
-                        <p className="text-[11px] leading-relaxed text-[#65737b]">
-                          Synced to your Verxl account (keys encrypted at rest) and automatically pushed into Verxl Code (<span className="font-mono text-[#9aa7ad]">pi-rust</span>) on every connected device.
-                        </p>
-                      </div>
+                    {settingsTab === "fluid" && (
+                      <FluidContinuePanel
+                        value={fluid}
+                        devices={liveCodeDevices}
+                        onChange={(next) => {
+                          setFluid(next);
+                          try { localStorage.setItem("vrxl_code_fluid", JSON.stringify(next)); } catch {}
+                        }}
+                      />
                     )}
 
                     {settingsTab === "mcp" && (

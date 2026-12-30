@@ -1,6 +1,6 @@
 [package]
 name = "verxl-desktop"
-version = "0.5.1"
+version = "0.5.2"
 description = "Verxl workspace — chat, code, routes and API"
 authors = ["Verxl"]
 edition = "2021"

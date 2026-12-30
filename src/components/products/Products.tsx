@@ -13,10 +13,10 @@ type Nav = (tab: string) => void;
 const REL = "https://github.com/simonhavlik/verxl-protocol/releases/latest";
 type OS = "macos" | "windows" | "linux" | "android";
 const BUILDS: { os: OS; name: string; icon: any; detail: string; format: string; size: string; note: string; file: string }[] = [
-  { os: "macos", name: "macOS", icon: Laptop, detail: "Apple Silicon · macOS 12 or later", format: "DMG", size: "161 MB", note: "First launch: System Settings → Privacy & Security → Open Anyway.", file: "Verxl-mac-arm64.dmg" },
-  { os: "windows", name: "Windows", icon: Monitor, detail: "Windows 10 and 11 · x64", format: "EXE", size: "149 MB", note: "SmartScreen may ask once. Install Git for Windows so Code can run commands.", file: "Verxl-win-x64.exe" },
-  { os: "linux", name: "Linux", icon: Terminal, detail: "x86_64 · any distribution", format: "AppImage", size: "165 MB", note: "chmod +x, then run it.", file: "Verxl-linux-x86_64.AppImage" },
-  { os: "android", name: "Android", icon: Smartphone, detail: "Android 7 or later", format: "APK", size: "3.7 MB", note: "Chat, and the remote for Code on your computer.", file: "Verxl-android.apk" },
+  { os: "macos", name: "macOS", icon: Laptop, detail: "Apple Silicon · macOS 12 or later", format: "DMG", size: "3.1 MB", note: "Native Rust shell + system WebKit. First launch: System Settings → Privacy & Security → Open Anyway.", file: "Verxl-mac-arm64.dmg" },
+  { os: "windows", name: "Windows", icon: Monitor, detail: "Windows 10 and 11 · x64", format: "EXE", size: "2.4 MB", note: "Native Rust shell + system WebView2. SmartScreen may ask once.", file: "Verxl-win-x64.exe" },
+  { os: "linux", name: "Linux", icon: Terminal, detail: "x86_64 · desktop AppImage or 2.8 MB headless node", format: "AppImage", size: "79 MB", note: "chmod +x, then run it. For servers without a GUI, use the 2.8 MB headless node below (~5 MB idle RAM).", file: "Verxl-linux-x86_64.AppImage" },
+  { os: "android", name: "Android", icon: Smartphone, detail: "Android 7 or later", format: "APK", size: "3.6 MB", note: "Chat, and the remote for Code on your computers and servers.", file: "Verxl-android.apk" },
 ];
 function detectOS(): OS | null {
   if (typeof navigator === "undefined") return null;
@@ -522,7 +522,20 @@ const Downloads: React.FC<{ os: OS | null }> = ({ os }) => (
       <div className="vh-rv"><div className="vh-kicker">Download</div><h2 className="vh-h2 mt-4 text-white">Download Verxl.</h2></div>
       <div className="vh-rv flex flex-wrap gap-4 font-mono text-[11px] text-[#8b989e]"><span className="text-white">Latest release</span><a href={REL} target="_blank" rel="noopener" className="hover:text-white">Release notes ↗</a><a href={`${REL}/download/SHA256SUMS`} target="_blank" rel="noopener" className="hover:text-white">SHA-256 checksums ↗</a><a href="https://github.com/simonhavlik/verxl-protocol" target="_blank" rel="noopener" className="hover:text-white">Source ↗</a></div>
     </div>
-    <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mt-8 grid gap-px overflow-hidden rounded-[14px] border border-white/10 bg-white/10 sm:grid-cols-3">
+      {[
+        ["2.4–3.1 MB", "macOS & Windows installers", "Native Rust + your OS WebView. No bundled Chromium."],
+        ["~5 MB RAM", "Headless server node at idle", "Runs on a 512 MB VPS without waking the disk or CPU."],
+        ["0 MB idle", "Coding agent when unused", "pi-rust starts only when you send a task and unloads after 15 min."],
+      ].map(([big, label, desc]) => (
+        <div key={label} className="bg-[#080b10] px-5 py-4">
+          <div className="font-mono text-[22px] font-semibold tracking-[-0.03em] text-[#b8f6dd]">{big}</div>
+          <div className="mt-1 text-[13px] text-white">{label}</div>
+          <div className="mt-1 text-[12px] leading-5 text-[#7e8c92]">{desc}</div>
+        </div>
+      ))}
+    </div>
+    <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {BUILDS.map((b, k) => { const mine = b.os === os; return (
         <a key={b.os} href={dl(b)} className={`vh-rv vp-dl group ${mine ? "mine" : ""}`} style={{ transitionDelay: `${k * 60}ms` }}>
           <div className="flex items-center justify-between">
