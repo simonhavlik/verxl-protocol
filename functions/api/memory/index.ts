@@ -55,10 +55,22 @@ function isPrivateHost(rawUrl: string): boolean {
   }
 }
 
+function isBareIp(rawUrl: string): boolean {
+  try {
+    const h = new URL(rawUrl).hostname.toLowerCase();
+    return /^[0-9.]+$/.test(h) || h.includes(":");
+  } catch {
+    return false;
+  }
+}
+
 function publicUrlsOf(urls: string[], fallback: string): string[] {
-  const list = (urls || []).map((u) => u.trim().replace(/\/+$/, "")).filter((u) => u && !isPrivateHost(u));
+  const list = (urls || []).map((u) => u.trim().replace(/\/+$/, "")).filter((u) => u && !isPrivateHost(u) && !isBareIp(u));
   if (list.length > 0) return list;
-  return fallback && !isPrivateHost(fallback) ? [fallback] : [];
+  // If the user explicitly configured bare IP or private URLs (e.g. self-hosted LAN/Tailscale or bare-IP HTTPS),
+  // do NOT silently substitute a cloud fallback — let the client call it directly instead of hitting CF error 1003.
+  if ((urls || []).some((u) => u.trim())) return [];
+  return fallback && !isPrivateHost(fallback) && !isBareIp(fallback) ? [fallback] : [];
 }
 
 function budgetLimits(budget: MemoryBudget | undefined, contextTokens: number, requestedTopK: number) {
@@ -447,6 +459,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request }) => {
 
   const action = String(body.action || "recall");
   const t0 = Date.now();
+
+  // If user configured explicit URLs that are all private or bare IP (which Cloudflare Workers blocks with 1003),
+  // tell the browser/app client to perform the call directly (CORS / native network).
+  const explicitUrls = (cfg.urls || []).map((u) => u.trim()).filter(Boolean);
+  if (explicitUrls.length > 0 && publicUrlsOf(explicitUrls, "").length === 0) {
+    return json({ ok: false, clientFallback: true, provider: cfg.provider, error: "Direct client call required for local/IP endpoint." });
+  }
 
   if (action === "test") {
     const testCfg: MemorySettings = { ...cfg, enabled: true, includeProfile: true, autoRecall: true };

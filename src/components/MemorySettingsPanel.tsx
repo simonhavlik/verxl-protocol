@@ -1,6 +1,7 @@
 // Shared full Memory provider configuration panel used in Chat Settings, Code Settings, and Console Settings.
 import React, { useState } from "react";
 import { Check, AlertTriangle, RefreshCw } from "lucide-react";
+import { testMemoryConnection } from "../lib/memoryClient";
 
 export type MemoryProviderId = "honcho" | "mem0" | "supermemory" | "hindsight" | "custom";
 export type MemoryBudget = "auto" | "compact" | "standard" | "full";
@@ -130,21 +131,8 @@ export const MemorySettingsPanel: React.FC<{
     setTesting(true);
     setTestResult(null);
     try {
-      const r = await fetch("/api/memory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: "test", override: value }),
-      });
-      const j: any = await r.json().catch(() => ({}));
-      if (j.ok) {
-        setTestResult({
-          ok: true,
-          msg: `Connected via ${j.endpoint || value.provider} (${j.latencyMs ?? 0} ms · ${j.count ?? 0} items)`,
-          sample: j.sample,
-        });
-      } else {
-        setTestResult({ ok: false, msg: j.error || `Connection failed (HTTP ${r.status})` });
-      }
+      const res = await testMemoryConnection(token, value);
+      setTestResult(res);
     } catch (e: any) {
       setTestResult({ ok: false, msg: String(e?.message || e) });
     } finally {

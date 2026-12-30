@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { MemorySettingsPanel, type MemorySettingsState } from "./MemorySettingsPanel";
 import { DEFAULT_FLUID, FluidContinuePanel, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
+import { captureMemoryForChat, recallMemoryForChat } from "../lib/memoryClient";
 
 marked.setOptions({
   gfm: true,
@@ -1852,27 +1853,15 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           .join("\n\n")}`
       : "";
     // Memory recall (Honcho, Mem0, Supermemory, Hindsight, Custom) — adapts size to model context window
-    let memoryContext = "";
-    if (authToken && memorySettings.enabled && (memorySettings.autoRecall !== false || memorySettings.includeProfile !== false)) {
-      try {
-        const mr = await fetch("/api/memory", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
-          body: JSON.stringify({
-            action: "recall",
-            sessionId: targetSession.id,
-            query: textToSend,
-            isFirstTurn: contextMessages.length <= 1,
-            contextTokens: currentModelConfig.contextTokens,
-          }),
+    const memoryContext = authToken
+      ? await recallMemoryForChat(authToken, memorySettings, {
+          sessionId: targetSession.id,
+          query: textToSend,
+          isFirstTurn: contextMessages.length <= 1,
+          contextTokens: currentModelConfig.contextTokens,
           signal: controller.signal,
-        });
-        if (mr.ok) {
-          const mj: any = await mr.json().catch(() => ({}));
-          if (mj?.text) memoryContext = String(mj.text);
-        }
-      } catch {}
-    }
+        })
+      : "";
 
     // No system turn. Compaction and memory context are user-level context prefixes, never a system prompt.
     const apiMessages = [
@@ -2120,20 +2109,15 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       syncSessionToDb(updatedWithAssistant);
 
       // Fire-and-forget turn capture to configured memory provider
-      if (authToken && memorySettings.enabled && memorySettings.autoCapture !== false && !requestFailed && accumulatedContent.trim()) {
-        void fetch("/api/memory", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken}` },
-          body: JSON.stringify({
-            action: "capture",
-            sessionId: targetSession.id,
-            model: currentModel,
-            messages: [
-              { role: "user", content: textToSend },
-              { role: "assistant", content: accumulatedContent },
-            ],
-          }),
-        }).catch(() => undefined);
+      if (authToken && !requestFailed && accumulatedContent.trim()) {
+        void captureMemoryForChat(authToken, memorySettings, {
+          sessionId: targetSession.id,
+          model: currentModel,
+          messages: [
+            { role: "user", content: textToSend },
+            { role: "assistant", content: accumulatedContent },
+          ],
+        });
       }
 
       // Refresh balance from backend
