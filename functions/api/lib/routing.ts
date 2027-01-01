@@ -549,6 +549,62 @@ async function clientStep(env: any, p: ProviderRow, model: string) {
 // ---------------------------------------------------------------- the router
 const JSON_HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
 
+type PreloadedRouteData = {
+  providers: ProviderRow[];
+  appOnly: { admin: boolean; personal: boolean; set: Set<string> };
+  nodes: NodeSettings;
+  recent: Recent[];
+  capsByProvider: Map<string, CapRow>;
+};
+
+async function loadRouteDataOnClient(
+  client: any,
+  userId: string,
+  steps: Step[],
+  singleDirect: boolean,
+  prefetchedProviders?: ProviderRow[],
+): Promise<PreloadedRouteData> {
+  const providers = prefetchedProviders
+    ? prefetchedProviders
+    : ((await client.query("SELECT * FROM verxl.routing_providers WHERE user_id = $1 ORDER BY created_at", [userId])).rows as ProviderRow[]);
+  const appOnly = await appOnlyPresets(userId, client);
+  const nodes = await nodeSettings(userId, client);
+  const singleHasCaps = Boolean(singleDirect && providers[0] && (providers[0].per_min || providers[0].per_hour || providers[0].per_day));
+  const needCaps = !singleDirect || singleHasCaps;
+  const needHealth = steps.length > 1;
+  const anyStepHasCaps = needCaps && providers.some((p) => p.per_min || p.per_hour || p.per_day);
+  const capsByProvider = new Map<string, CapRow>();
+  if (anyStepHasCaps || needHealth) {
+    const capRows = (await client.query(
+      `SELECT provider_id,
+              count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 minute')::int AS used_min,
+              count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 hour')::int AS used_hour,
+              count(*) FILTER (WHERE outcome NOT IN ('busy','too_long'))::int AS used_day,
+              MIN(EXTRACT(EPOCH FROM now() - created_at)::int) FILTER (WHERE outcome = 'rate_limited') AS last_429_age_s
+         FROM verxl.routing_events
+        WHERE user_id = $1 AND created_at > now() - interval '1 day'
+          AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','too_long')
+        GROUP BY provider_id`,
+      [userId],
+    )).rows as CapRow[];
+    for (const c of capRows) capsByProvider.set(c.provider_id, c);
+  }
+  const recent = needHealth
+    ? ((await client.query(
+        `SELECT provider_id, model, outcome, latency_ms, age_s FROM (
+           SELECT provider_id, model, outcome, latency_ms,
+                  EXTRACT(EPOCH FROM now() - created_at)::int AS age_s,
+                  row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS rn
+             FROM verxl.routing_events
+            WHERE user_id = $1 AND created_at > now() - interval '30 minutes'
+              AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')
+         ) t WHERE rn <= 12`,
+        [userId],
+      )).rows as Recent[])
+    : [];
+  return { providers, appOnly, nodes, recent, capsByProvider };
+}
+
 /** If the model id is one of the caller's routes or a direct personal provider model ("byok/<provider_id>/<model>"),
  *  run it; otherwise return null so the normal model path continues. */
 export async function tryUserRoute(context: any, body: any, name: string): Promise<Response | null> {
@@ -561,20 +617,38 @@ export async function tryUserRoute(context: any, body: any, name: string): Promi
     const caller = await identify(context.request).catch(() => null);
     if (!caller) return null;
     await ensureSchema();
-    const rows = await queryPgDirect<ProviderRow>(
-      "SELECT * FROM verxl.routing_providers WHERE id = $1 AND user_id = $2 AND NOT disabled",
-      [provider_id, caller.userId],
-    );
-    if (!rows.length) return null;
-    return routeProfile(context, body, name, caller, { steps: [{ provider_id, model }], settings: {} }, rows);
+    const steps: Step[] = [{ provider_id, model }];
+    const preloaded = await withPgClient(async (client) => {
+      const rows = (await client.query(
+        "SELECT * FROM verxl.routing_providers WHERE id = $1 AND user_id = $2 AND NOT disabled",
+        [provider_id, caller.userId],
+      )).rows as ProviderRow[];
+      if (!rows.length) return null;
+      return loadRouteDataOnClient(client, caller.userId, steps, true, rows);
+    }, { setSearchPath: false });
+    if (!preloaded) return null;
+    return routeProfile(context, body, name, caller, { steps, settings: {} }, preloaded);
   }
   if (validRouteName(name)) return null;
   const caller = await identify(context.request).catch(() => null);
   if (!caller) return null;
   await ensureSchema();
-  const route = await findRoute(caller.userId, caller.keyId, name);
-  if (!route) return null;
-  return routeProfile(context, body, name, caller, route);
+  const found = await withPgClient(async (client) => {
+    const rows = (await client.query(
+      "SELECT api_key_id, steps, settings FROM verxl.routing_profiles WHERE user_id = $1 AND profile = $2 AND api_key_id IN ('', $3)",
+      [caller.userId, name, caller.keyId || ""],
+    )).rows as { api_key_id: string; steps: Step[]; settings: RouteSettings }[];
+    const own = rows.find((r) => r.api_key_id && r.api_key_id === caller.keyId);
+    const acct = rows.find((r) => r.api_key_id === "");
+    const r = own || acct;
+    if (!r) return null;
+    const route = { steps: r.steps || [], settings: r.settings || {} };
+    if (!route.steps.length) return { route, preloaded: undefined };
+    const preloaded = await loadRouteDataOnClient(client, caller.userId, route.steps, false);
+    return { route, preloaded };
+  }, { setSearchPath: false });
+  if (!found) return null;
+  return routeProfile(context, body, name, caller, found.route, found.preloaded);
 }
 
 const hasThinkFields = (b: any): boolean =>
@@ -586,7 +660,7 @@ export async function routeProfile(
   profile: Profile,
   caller: Caller,
   route: { steps: Step[]; settings: RouteSettings },
-  prefetchedProviders?: ProviderRow[],
+  preloaded?: PreloadedRouteData,
 ): Promise<Response> {
   const { request, env } = context;
   const app = appOf(request, caller);
@@ -597,69 +671,11 @@ export async function routeProfile(
   const timeoutMs = Math.max(5, Math.min(1800, Number(route.settings.timeout_s) || DEFAULT_TIMEOUT_S)) * 1000;
   const slowS = Math.max(1, Number(route.settings.slow_s) || DEFAULT_SLOW_S);
   const singleDirect = steps.length === 1 && profile.startsWith("byok/");
-  const needProviders = !prefetchedProviders;
-  const needUserRole = !userIdentityCache.has(caller.userId) || Date.now() - (userIdentityCache.get(caller.userId)?.at || 0) >= 60_000;
-  const needAdmin = !adminCache || Date.now() - adminCache.at >= 30_000;
-  const needNodes = !nodeSettingsCache.has(caller.userId) || Date.now() - (nodeSettingsCache.get(caller.userId)?.at || 0) >= 30_000;
-  const singleHasCaps = Boolean(prefetchedProviders?.[0] && (prefetchedProviders[0].per_min || prefetchedProviders[0].per_hour || prefetchedProviders[0].per_day));
-  const needCaps = !singleDirect || singleHasCaps;
-  const needHealth = steps.length > 1;
-
-  let providers: ProviderRow[] = prefetchedProviders || [];
-  let recent: Recent[] = [];
-  const capsByProvider = new Map<string, CapRow>();
-  let appOnly: { admin: boolean; personal: boolean; set: Set<string> };
-  let nodes: NodeSettings;
-
-  if (needProviders || needUserRole || needAdmin || needNodes || needCaps || needHealth) {
-    // Share a single pg.Client connection across all routing metadata queries (1 handshake instead of 5-6)
-    const loaded = await withPgClient(async (client) => {
-      const provs = needProviders
-        ? (await client.query("SELECT * FROM verxl.routing_providers WHERE user_id = $1 ORDER BY created_at", [caller.userId])).rows as ProviderRow[]
-        : providers;
-      const ao = await appOnlyPresets(caller.userId, client);
-      const ns = await nodeSettings(caller.userId, client);
-      let capRows: CapRow[] = [];
-      let healthRows: Recent[] = [];
-      const anyStepHasCaps = needCaps && provs.some((p) => p.per_min || p.per_hour || p.per_day);
-      if (anyStepHasCaps || needHealth) {
-        capRows = (await client.query(
-          `SELECT provider_id,
-                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 minute')::int AS used_min,
-                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 hour')::int AS used_hour,
-                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long'))::int AS used_day,
-                  MIN(EXTRACT(EPOCH FROM now() - created_at)::int) FILTER (WHERE outcome = 'rate_limited') AS last_429_age_s
-             FROM verxl.routing_events
-            WHERE user_id = $1 AND created_at > now() - interval '1 day'
-              AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','too_long')
-            GROUP BY provider_id`,
-          [caller.userId],
-        )).rows as CapRow[];
-      }
-      if (needHealth) {
-        healthRows = (await client.query(
-          `SELECT provider_id, model, outcome, latency_ms, age_s FROM (
-             SELECT provider_id, model, outcome, latency_ms,
-                    EXTRACT(EPOCH FROM now() - created_at)::int AS age_s,
-                    row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS rn
-               FROM verxl.routing_events
-              WHERE user_id = $1 AND created_at > now() - interval '30 minutes'
-                AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')
-           ) t WHERE rn <= 12`,
-          [caller.userId],
-        )).rows as Recent[];
-      }
-      return { provs, ao, ns, capRows, healthRows };
-    }, { setSearchPath: false });
-    providers = loaded.provs;
-    appOnly = loaded.ao;
-    nodes = loaded.ns;
-    recent = loaded.healthRows;
-    for (const c of loaded.capRows) capsByProvider.set(c.provider_id, c);
-  } else {
-    appOnly = await appOnlyPresets(caller.userId);
-    nodes = await nodeSettings(caller.userId);
-  }
+  const loaded = preloaded || await withPgClient(
+    (client) => loadRouteDataOnClient(client, caller.userId, steps, singleDirect),
+    { setSearchPath: false },
+  );
+  const { providers, appOnly, nodes, recent, capsByProvider } = loaded;
 
   const out: Out = { userId: caller.userId, personal: appOnly.personal, nodes };
   const viaDevices = devicesOn(env, out);
