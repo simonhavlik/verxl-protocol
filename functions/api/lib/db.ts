@@ -38,6 +38,30 @@ export function createPgClient(connStr?: string): pg.Client {
 }
 
 /**
+ * Run multiple queries on a single PostgreSQL client connection to avoid
+ * repeated pure-JS wire handshakes (critical under Cloudflare Workers' 10ms CPU limit).
+ */
+export async function withPgClient<T>(
+  fn: (client: pg.Client) => Promise<T>,
+  opts?: { connStr?: string; setSearchPath?: boolean }
+): Promise<T> {
+  const client = createPgClient(opts?.connStr);
+  await client.connect();
+  try {
+    if (opts?.setSearchPath !== false) {
+      await client.query("SET search_path TO verxl, public;");
+    }
+    return await fn(client);
+  } finally {
+    try {
+      await client.end();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
+/**
  * Execute a query against PostgreSQL in schema 'verxl'.
  * Ensures zero interference with any 'public.*' tables used by other apps.
  */
@@ -46,19 +70,25 @@ export async function queryPg<T = any>(
   params: any[] = [],
   customConnStr?: string
 ): Promise<T[]> {
-  const client = createPgClient(customConnStr);
-  await client.connect();
-  try {
-    await client.query("SET search_path TO verxl, public;");
+  return withPgClient(async (client) => {
     const res = await client.query(sql, params);
     return res.rows as T[];
-  } finally {
-    try {
-      await client.end();
-    } catch {
-      // ignore close errors
-    }
-  }
+  }, { connStr: customConnStr, setSearchPath: true });
+}
+
+/**
+ * Execute a query whose tables are already schema-qualified (e.g. verxl.*),
+ * skipping the extra SET search_path round-trip.
+ */
+export async function queryPgDirect<T = any>(
+  sql: string,
+  params: any[] = [],
+  customConnStr?: string
+): Promise<T[]> {
+  return withPgClient(async (client) => {
+    const res = await client.query(sql, params);
+    return res.rows as T[];
+  }, { connStr: customConnStr, setSearchPath: false });
 }
 
 /**
@@ -69,19 +99,24 @@ export async function execPg(
   params: any[] = [],
   customConnStr?: string
 ): Promise<{ rowCount: number }> {
-  const client = createPgClient(customConnStr);
-  await client.connect();
-  try {
-    await client.query("SET search_path TO verxl, public;");
+  return withPgClient(async (client) => {
     const res = await client.query(sql, params);
     return { rowCount: res.rowCount ?? 0 };
-  } finally {
-    try {
-      await client.end();
-    } catch {
-      // ignore close errors
-    }
-  }
+  }, { connStr: customConnStr, setSearchPath: true });
+}
+
+/**
+ * Execute a schema-qualified mutation without the extra SET search_path round-trip.
+ */
+export async function execPgDirect(
+  sql: string,
+  params: any[] = [],
+  customConnStr?: string
+): Promise<{ rowCount: number }> {
+  return withPgClient(async (client) => {
+    const res = await client.query(sql, params);
+    return { rowCount: res.rowCount ?? 0 };
+  }, { connStr: customConnStr, setSearchPath: false });
 }
 
 /**
@@ -91,36 +126,37 @@ export async function execPg(
  * 3. Rewrites unqualified table references to explicit 'verxl.<table_name>'
  *    to guarantee 100% data isolation from public tables.
  */
+const KNOWN_VERXL_TABLES = [
+  "users",
+  "api_keys",
+  "auth_codes",
+  "deposits",
+  "providers",
+  "payout_requests",
+  "usage_records",
+  "proposals",
+  "dao_stats",
+  "votes",
+  "sync_logs",
+  "chat_conversations",
+  "provider_applications",
+  "provider_messages",
+  "admin_settings",
+  "routing_providers",
+  "routing_profiles",
+  "routing_events",
+  "routing_nodes",
+  "routing_admin",
+  "code_chats",
+  "demo_requests",
+];
+const KNOWN_TABLES_RE = new RegExp(`(?<!verxl\\.)\\b(${KNOWN_VERXL_TABLES.join("|")})\\b`, "gi");
+
 export function normalizeSqlForPostgres(sql: string): string {
   let paramIndex = 1;
   let out = sql.replace(/\?/g, () => `$${paramIndex++}`);
   out = out.replace(/datetime\('now'\)/gi, "CURRENT_TIMESTAMP");
-
-  // Explicitly qualify verxl tables if they are referenced without schema
-  const knownTables = [
-    "users",
-    "api_keys",
-    "auth_codes",
-    "deposits",
-    "providers",
-    "payout_requests",
-    "usage_records",
-    "proposals",
-    "dao_stats",
-    "votes",
-    "sync_logs",
-    "chat_conversations",
-    "provider_applications",
-    "provider_messages",
-  ];
-
-  for (const table of knownTables) {
-    // Replace whole word table names that are not already preceded by verxl.
-    const regex = new RegExp(`(?<!verxl\\.)\\b${table}\\b`, "gi");
-    out = out.replace(regex, `verxl.${table}`);
-  }
-
-  return out;
+  return out.replace(KNOWN_TABLES_RE, "verxl.$1");
 }
 
 /**
@@ -133,15 +169,15 @@ export const db = {
 
     const makeRunner = (params: any[]) => ({
       async first<T = any>(): Promise<T | null> {
-        const rows = await queryPg<T>(pgSql, params);
+        const rows = await queryPgDirect<T>(pgSql, params);
         return rows.length > 0 ? rows[0] : null;
       },
       async all<T = any>(): Promise<{ results: T[] }> {
-        const results = await queryPg<T>(pgSql, params);
+        const results = await queryPgDirect<T>(pgSql, params);
         return { results };
       },
       async run(): Promise<{ success: boolean; changes: number }> {
-        const res = await execPg(pgSql, params);
+        const res = await execPgDirect(pgSql, params);
         return { success: true, changes: res.rowCount };
       },
     });

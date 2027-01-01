@@ -7,19 +7,41 @@ import { contextOf } from "./context";
 type Msg = { role: string; content: any; [k: string]: any };
 export type Summarize = (text: string, maxTokens: number) => Promise<string>;
 
+/** Fast zero-allocation approximate JSON character length (avoids stringifying 150KB+ prompts). */
+export function approxJsonChars(v: any, depth = 0): number {
+  if (v == null) return 4;
+  const t = typeof v;
+  if (t === "string") return v.length + 2;
+  if (t === "number" || t === "boolean") return 8;
+  if (depth > 8) return 16;
+  if (Array.isArray(v)) {
+    let n = 2;
+    for (let i = 0; i < v.length; i++) n += approxJsonChars(v[i], depth + 1) + 1;
+    return n;
+  }
+  if (t === "object") {
+    let n = 2;
+    for (const k in v) n += k.length + 4 + approxJsonChars(v[k], depth + 1);
+    return n;
+  }
+  return 0;
+}
+
 const textOf = (c: any): string =>
   typeof c === "string" ? c : Array.isArray(c) ? c.map((b: any) => (typeof b === "string" ? b : b?.text || (b?.type === "image_url" ? "[image]" : ""))).join("") : c ? JSON.stringify(c) : "";
 /** Rough token count: ~4 characters per token, plus tool calls. */
-const tok = (m: Msg) => Math.ceil((textOf(m.content).length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0)) / 4) + 8;
+const tok = (m: Msg) => Math.ceil((approxJsonChars(m.content) + (m.tool_calls ? approxJsonChars(m.tool_calls) : 0)) / 4) + 8;
 const line = (m: Msg) => `${m.role}${m.name ? ` (${m.name})` : ""}: ${textOf(m.content)}${m.tool_calls ? `\n[tool calls] ${JSON.stringify(m.tool_calls)}` : ""}`;
 
 export async function fitContext(body: any, model: string, summarize: Summarize): Promise<{ body: any; compacted: boolean }> {
   const msgs: Msg[] = Array.isArray(body?.messages) ? body.messages : [];
+  if (msgs.length < 3) return { body, compacted: false };
   const ctx = contextOf(model);
   const reserve = Math.min(Number(body?.max_tokens || body?.max_completion_tokens) || 8192, Math.floor(ctx / 4));
   const budget = Math.floor(ctx * 0.9) - reserve;
-  const total = msgs.reduce((n, m) => n + tok(m), 0);
-  if (total <= budget || msgs.length < 3) return { body, compacted: false };
+  let total = 0;
+  for (let i = 0; i < msgs.length; i++) total += tok(msgs[i]);
+  if (total <= budget) return { body, compacted: false };
 
   // keep system messages and the newest messages (up to ~40% of the window); everything older gets summarized
   const system = msgs.filter((m) => m.role === "system");

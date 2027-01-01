@@ -5,8 +5,64 @@ import { bonsaiPrice, demoModel } from "../../api/lib/settings";
 import { serveLocal } from "../../api/lib/market";
 import { findRoute, isLocalBaseUrl, providerFetch, routeProfile, tryUserRoute } from "../../api/lib/routing";
 import { hashSha256, verifySessionToken } from "../../api/lib/auth";
-import { db } from "../../api/lib/db";
+import { db, withPgClient } from "../../api/lib/db";
+import { approxJsonChars } from "../../api/lib/compact";
 import { findCatalogModel, providerChatUrl, type CatalogModel } from "../../api/lib/modelCatalog";
+
+const knownValidUsers = new Map<string, number>();
+
+async function settleUsageInSingleConn(args: {
+  userId: string;
+  keyId: string | null;
+  isGrant?: boolean;
+  providerId: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalDeduction: number;
+  fee: number;
+  providerNet: number;
+}) {
+  await withPgClient(async (client) => {
+    if (args.isGrant && args.keyId) {
+      await client.query("UPDATE verxl.api_keys SET total_spent_usd = total_spent_usd + $1 WHERE id = $2", [args.totalDeduction, args.keyId]);
+    } else {
+      await client.query(
+        "UPDATE verxl.users SET balance_usd = GREATEST(0, balance_usd - $1), total_spent_usd = total_spent_usd + $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+        [args.totalDeduction, args.totalDeduction, args.userId],
+      );
+    }
+    await client.query(
+      "UPDATE verxl.providers SET pending_payout_usd = pending_payout_usd + $1, total_earned_usd = total_earned_usd + $2 WHERE id = $3",
+      [args.providerNet, args.providerNet, args.providerId],
+    );
+    await client.query(
+      "INSERT INTO verxl.usage_records (id, user_id, api_key_id, provider_id, model, prompt_tokens, completion_tokens, total_cost_usd, protocol_fee_usd, provider_revenue_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)",
+      [
+        `usg_${crypto.randomUUID()}`,
+        args.userId,
+        args.keyId || null,
+        args.providerId,
+        args.model,
+        args.promptTokens,
+        args.completionTokens,
+        args.totalDeduction,
+        args.fee,
+        args.providerNet,
+      ],
+    );
+  }, { setSearchPath: false }).catch((err) => {
+    console.error("usage settlement failed", err instanceof Error ? err.message : err);
+  });
+}
+
+function lineHasFinishReason(line: string): boolean {
+  const idx = line.indexOf('"finish_reason":');
+  if (idx < 0) return false;
+  let i = idx + 16;
+  while (i < line.length && (line.charCodeAt(i) === 32 || line.charCodeAt(i) === 9)) i++;
+  return i < line.length && line.charCodeAt(i) === 34; // '"' => non-null finish_reason string
+}
 
 interface Env {}
 
@@ -417,11 +473,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    const userRecord = await db.prepare(
-      "SELECT id, balance_usd FROM users WHERE id = ?"
-    )
-      .bind(payload.sub)
-      .first<{ id: string; balance_usd: number }>();
+    const uid = String(payload.sub);
+    const cachedValidAt = knownValidUsers.get(uid);
+    let userRecord: { id: string; balance_usd: number } | null = null;
+    if (bonsaiFree && cachedValidAt && Date.now() - cachedValidAt < 60_000) {
+      userRecord = { id: uid, balance_usd: 0 };
+    } else {
+      userRecord = await db.prepare(
+        "SELECT id, balance_usd FROM users WHERE id = ?"
+      )
+        .bind(uid)
+        .first<{ id: string; balance_usd: number }>();
+      if (userRecord) {
+        if (knownValidUsers.size > 256) knownValidUsers.clear();
+        knownValidUsers.set(uid, Date.now());
+      }
+    }
 
     if (!userRecord) {
       return new Response(
@@ -631,7 +698,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     ...demoRateLimitHeaders,
   };
 
-  const estimatedPromptTokens = Math.max(16, Math.ceil(JSON.stringify(messages).length / 4));
+  const estimatedPromptTokens = Math.max(16, Math.ceil(approxJsonChars(messages) / 4));
 
   // 4. Upstream Endpoints (Dynamically retrieved from secure PostgreSQL providers table)
   let upstreamGatewayKey = (context.env as any)?.UPSTREAM_GATEWAY_KEY || "";
@@ -887,6 +954,27 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           });
 
           const normalizeStreamEvent = (event: string) => {
+            // Fast path for single-line SSE events (99.9% of chunks): avoid JSON.parse/stringify per token
+            // so long streams (e.g. 8000-token Bonsai turns) stay well under Cloudflare's 10ms CPU limit.
+            if (!event.includes("\n")) {
+              if (event === "data: [DONE]") {
+                sawDone = true;
+                if (!sawFinishReason) {
+                  sawFinishReason = true;
+                  return `data: ${syntheticFinish}\n\ndata: [DONE]`;
+                }
+                return event;
+              }
+              if (!event.startsWith("data: ")) return event;
+              completionTokenCount++;
+              if (!sawFinishReason && lineHasFinishReason(event)) sawFinishReason = true;
+              const needsParse =
+                Boolean(demoLog) ||
+                event.includes('"usage":') ||
+                event.includes('"reasoning":') ||
+                event.includes('"opencode"');
+              if (!needsParse) return event;
+            }
             const lines = event.split("\n");
             const out = lines.map((line) => {
               if (line === "data: [DONE]") {
@@ -898,19 +986,28 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                 return line;
               }
               if (!line.startsWith("data: ")) return line;
+              completionTokenCount++;
+              if (!sawFinishReason && lineHasFinishReason(line)) sawFinishReason = true;
+              const needsRewrite = line.includes('"reasoning":') || line.includes('"opencode"');
+              const needsInspect = Boolean(demoLog) || line.includes('"usage":') || needsRewrite;
+              if (!needsInspect) return line;
               try {
                 const obj = JSON.parse(line.slice(6));
-                delete obj.system_fingerprint;
-                delete obj.opencode;
+                if (needsRewrite) {
+                  delete obj.system_fingerprint;
+                  delete obj.opencode;
+                }
                 if (Array.isArray(obj.choices)) {
                   for (const choice of obj.choices) {
                     if (choice?.finish_reason) sawFinishReason = true;
                     if (demoLog && demoText.length < 20000 && typeof choice?.delta?.content === "string") demoText += choice.delta.content;
-                    for (const target of [choice?.delta, choice?.message]) {
-                      if (target && target.reasoning && !target.reasoning_content) {
-                        target.reasoning_content = target.reasoning;
+                    if (needsRewrite) {
+                      for (const target of [choice?.delta, choice?.message]) {
+                        if (target && target.reasoning && !target.reasoning_content) {
+                          target.reasoning_content = target.reasoning;
+                        }
+                        if (target) delete target.reasoning;
                       }
-                      if (target) delete target.reasoning;
                     }
                   }
                 }
@@ -922,8 +1019,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                   const billableCt = Math.max(ct, tt > pt ? tt - pt : 0);
                   if (billableCt > 0) streamedCompletionTokens = billableCt;
                 }
-                completionTokenCount++;
-                return `data: ${JSON.stringify(obj)}`;
+                return needsRewrite ? `data: ${JSON.stringify(obj)}` : line;
               } catch {
                 return line;
               }
@@ -967,71 +1063,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
                 const totalDeduction = computeCost + fee;
                 const providerNet = computeCost;
 
-                if (authenticatedUser.is_grant && authenticatedUser.key_id) {
-                  // Admin Free Grant Key: zero user cost deduction, but record usage on key & DB
-                  context.waitUntil(
-                    Promise.all([
-                      db.prepare(
-                        "UPDATE api_keys SET total_spent_usd = total_spent_usd + ? WHERE id = ?"
-                      )
-                        .bind(totalDeduction, authenticatedUser.key_id)
-                        .run(),
-                      db.prepare(
-                        "UPDATE providers SET pending_payout_usd = pending_payout_usd + ?, total_earned_usd = total_earned_usd + ? WHERE id = ?"
-                      )
-                        .bind(providerNet, providerNet, providerId)
-                        .run(),
-                      db.prepare(
-                        "INSERT INTO usage_records (id, user_id, api_key_id, provider_id, model, prompt_tokens, completion_tokens, total_cost_usd, protocol_fee_usd, provider_revenue_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
-                      )
-                        .bind(
-                          `usg_${crypto.randomUUID()}`,
-                          authenticatedUser.id,
-                          authenticatedUser.key_id,
-                          providerId,
-                          requestedModel,
-                          actualPromptTokens,
-                          actualTokens,
-                          totalDeduction,
-                          fee,
-                          providerNet
-                        )
-                        .run(),
-                    ])
-                  );
-                } else {
-                  // Standard Key / Session: deduct from user balance
-                  context.waitUntil(
-                    Promise.all([
-                      db.prepare(
-                        "UPDATE users SET balance_usd = GREATEST(0, balance_usd - ?), total_spent_usd = total_spent_usd + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-                      )
-                        .bind(totalDeduction, totalDeduction, authenticatedUser.id)
-                        .run(),
-                      db.prepare(
-                        "UPDATE providers SET pending_payout_usd = pending_payout_usd + ?, total_earned_usd = total_earned_usd + ? WHERE id = ?"
-                      )
-                        .bind(providerNet, providerNet, providerId)
-                        .run(),
-                      db.prepare(
-                        "INSERT INTO usage_records (id, user_id, api_key_id, provider_id, model, prompt_tokens, completion_tokens, total_cost_usd, protocol_fee_usd, provider_revenue_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
-                      )
-                        .bind(
-                          `usg_${crypto.randomUUID()}`,
-                          authenticatedUser.id,
-                          authenticatedUser.key_id || null,
-                          providerId,
-                          requestedModel,
-                          actualPromptTokens,
-                          actualTokens,
-                          totalDeduction,
-                          fee,
-                          providerNet
-                        )
-                        .run(),
-                    ])
-                  );
-                }
+                context.waitUntil(settleUsageInSingleConn({
+                  userId: authenticatedUser.id,
+                  keyId: authenticatedUser.key_id,
+                  isGrant: authenticatedUser.is_grant,
+                  providerId,
+                  model: requestedModel,
+                  promptTokens: actualPromptTokens,
+                  completionTokens: actualTokens,
+                  totalDeduction,
+                  fee,
+                  providerNet,
+                }));
               }
             },
           });
@@ -1069,71 +1112,18 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           const providerNet = computeCost;
 
           if (authenticatedUser) {
-            if (authenticatedUser.is_grant && authenticatedUser.key_id) {
-              // Admin Free Grant Key: zero user cost deduction, but record usage on key & DB
-              context.waitUntil(
-                Promise.all([
-                  db.prepare(
-                    "UPDATE api_keys SET total_spent_usd = total_spent_usd + ? WHERE id = ?"
-                  )
-                    .bind(totalDeduction, authenticatedUser.key_id)
-                    .run(),
-                  db.prepare(
-                    "UPDATE providers SET pending_payout_usd = pending_payout_usd + ?, total_earned_usd = total_earned_usd + ? WHERE id = ?"
-                  )
-                    .bind(providerNet, providerNet, providerId)
-                    .run(),
-                  db.prepare(
-                    "INSERT INTO usage_records (id, user_id, api_key_id, provider_id, model, prompt_tokens, completion_tokens, total_cost_usd, protocol_fee_usd, provider_revenue_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
-                  )
-                    .bind(
-                      `usg_${crypto.randomUUID()}`,
-                      authenticatedUser.id,
-                      authenticatedUser.key_id,
-                      providerId,
-                      requestedModel,
-                      promptTokens,
-                      completionTokens,
-                      totalDeduction,
-                      fee,
-                      providerNet
-                    )
-                    .run(),
-                ])
-              );
-            } else {
-              // Standard Key / Session: deduct from user balance
-              context.waitUntil(
-                Promise.all([
-                  db.prepare(
-                    "UPDATE users SET balance_usd = GREATEST(0, balance_usd - ?), total_spent_usd = total_spent_usd + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-                  )
-                    .bind(totalDeduction, totalDeduction, authenticatedUser.id)
-                    .run(),
-                  db.prepare(
-                    "UPDATE providers SET pending_payout_usd = pending_payout_usd + ?, total_earned_usd = total_earned_usd + ? WHERE id = ?"
-                  )
-                    .bind(providerNet, providerNet, providerId)
-                    .run(),
-                  db.prepare(
-                    "INSERT INTO usage_records (id, user_id, api_key_id, provider_id, model, prompt_tokens, completion_tokens, total_cost_usd, protocol_fee_usd, provider_revenue_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
-                  )
-                    .bind(
-                      `usg_${crypto.randomUUID()}`,
-                      authenticatedUser.id,
-                      authenticatedUser.key_id || null,
-                      providerId,
-                      requestedModel,
-                      promptTokens,
-                      completionTokens,
-                      totalDeduction,
-                      fee,
-                      providerNet
-                    )
-                    .run(),
-                ])
-              );
-            }
+            context.waitUntil(settleUsageInSingleConn({
+              userId: authenticatedUser.id,
+              keyId: authenticatedUser.key_id,
+              isGrant: authenticatedUser.is_grant,
+              providerId,
+              model: requestedModel,
+              promptTokens,
+              completionTokens,
+              totalDeduction,
+              fee,
+              providerNet,
+            }));
           }
 
           const normalizedChoices = Array.isArray(json.choices)

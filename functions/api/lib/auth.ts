@@ -108,20 +108,33 @@ export function generateOtpCode(): string {
   return val.toString();
 }
 
+const _enc = new TextEncoder();
+let _hmacSignKey: { secret: string; key: CryptoKey } | null = null;
+let _hmacVerifyKey: { secret: string; key: CryptoKey } | null = null;
+const _verifiedTokens = new Map<string, { payload: Record<string, any>; cachedUntil: number }>();
+
+async function getHmacKey(usage: "sign" | "verify"): Promise<CryptoKey> {
+  const secret = getJwtSecret();
+  const slot = usage === "sign" ? _hmacSignKey : _hmacVerifyKey;
+  if (slot && slot.secret === secret) return slot.key;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    _enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [usage]
+  );
+  if (usage === "sign") _hmacSignKey = { secret, key };
+  else _hmacVerifyKey = { secret, key };
+  return key;
+}
+
 export async function signSessionToken(payload: Record<string, any>): Promise<string> {
-  const enc = new TextEncoder();
   const data = JSON.stringify({ ...payload, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   const b64Data = btoa(data).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(getJwtSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-
-  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(b64Data));
+  const key = await getHmacKey("sign");
+  const sigBuf = await crypto.subtle.sign("HMAC", key, _enc.encode(b64Data));
   const sigArray = Array.from(new Uint8Array(sigBuf));
   const b64Sig = btoa(String.fromCharCode(...sigArray))
     .replace(/\+/g, "-")
@@ -132,20 +145,12 @@ export async function signSessionToken(payload: Record<string, any>): Promise<st
 }
 
 export async function signChallengeToken(payload: Record<string, any>): Promise<string> {
-  const enc = new TextEncoder();
   // 5-minute expiration for 2FA login challenge
   const data = JSON.stringify({ ...payload, exp: Date.now() + 5 * 60 * 1000, type: "2fa_challenge" });
   const b64Data = btoa(data).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(getJwtSecret()),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-
-  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(b64Data));
+  const key = await getHmacKey("sign");
+  const sigBuf = await crypto.subtle.sign("HMAC", key, _enc.encode(b64Data));
   const sigArray = Array.from(new Uint8Array(sigBuf));
   const b64Sig = btoa(String.fromCharCode(...sigArray))
     .replace(/\+/g, "-")
@@ -157,20 +162,23 @@ export async function signChallengeToken(payload: Record<string, any>): Promise<
 
 export async function verifySessionToken(token: string): Promise<Record<string, any> | null> {
   if (!token || (!token.startsWith("vtok_") && !token.startsWith("vchl_"))) return null;
+  const now = Date.now();
+  const cached = _verifiedTokens.get(token);
+  if (cached && cached.cachedUntil > now) {
+    if (cached.payload.exp && now > cached.payload.exp) {
+      _verifiedTokens.delete(token);
+      return null;
+    }
+    return cached.payload;
+  }
+
   const parts = token.slice(5).split(".");
   if (parts.length !== 2) return null;
 
   const [b64Data, b64Sig] = parts;
-  const enc = new TextEncoder();
 
   try {
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(getJwtSecret()),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"]
-    );
+    const key = await getHmacKey("verify");
 
     // reconstruct binary signature
     const sigStr = atob(b64Sig.replace(/-/g, "+").replace(/_/g, "/"));
@@ -179,13 +187,15 @@ export async function verifySessionToken(token: string): Promise<Record<string, 
       sigBytes[i] = sigStr.charCodeAt(i);
     }
 
-    const isValid = await crypto.subtle.verify("HMAC", key, sigBytes, enc.encode(b64Data));
+    const isValid = await crypto.subtle.verify("HMAC", key, sigBytes, _enc.encode(b64Data));
     if (!isValid) return null;
 
     const jsonStr = atob(b64Data.replace(/-/g, "+").replace(/_/g, "/"));
     const payload = JSON.parse(jsonStr);
-    if (payload.exp && Date.now() > payload.exp) return null;
+    if (payload.exp && now > payload.exp) return null;
 
+    if (_verifiedTokens.size > 256) _verifiedTokens.clear();
+    _verifiedTokens.set(token, { payload, cachedUntil: Math.min(now + 60_000, payload.exp || now + 60_000) });
     return payload;
   } catch {
     return null;

@@ -12,9 +12,9 @@
 // admin switches off server-side. For those, a signed-in Verxl chat session gets the step back (409 client_step)
 // with that user's own credentials and runs it from the browser or the Verxl desktop/Android app.
 
-import { SUMMARY_PROMPT, fitContext } from "./compact";
+import { SUMMARY_PROMPT, approxJsonChars, fitContext } from "./compact";
 import { contextOf, fmtCtx } from "./context";
-import { queryPg, execPg } from "./db";
+import { queryPg, execPg, queryPgDirect, execPgDirect, withPgClient } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
 import { thinkFor, withoutThink } from "./think";
 import { ChatGPTError, asSSE, complete as chatgptComplete, egressFrom, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
@@ -203,8 +203,8 @@ export async function identify(request: Request): Promise<Caller | null> {
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!bearer) return null;
   if (bearer.startsWith("vrxl_")) {
-    const rows = await queryPg<{ user_id: string; id: string; name: string; is_active: any }>(
-      "SELECT user_id, id, name, is_active FROM api_keys WHERE key_hash = $1",
+    const rows = await queryPgDirect<{ user_id: string; id: string; name: string; is_active: any }>(
+      "SELECT user_id, id, name, is_active FROM verxl.api_keys WHERE key_hash = $1",
       [await hashSha256(bearer)],
     );
     const k = rows[0];
@@ -231,9 +231,20 @@ export function appOf(request: Request, caller: Caller): string {
 // ---------------------------------------------------------------- admin
 const ADMIN_EMAIL = "me@simonhavlik.com";
 const ADMIN_WALLETS = new Set(["0x14f10a865e277c0b1949e18dd9856602db11742b", "0x9b64203878f24eb0cdf55c8c6fa7d08ba0cf77e5"]);
+const userIdentityCache = new Map<string, { at: number; email: string | null; wallet_address: string | null }>();
+async function cachedUserIdentity(userId: string, client?: any): Promise<{ email: string | null; wallet_address: string | null } | null> {
+  const c = userIdentityCache.get(userId);
+  if (c && Date.now() - c.at < 60_000) return c;
+  const rows = client
+    ? (await client.query("SELECT email, wallet_address FROM verxl.users WHERE id = $1", [userId])).rows
+    : await queryPgDirect<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM verxl.users WHERE id = $1", [userId]);
+  const u = rows[0] || { email: null, wallet_address: null };
+  if (userIdentityCache.size > 256) userIdentityCache.clear();
+  userIdentityCache.set(userId, { at: Date.now(), email: u.email, wallet_address: u.wallet_address });
+  return u;
+}
 export async function isAdmin(userId: string): Promise<boolean> {
-  const rows = await queryPg<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM users WHERE id = $1", [userId]);
-  const u = rows[0];
+  const u = await cachedUserIdentity(userId);
   return Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
 }
 
@@ -241,9 +252,11 @@ export async function isAdmin(userId: string): Promise<boolean> {
 // Everyone else goes straight out from Cloudflare's edge ("general").
 export type AdminSettings = { disabled_presets: string[]; personal_admin: boolean; personal_emails: string[] };
 let adminCache: { at: number; v: AdminSettings } | null = null;
-export async function adminSettings(): Promise<AdminSettings> {
+export async function adminSettings(client?: any): Promise<AdminSettings> {
   if (adminCache && Date.now() - adminCache.at < 30_000) return adminCache.v;
-  const rows = await queryPg<{ value: any }>("SELECT value FROM routing_admin WHERE key = 'settings'");
+  const rows = client
+    ? (await client.query("SELECT value FROM verxl.routing_admin WHERE key = 'settings'")).rows
+    : await queryPgDirect<{ value: any }>("SELECT value FROM verxl.routing_admin WHERE key = 'settings'");
   const raw = rows[0]?.value || {};
   const v: AdminSettings = {
     disabled_presets: Array.isArray(raw.disabled_presets) ? raw.disabled_presets.filter((x: any) => PRESETS[x]) : [],
@@ -254,17 +267,14 @@ export async function adminSettings(): Promise<AdminSettings> {
   return v;
 }
 export async function saveAdminSettings(v: AdminSettings): Promise<void> {
-  await execPg(`INSERT INTO routing_admin (key, value, updated_at) VALUES ('settings', $1::jsonb, now())
+  await execPgDirect(`INSERT INTO verxl.routing_admin (key, value, updated_at) VALUES ('settings', $1::jsonb, now())
                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify(v)]);
   adminCache = { at: Date.now(), v };
 }
 /** How this user's provider calls leave: through the relay ("personal", Cloudflare as backup) or from Cloudflare. */
-export async function routingPath(userId: string): Promise<{ admin: boolean; personal: boolean }> {
-  const [rows, a] = await Promise.all([
-    queryPg<{ email: string | null; wallet_address: string | null }>("SELECT email, wallet_address FROM users WHERE id = $1", [userId]),
-    adminSettings(),
-  ]);
-  const u = rows[0];
+export async function routingPath(userId: string, client?: any): Promise<{ admin: boolean; personal: boolean }> {
+  const u = await cachedUserIdentity(userId, client);
+  const a = await adminSettings(client);
   const admin = Boolean(u && (u.email?.toLowerCase() === ADMIN_EMAIL || (u.wallet_address && ADMIN_WALLETS.has(u.wallet_address.toLowerCase()))));
   const personal = admin ? a.personal_admin : Boolean(u?.email && a.personal_emails.includes(u.email.toLowerCase()));
   return { admin, personal };
@@ -272,10 +282,10 @@ export async function routingPath(userId: string): Promise<{ admin: boolean; per
 
 /** Presets that must run from the user's own device. None for the admin or anyone on personal routing: their calls
  *  leave from the relay, where ChatGPT works and the admin's server-side switches don't apply. */
-export async function appOnlyPresets(userId: string): Promise<{ admin: boolean; personal: boolean; set: Set<string> }> {
-  const path = await routingPath(userId);
+export async function appOnlyPresets(userId: string, client?: any): Promise<{ admin: boolean; personal: boolean; set: Set<string> }> {
+  const path = await routingPath(userId, client);
   if (path.admin || path.personal) return { ...path, set: new Set() };
-  return { ...path, set: new Set(["chatgpt", ...(await adminSettings()).disabled_presets]) };
+  return { ...path, set: new Set(["chatgpt", ...(await adminSettings(client)).disabled_presets]) };
 }
 
 const EGRESS_HOSTS = new Set(["chatgpt.com", "api.kilo.ai", "openrouter.ai", "api.deepseek.com", "api.openai.com", "api.groq.com",
@@ -298,13 +308,22 @@ export function cleanNodeSettings(raw: any): NodeSettings {
     cloud_fallback: r.cloud_fallback !== false,
   };
 }
-export async function nodeSettings(userId: string): Promise<NodeSettings> {
-  const rows = await queryPg<{ value: any }>("SELECT value FROM routing_nodes WHERE user_id = $1", [userId]).catch(() => []);
-  return cleanNodeSettings(rows[0]?.value);
+const nodeSettingsCache = new Map<string, { at: number; v: NodeSettings }>();
+export async function nodeSettings(userId: string, client?: any): Promise<NodeSettings> {
+  const c = nodeSettingsCache.get(userId);
+  if (c && Date.now() - c.at < 30_000) return c.v;
+  const rows = client
+    ? (await client.query("SELECT value FROM verxl.routing_nodes WHERE user_id = $1", [userId]).catch(() => ({ rows: [] }))).rows
+    : await queryPgDirect<{ value: any }>("SELECT value FROM verxl.routing_nodes WHERE user_id = $1", [userId]).catch(() => []);
+  const v = cleanNodeSettings(rows[0]?.value);
+  if (nodeSettingsCache.size > 256) nodeSettingsCache.clear();
+  nodeSettingsCache.set(userId, { at: Date.now(), v });
+  return v;
 }
 export async function saveNodeSettings(userId: string, v: NodeSettings): Promise<void> {
-  await execPg(`INSERT INTO routing_nodes (user_id, value, updated_at) VALUES ($1, $2::jsonb, now())
+  await execPgDirect(`INSERT INTO verxl.routing_nodes (user_id, value, updated_at) VALUES ($1, $2::jsonb, now())
                 ON CONFLICT (user_id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [userId, JSON.stringify(v)]);
+  nodeSettingsCache.set(userId, { at: Date.now(), v });
 }
 /** The relay's HTTP base (RELAY_URL is its wss:// address), or null when device nodes aren't set up. */
 export const relayHttp = (env: any): string | null =>
@@ -392,13 +411,13 @@ async function providerFetchCloud(env: any, url: string, init: Init, personal: b
 
 // ---------------------------------------------------------------- profiles and providers
 export async function listProviders(userId: string): Promise<ProviderRow[]> {
-  return queryPg<ProviderRow>("SELECT * FROM routing_providers WHERE user_id = $1 ORDER BY created_at", [userId]);
+  return queryPgDirect<ProviderRow>("SELECT * FROM verxl.routing_providers WHERE user_id = $1 ORDER BY created_at", [userId]);
 }
 
 /** The caller's route with this name (a key-specific copy wins over the account's), or null if none. */
 export async function findRoute(userId: string, keyId: string | null, name: string): Promise<{ steps: Step[]; settings: RouteSettings } | null> {
-  const rows = await queryPg<{ api_key_id: string; steps: Step[]; settings: RouteSettings }>(
-    "SELECT api_key_id, steps, settings FROM routing_profiles WHERE user_id = $1 AND profile = $2 AND api_key_id IN ('', $3)",
+  const rows = await queryPgDirect<{ api_key_id: string; steps: Step[]; settings: RouteSettings }>(
+    "SELECT api_key_id, steps, settings FROM verxl.routing_profiles WHERE user_id = $1 AND profile = $2 AND api_key_id IN ('', $3)",
     [userId, name, keyId || ""],
   );
   const own = rows.find((r) => r.api_key_id && r.api_key_id === keyId);
@@ -409,15 +428,15 @@ export async function findRoute(userId: string, keyId: string | null, name: stri
 
 // ---------------------------------------------------------------- health and caps from recent events
 type Recent = { provider_id: string; model: string; outcome: string; latency_ms: number | null; age_s: number };
+type CapRow = { provider_id: string; used_min: number; used_hour: number; used_day: number; last_429_age_s: number | null };
 
-async function recentEvents(userId: string): Promise<Recent[]> {
-  return queryPg<Recent>(
-    `SELECT provider_id, model, outcome, latency_ms, EXTRACT(EPOCH FROM now() - created_at)::int AS age_s
-       FROM routing_events
-      WHERE user_id = $1 AND created_at > now() - interval '1 day' AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','too_long')
-      ORDER BY created_at DESC LIMIT 3000`,
-    [userId],
-  );
+function capReasonFromAgg(cap: CapRow | undefined, p: ProviderRow): string | null {
+  if (!cap) return null;
+  if (cap.last_429_age_s != null && cap.last_429_age_s < COOLDOWN_AFTER_429_S) return "cooling down after a rate limit";
+  if (p.per_min && cap.used_min >= p.per_min) return "minute cap";
+  if (p.per_hour && cap.used_hour >= p.per_hour) return "hour cap";
+  if (p.per_day && cap.used_day >= p.per_day) return "day cap";
+  return null;
 }
 
 function healthOf(recent: Recent[], providerId: string, model: string, slowS: number): "" | "slow" | "degraded" {
@@ -446,13 +465,13 @@ export async function logEvent(e: {
   userId: string; keyId: string | null; app: string; profile: string; providerId: string | null; model: string | null;
   outcome: string; status?: number | null; latencyMs?: number | null; detail?: string | null;
 }) {
-  await execPg(
-    `INSERT INTO routing_events (user_id, api_key_id, app, profile, provider_id, model, outcome, status_code, latency_ms, detail)
+  await execPgDirect(
+    `INSERT INTO verxl.routing_events (user_id, api_key_id, app, profile, provider_id, model, outcome, status_code, latency_ms, detail)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [e.userId, e.keyId, e.app, e.profile, e.providerId, e.model, e.outcome, e.status ?? null, e.latencyMs ?? null, e.detail ? e.detail.slice(0, 200) : null],
   );
   if (Math.random() < 0.01) {
-    await execPg(`DELETE FROM routing_events WHERE user_id = $1 AND created_at < now() - interval '${EVENT_RETENTION_DAYS} days'`, [e.userId]);
+    await execPgDirect(`DELETE FROM verxl.routing_events WHERE user_id = $1 AND created_at < now() - interval '${EVENT_RETENTION_DAYS} days'`, [e.userId]);
   }
 }
 
@@ -542,12 +561,12 @@ export async function tryUserRoute(context: any, body: any, name: string): Promi
     const caller = await identify(context.request).catch(() => null);
     if (!caller) return null;
     await ensureSchema();
-    const rows = await queryPg<{ id: string }>(
-      "SELECT id FROM routing_providers WHERE id = $1 AND user_id = $2 AND NOT disabled",
+    const rows = await queryPgDirect<ProviderRow>(
+      "SELECT * FROM verxl.routing_providers WHERE id = $1 AND user_id = $2 AND NOT disabled",
       [provider_id, caller.userId],
     );
     if (!rows.length) return null;
-    return routeProfile(context, body, name, caller, { steps: [{ provider_id, model }], settings: {} });
+    return routeProfile(context, body, name, caller, { steps: [{ provider_id, model }], settings: {} }, rows);
   }
   if (validRouteName(name)) return null;
   const caller = await identify(context.request).catch(() => null);
@@ -558,37 +577,131 @@ export async function tryUserRoute(context: any, body: any, name: string): Promi
   return routeProfile(context, body, name, caller, route);
 }
 
-export async function routeProfile(context: any, body: any, profile: Profile, caller: Caller, route: { steps: Step[]; settings: RouteSettings }): Promise<Response> {
+const hasThinkFields = (b: any): boolean =>
+  Boolean(b && (b.reasoning_effort !== undefined || b.reasoning !== undefined || b.think !== undefined || b.enable_thinking !== undefined || b.chat_template_kwargs !== undefined));
+
+export async function routeProfile(
+  context: any,
+  body: any,
+  profile: Profile,
+  caller: Caller,
+  route: { steps: Step[]; settings: RouteSettings },
+  prefetchedProviders?: ProviderRow[],
+): Promise<Response> {
   const { request, env } = context;
   const app = appOf(request, caller);
   const steps = route.steps;
+  if (!steps.length) {
+    return new Response(JSON.stringify({ error: { message: `Route ${profile} has no steps yet. Add providers to it at https://verxl.com/console (Routes).`, type: "route_empty" } }), { status: 400, headers: JSON_HEADERS });
+  }
   const timeoutMs = Math.max(5, Math.min(1800, Number(route.settings.timeout_s) || DEFAULT_TIMEOUT_S)) * 1000;
   const slowS = Math.max(1, Number(route.settings.slow_s) || DEFAULT_SLOW_S);
-  const [providers, recent, appOnly, nodes] = await Promise.all([listProviders(caller.userId), recentEvents(caller.userId), appOnlyPresets(caller.userId), nodeSettings(caller.userId)]);
+  const singleDirect = steps.length === 1 && profile.startsWith("byok/");
+  const needProviders = !prefetchedProviders;
+  const needUserRole = !userIdentityCache.has(caller.userId) || Date.now() - (userIdentityCache.get(caller.userId)?.at || 0) >= 60_000;
+  const needAdmin = !adminCache || Date.now() - adminCache.at >= 30_000;
+  const needNodes = !nodeSettingsCache.has(caller.userId) || Date.now() - (nodeSettingsCache.get(caller.userId)?.at || 0) >= 30_000;
+  const singleHasCaps = Boolean(prefetchedProviders?.[0] && (prefetchedProviders[0].per_min || prefetchedProviders[0].per_hour || prefetchedProviders[0].per_day));
+  const needCaps = !singleDirect || singleHasCaps;
+  const needHealth = steps.length > 1;
+
+  let providers: ProviderRow[] = prefetchedProviders || [];
+  let recent: Recent[] = [];
+  const capsByProvider = new Map<string, CapRow>();
+  let appOnly: { admin: boolean; personal: boolean; set: Set<string> };
+  let nodes: NodeSettings;
+
+  if (needProviders || needUserRole || needAdmin || needNodes || needCaps || needHealth) {
+    // Share a single pg.Client connection across all routing metadata queries (1 handshake instead of 5-6)
+    const loaded = await withPgClient(async (client) => {
+      const provs = needProviders
+        ? (await client.query("SELECT * FROM verxl.routing_providers WHERE user_id = $1 ORDER BY created_at", [caller.userId])).rows as ProviderRow[]
+        : providers;
+      const ao = await appOnlyPresets(caller.userId, client);
+      const ns = await nodeSettings(caller.userId, client);
+      let capRows: CapRow[] = [];
+      let healthRows: Recent[] = [];
+      const anyStepHasCaps = needCaps && provs.some((p) => p.per_min || p.per_hour || p.per_day);
+      if (anyStepHasCaps || needHealth) {
+        capRows = (await client.query(
+          `SELECT provider_id,
+                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 minute')::int AS used_min,
+                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long') AND created_at > now() - interval '1 hour')::int AS used_hour,
+                  count(*) FILTER (WHERE outcome NOT IN ('busy','too_long'))::int AS used_day,
+                  MIN(EXTRACT(EPOCH FROM now() - created_at)::int) FILTER (WHERE outcome = 'rate_limited') AS last_429_age_s
+             FROM verxl.routing_events
+            WHERE user_id = $1 AND created_at > now() - interval '1 day'
+              AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','too_long')
+            GROUP BY provider_id`,
+          [caller.userId],
+        )).rows as CapRow[];
+      }
+      if (needHealth) {
+        healthRows = (await client.query(
+          `SELECT provider_id, model, outcome, latency_ms, age_s FROM (
+             SELECT provider_id, model, outcome, latency_ms,
+                    EXTRACT(EPOCH FROM now() - created_at)::int AS age_s,
+                    row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS rn
+               FROM verxl.routing_events
+              WHERE user_id = $1 AND created_at > now() - interval '30 minutes'
+                AND provider_id IS NOT NULL AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')
+           ) t WHERE rn <= 12`,
+          [caller.userId],
+        )).rows as Recent[];
+      }
+      return { provs, ao, ns, capRows, healthRows };
+    }, { setSearchPath: false });
+    providers = loaded.provs;
+    appOnly = loaded.ao;
+    nodes = loaded.ns;
+    recent = loaded.healthRows;
+    for (const c of loaded.capRows) capsByProvider.set(c.provider_id, c);
+  } else {
+    appOnly = await appOnlyPresets(caller.userId);
+    nodes = await nodeSettings(caller.userId);
+  }
+
   const out: Out = { userId: caller.userId, personal: appOnly.personal, nodes };
   const viaDevices = devicesOn(env, out);
   // A signed-in Verxl chat (session token, never an API key) can run app-only steps itself.
   const client = caller.keyId ? "" : (request.headers.get("X-Verxl-Client") || "").toLowerCase();
   const handled = new Set((request.headers.get("X-Verxl-Skip") || "").split(",").map((x: string) => x.trim()).filter(Boolean));
-  if (!steps.length) {
-    return new Response(JSON.stringify({ error: { message: `Route ${profile} has no steps yet. Add providers to it at https://verxl.com/console (Routes).`, type: "route_empty" } }), { status: 400, headers: JSON_HEADERS });
-  }
   const byId = new Map(providers.map((p) => [p.id, p]));
   const rank = { "": 0, slow: 1, degraded: 2 } as const;
-  const ordered = steps
-    .map((s, i) => ({ s, i, h: healthOf(recent, s.provider_id, s.model, slowS) }))
-    .sort((a, b) => rank[a.h] - rank[b.h] || a.i - b.i);
+  const ordered = steps.length > 1
+    ? steps
+        .map((s, i) => ({ s, i, h: healthOf(recent, s.provider_id, s.model, slowS) }))
+        .sort((a, b) => rank[a.h] - rank[b.h] || a.i - b.i)
+    : steps.map((s, i) => ({ s, i, h: "" as const }));
 
   const stream = Boolean(body.stream);
-  const pending: Promise<any>[] = [];
-  const log = (x: Parameters<typeof logEvent>[0]) => pending.push(logEvent(x).catch(() => {}));
-  const flush = () => context.waitUntil(Promise.all(pending));
+  const pendingEvents: Parameters<typeof logEvent>[0][] = [];
+  const log = (x: Parameters<typeof logEvent>[0]) => { pendingEvents.push(x); };
+  const flush = () => {
+    if (!pendingEvents.length) return;
+    const batch = pendingEvents.splice(0, pendingEvents.length);
+    context.waitUntil(
+      withPgClient(async (client) => {
+        for (const e of batch) {
+          await client.query(
+            `INSERT INTO verxl.routing_events (user_id, api_key_id, app, profile, provider_id, model, outcome, status_code, latency_ms, detail)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+            [e.userId, e.keyId, e.app, e.profile, e.providerId, e.model, e.outcome, e.status ?? null, e.latencyMs ?? null, e.detail ? e.detail.slice(0, 200) : null],
+          );
+        }
+        if (Math.random() < 0.01) {
+          await client.query(`DELETE FROM verxl.routing_events WHERE user_id = $1 AND created_at < now() - interval '${EVENT_RETENTION_DAYS} days'`, [caller.userId]);
+        }
+      }, { setSearchPath: false }).catch(() => {}),
+    );
+  };
   const tried: string[] = [];
 
-  // Rough prompt token count (~3.5 chars/token conservative so we skip a too-small model before wasting a 400)
-  const estPromptTokens = Math.ceil(
-    (JSON.stringify(body?.messages || []).length + (body?.tools ? JSON.stringify(body.tools).length : 0)) / 3.5,
-  );
+  // Rough prompt token count (~3.5 chars/token conservative so we skip a too-small model before wasting a 400).
+  // Zero-allocation walk instead of JSON.stringify on 150KB+ prompts; skipped entirely for single-step routes.
+  const estPromptTokens = steps.length > 1
+    ? Math.ceil((approxJsonChars(body?.messages) + (body?.tools ? approxJsonChars(body.tools) : 0)) / 3.5)
+    : 0;
   const reportedCtxFor = (p: ProviderRow | undefined, modelId: string): number | null => {
     const list = p?.last_test?.models;
     if (!Array.isArray(list)) return null;
@@ -656,7 +769,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
       if (r) return r;
       continue;
     }
-    const skip = capReason(recent, p);
+    const skip = capReasonFromAgg(capsByProvider.get(p.id), p);
     if (skip) {
       log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "skip", detail: skip });
       tried.push(`${label} (${skip})`);
@@ -768,7 +881,7 @@ export async function routeProfile(context: any, body: any, profile: Profile, ca
           : rawStepBody;
         let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: stepModel }), signal: ctrl.signal }, out, mustUseDevice);
         if (sent.noDevice && appOnlyStep && !localStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
-        if (sent.res.status === 400 && JSON.stringify(stepBody) !== JSON.stringify(withoutThink(stepBody))) {
+        if (sent.res.status === 400 && hasThinkFields(stepBody)) {
           // a provider that rejects the thinking setting still answers without it
           const why = await sent.res.clone().text().catch(() => "");
           if (/reason|effort|think/i.test(why)) {

@@ -150,11 +150,13 @@ export async function complete(tokens: ChatGPTTokens, req: any, model: string, s
     const { value, done } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
+    let pos = 0;
     let i: number;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      eat(acc, buf.slice(0, i));
-      buf = buf.slice(i + 1);
+    while ((i = buf.indexOf("\n", pos)) >= 0) {
+      eat(acc, buf.slice(pos, i));
+      pos = i + 1;
     }
+    if (pos > 0) buf = buf.slice(pos);
   }
   eat(acc, buf);
   return finish(acc, model);
@@ -172,6 +174,15 @@ const newAcc = (): Acc => ({ text: "", usage: {}, failed: null, calls: [] });
 function eat(acc: Acc, raw: string) {
   const line = raw.trim();
   if (!line.startsWith("data:")) return;
+  // Fast skip: ignore high-volume delta events (reasoning summary, function_call_arguments deltas, etc.)
+  // so Cloudflare Workers does not burn 10ms CPU JSON.parsing unused events.
+  if (
+    !line.includes("response.output_text.delta") &&
+    !line.includes("response.output_item.done") &&
+    !line.includes("response.completed") &&
+    !line.includes("response.failed") &&
+    !line.includes('"error"')
+  ) return;
   let ev: any;
   try { ev = JSON.parse(line.slice(5)); } catch { return; }
   if (ev.type === "response.output_text.delta") acc.text += ev.delta || "";
