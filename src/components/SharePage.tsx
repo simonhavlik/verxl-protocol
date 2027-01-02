@@ -649,7 +649,7 @@ export const SharePage: React.FC = () => {
                       </div>
                       <div className="mt-0.5 text-[12px] text-[#65737b]">{m.maker} · {gb(m.size)} download · needs {gb(m.mem)}</div>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 whitespace-nowrap text-right">
                       <div className="text-[13px] text-white">{usd(m.best_out ?? m.market_out)}</div>
                       <div className="text-[11px] text-[#65737b]">per 1M out</div>
                     </div>

@@ -3442,7 +3442,7 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                 {showToolsPopover && (
                   <>
                     <button type="button" aria-label="Close tools menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setShowToolsPopover(false)} />
-                    <div className="absolute bottom-full right-0 z-50 mb-2 w-72 rounded-[4px] border border-white/[0.12] bg-[#0a0f14] p-3 text-left shadow-2xl">
+                    <div className="fixed inset-x-3 bottom-20 z-50 rounded-[4px] border border-white/[0.12] bg-[#0a0f14] p-3 text-left shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-full sm:right-0 sm:mb-2 sm:w-72">
                       <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
                         <span className="text-[12px] font-medium text-white">Tools &amp; MCP</span>
                         <button
