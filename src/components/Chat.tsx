@@ -60,6 +60,13 @@ import {
 import { MemorySettingsPanel, type MemorySettingsState } from "./MemorySettingsPanel";
 import { DEFAULT_FLUID, FluidContinuePanel, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
 import { captureMemoryForChat, recallMemoryForChat } from "../lib/memoryClient";
+import { ContextIndicator } from "./ContextIndicator";
+import {
+  buildChatContextSnapshot,
+  extractUsageTokens,
+  resolveModelContextWindow,
+  splitMessageAttachments,
+} from "../lib/contextUsage";
 
 marked.setOptions({
   gfm: true,
@@ -114,7 +121,9 @@ const renderMarkdown = (content: string): string => {
 interface ContextStats {
   limit: number;
   system: number;
+  memory?: number;
   tools: number;
+  attachments?: number;
   history: number;
   prompt: number;
   format: number;
@@ -122,6 +131,10 @@ interface ContextStats {
   used: number;
   left: number;
   compactionSaved: number;
+  source?: "actual" | "estimated";
+  cachedTokens?: number;
+  messageCount?: number;
+  keptAssistantTokens?: number;
 }
 
 interface MessageMetrics {
@@ -314,9 +327,10 @@ const thinkLevelsOf = (modelId: string, isRoute: boolean): ThinkLevel[] =>
   isRoute ? ["off", "low", "medium", "high", "xhigh"] : ((levelsFor("verxl", modelId) || ["off", "low", "medium", "high"]).filter((l) => l !== "minimal") as ThinkLevel[]);
 const THINK_LABEL: Record<ThinkLevel, string> = { off: "off", low: "low", medium: "medium", high: "high", xhigh: "max" };
 
-const routeModel = (name: string): ModelConfig => ({
+const routeModel = (name: string, ctxTokens = 128000): ModelConfig => ({
   id: name, name: `My route: ${name}`, tag: "Your route", category: "all", promptRate: 0, cachedPromptRate: 0, completionRate: 0,
-  context: "set by the route's models", contextTokens: 128000, speed: "depends on the route", provider: "Your routes",
+  context: ctxTokens >= 1_000_000 ? `${(ctxTokens / 1_000_000).toFixed(0)}M tokens` : `${Math.round(ctxTokens / 1000)}k tokens`,
+  contextTokens: ctxTokens, speed: "depends on the route", provider: "Your routes",
   isOfficialBridge: false, description: "Answers with the providers in your route, in order. Edit it under Routes.",
 });
 
@@ -394,6 +408,24 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     try { return localStorage.getItem("vrxl_chat_bonsai_busy_route") || ""; } catch { return ""; }
   });
   const [myRoutes, setMyRoutes] = useState<string[]>([]);
+  const [modelContextMap, setModelContextMap] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/v1/models", { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: any) => {
+        if (cancelled || !Array.isArray(j?.data)) return;
+        const map: Record<string, number> = {};
+        for (const m of j.data) {
+          const id = typeof m?.id === "string" ? m.id : "";
+          const ctx = Number(m?.context_length ?? m?.context_window ?? m?.max_model_len ?? 0);
+          if (id && Number.isFinite(ctx) && ctx > 0) map[id] = Math.floor(ctx);
+        }
+        setModelContextMap(map);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [authToken, myRoutes.length]);
   useEffect(() => {
     if (!authToken) { setMyRoutes([]); return; }
     fetch("/api/routing/routes", { headers: { Authorization: `Bearer ${authToken}` } })
@@ -404,6 +436,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   // Models picked from the model browser that aren't built in (shared models, community providers), kept for their names.
   const [extraModels, setExtraModels] = useState<ModelConfig[]>(() => { try { return JSON.parse(localStorage.getItem("vrxl_extra_models") || "[]"); } catch { return []; } });
   const rememberModel = (m: CatalogModel) => {
+    if (m.context && m.context > 0) {
+      setModelContextMap((prev) => (prev[m.id] === m.context ? prev : { ...prev, [m.id]: m.context! }));
+    }
     if (AVAILABLE_MODELS.some((x) => x.id === m.id) || m.kind === "route") return;
     const cfg: ModelConfig = {
       id: m.id,
@@ -415,9 +450,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     setExtraModels((cur) => { const next = [cfg, ...cur.filter((x) => x.id !== m.id)].slice(0, 20); try { localStorage.setItem("vrxl_extra_models", JSON.stringify(next)); } catch {} return next; });
   };
   const modelList = useMemo(() => {
-    const base = [...AVAILABLE_MODELS, ...myRoutes.map(routeModel)];
+    const base = [...AVAILABLE_MODELS, ...myRoutes.map((name) => routeModel(name, modelContextMap[name] || 128000))];
     return [...base, ...extraModels.filter((x) => !base.some((b) => b.id === x.id))];
-  }, [myRoutes, extraModels]);
+  }, [myRoutes, extraModels, modelContextMap]);
   const thinkFor = (modelId: string) => {
     const levels = thinkLevelsOf(modelId, myRoutes.includes(modelId) || modelId.startsWith("byok/"));
     return { levels, level: nearest(globalThink, levels) as ThinkLevel };
@@ -563,46 +598,20 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
   const currentModelConfig =
     modelList.find((m) => m.id === activeSession.model) || AVAILABLE_MODELS[0];
-  const fmtTokens = (n: number) =>
-    n >= 1000 ? `${(n / 1000).toFixed(1)}K` : `${Math.max(0, Math.round(n))}`;
-  const lastAssistantContext = [...activeSession.messages]
-    .reverse()
-    .find((m) => m.role === "assistant" && m.metrics?.context)?.metrics?.context;
-  const contextLimit = currentModelConfig.contextTokens;
-  const estimateContext = (): ContextStats => {
-    const compaction = activeSession.compaction;
-    const boundaryIdx = compaction
-      ? activeSession.messages.findIndex((m) => m.id === compaction.throughId)
-      : -1;
-    const recent =
-      boundaryIdx >= 0 ? activeSession.messages.slice(boundaryIdx + 1) : activeSession.messages;
-    const system = compaction ? Math.ceil(compaction.summary.length / 4) : 0;
-    const history = Math.ceil(recent.reduce((n, m) => n + m.content.length + 8, 0) / 4);
-    const used = system + history;
-    return {
-      limit: contextLimit,
-      system,
-      tools: 0,
-      history,
-      prompt: 0,
-      format: 0,
-      response: 0,
-      used,
-      left: Math.max(0, contextLimit - used),
-      compactionSaved: 0,
-    };
-  };
-  const contextStats: ContextStats = lastAssistantContext
-    ? {
-        ...lastAssistantContext,
-        limit: contextLimit,
-        left: Math.max(0, contextLimit - lastAssistantContext.used),
-      }
-    : estimateContext();
+  const activeModelId = activeSession.model || currentModelConfig.id;
+  const activeModelDisplayName =
+    modelList.find((m) => m.id === activeModelId)?.name ||
+    (activeModelId.startsWith("byok/") ? activeModelId.split("/").slice(2).join("/") : activeModelId) ||
+    currentModelConfig.name;
+  const contextLimit = resolveModelContextWindow(activeModelId, {
+    apiMap: modelContextMap,
+    fallback: modelList.find((m) => m.id === activeModelId)?.contextTokens,
+  });
   const compactSafety = Math.max(2048, (activeSession.searchBudget || 512) + 512);
-  const compactAt = currentModelConfig.isOfficialBridge
-    ? null
-    : currentModelConfig.contextTokens - 4096 - compactSafety;
+  const compactAt =
+    currentModelConfig.isOfficialBridge || contextLimit >= 40_000
+      ? null
+      : contextLimit - 4096 - compactSafety;
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
 
@@ -1075,6 +1084,38 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const streamingReasoning = activeStream?.reasoning || "";
   const isSearching = activeStream?.searching || false;
   const [expandedReasoningIds, setExpandedReasoningIds] = useState<Record<string, boolean>>({});
+
+  const chatContextSnapshot = useMemo(
+    () =>
+      buildChatContextSnapshot({
+        modelId: activeModelId,
+        modelName: activeModelDisplayName,
+        limit: contextLimit,
+        isRoute: myRoutes.includes(activeModelId),
+        compactAt,
+        messages: activeSession.messages,
+        compaction: activeSession.compaction,
+        streaming: activeStream
+          ? { content: activeStream.content, reasoning: activeStream.reasoning }
+          : null,
+        draftText: inputPrompt,
+        stagedAttachments: attachments,
+        memoryEnabled: memorySettings.enabled,
+      }),
+    [
+      activeModelId,
+      activeModelDisplayName,
+      contextLimit,
+      myRoutes,
+      compactAt,
+      activeSession.messages,
+      activeSession.compaction,
+      activeStream,
+      inputPrompt,
+      attachments,
+      memorySettings.enabled,
+    ]
+  );
 
   const updateStream = (sessionId: string, patch: Partial<ActiveStream>) => {
     setActiveStreams((prev) => {
@@ -1832,6 +1873,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     let accumulatedContent = "";
     let accumulatedReasoning = "";
     let tokenCount = 0;
+    let reportedPromptTokens = 0;
+    let reportedCompletionTokens = 0;
+    let reportedCachedTokens = 0;
 
     // Use the compaction boundary when present; the full history stays in the UI.
     const compaction = compactedSession.compaction;
@@ -1968,6 +2012,12 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             if (line.startsWith("data: ") && line !== "data: [DONE]") {
               try {
                 const parsed = JSON.parse(line.slice(6));
+                const usage = extractUsageTokens(parsed.usage);
+                if (usage) {
+                  if (usage.input > 0) reportedPromptTokens = usage.input + (parsed.usage?.prompt_tokens !== undefined ? 0 : usage.cacheRead + usage.cacheWrite);
+                  if (usage.output > 0) reportedCompletionTokens = usage.output;
+                  if (usage.cacheRead > 0) reportedCachedTokens = usage.cacheRead;
+                }
                 const delta = parsed.choices?.[0]?.delta;
                 const contentChunk = delta?.content || "";
                 const reasoningChunk = delta?.reasoning || delta?.reasoning_content || "";
@@ -1999,11 +2049,19 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
       }
     } finally {
       const totalLatency = Math.round(performance.now() - startTime);
+      const hasActualUsage = !requestFailed && reportedPromptTokens > 0;
       const estPromptTokens = Math.max(16, Math.ceil(JSON.stringify(apiMessages).length / 4));
-      const estCompletionTokens = requestFailed ? 0 : Math.max(4, tokenCount);
+      const estCompletionTokens = requestFailed
+        ? 0
+        : Math.max(4, Math.ceil((accumulatedContent.length + accumulatedReasoning.length) / 4) || tokenCount);
+      const finalPromptTokens = hasActualUsage ? reportedPromptTokens : estPromptTokens;
+      const finalCompletionTokens =
+        hasActualUsage && reportedCompletionTokens > 0
+          ? reportedCompletionTokens
+          : estCompletionTokens;
       const computeCost =
-        (estPromptTokens / 1e6) * selectedModelConfig.promptRate +
-        (estCompletionTokens / 1e6) * selectedModelConfig.completionRate;
+        (finalPromptTokens / 1e6) * selectedModelConfig.promptRate +
+        (finalCompletionTokens / 1e6) * selectedModelConfig.completionRate;
       const totalCost = requestFailed ? 0 : computeCost * 1.005; // 50 bps protocol fee
 
       const protocolTemplate =
@@ -2030,26 +2088,50 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           .map((m) => `${m.role}: ${m.content}`)
           .join("\n");
       const promptText = contextMessages[lastUserPos]?.content || "";
+      const resolvedLimit = resolveModelContextWindow(currentModel, {
+        apiMap: modelContextMap,
+        fallback: selectedModelConfig.contextTokens,
+      });
+      const memoryTok = tokenEst(memoryContext);
+      const toolsTok = tokenEst(searchContext) + (charts.length > 0 ? 45 : 0);
+      const attachTok = contextMessages.reduce(
+        (sum, m) => sum + tokenEst(splitMessageAttachments(m.content).attachments),
+        0
+      );
+      const keptAssistantEst = Math.max(0, tokenEst(accumulatedContent) + 6);
+      const keptAssistantTokens = requestFailed
+        ? 0
+        : accumulatedReasoning
+        ? Math.min(finalCompletionTokens, keptAssistantEst)
+        : finalCompletionTokens;
+      const usedAfterTurn = finalPromptTokens + keptAssistantTokens;
       const contextStats: ContextStats = {
-        limit: selectedModelConfig.contextTokens,
-        system: 0,
-        tools: tokenEst(searchContext),
+        limit: resolvedLimit,
+        system: tokenEst(summaryText),
+        memory: memoryTok,
+        tools: toolsTok,
+        attachments: attachTok,
         history: tokenEst(historyText),
         prompt: tokenEst(promptText),
         format: Math.max(
           0,
-          estPromptTokens -
-            0 -
-            tokenEst(searchContext) -
+          finalPromptTokens -
+            tokenEst(summaryText) -
+            memoryTok -
+            toolsTok -
             tokenEst(historyText) -
             tokenEst(promptText)
         ),
-        response: estCompletionTokens,
-        used: estPromptTokens + estCompletionTokens,
-        left: Math.max(0, selectedModelConfig.contextTokens - estPromptTokens - estCompletionTokens),
+        response: keptAssistantTokens,
+        used: usedAfterTurn,
+        left: Math.max(0, resolvedLimit - usedAfterTurn),
         compactionSaved: compaction
-          ? Math.max(0, tokenEst(JSON.stringify(updatedMessages)) - estPromptTokens)
+          ? Math.max(0, tokenEst(JSON.stringify(updatedMessages)) - finalPromptTokens)
           : 0,
+        source: hasActualUsage ? "actual" : "estimated",
+        cachedTokens: reportedCachedTokens > 0 ? reportedCachedTokens : undefined,
+        messageCount: updatedMessages.length + 1,
+        keptAssistantTokens,
       };
 
       const extractedCharts: any[] = [];
@@ -2085,11 +2167,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         charts: allCharts.length > 0 ? allCharts : undefined,
         createdAt: Date.now(),
         metrics: {
-          promptTokens: estPromptTokens,
-          completionTokens: estCompletionTokens,
+          promptTokens: finalPromptTokens,
+          completionTokens: finalCompletionTokens,
           costUsd: totalCost,
           ttftMs: firstTokenTime || undefined,
-          tps: Math.round((estCompletionTokens / (totalLatency / 1000)) * 10) / 10,
+          tps: Math.round((finalCompletionTokens / Math.max(0.05, totalLatency / 1000)) * 10) / 10,
           provider: "Prague node",
           failed: requestFailed || undefined,
           context: contextStats,
@@ -2395,6 +2477,8 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
           token={authToken}
           chatKey={chatKey}
           models={modelList.map((m) => ({ id: m.id, name: m.name }))}
+          modelContextMap={modelContextMap}
+          memorySettings={memorySettings}
           onRememberModel={rememberModel}
           onChat={() => setMode("chat")}
           fluid={fluid}
@@ -3202,11 +3286,9 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
               )}
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-[#65737b]">
-              <span title={`${fmtTokens(contextStats.left)} tokens left · ${compactAt ? `auto-compact ${fmtTokens(compactAt)}` : "no auto-compact"}`}>
-                ctx {fmtTokens(contextStats.used)}/{fmtTokens(contextLimit)}
-              </span>
-              {user && <button onClick={() => setShowDepositModal(true)} className="transition hover:text-[#b8f6dd]">
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-[#65737b]">
+              <ContextIndicator snapshot={chatContextSnapshot} />
+              {user && <button onClick={() => setShowDepositModal(true)} className="shrink-0 font-mono transition hover:text-[#b8f6dd]">
                 ${balanceUsd.toFixed(balanceUsd >= 1 || balanceUsd === 0 ? 2 : 4)} USD
               </button>}
             </div>

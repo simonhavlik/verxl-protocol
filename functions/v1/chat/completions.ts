@@ -864,7 +864,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         ...(!dynamicModel || dynamicModel.allowTemperature ? { temperature } : {}),
         max_tokens: maxTokens,
         stream,
-        ...(stream && isGoogleUpstream ? { stream_options: { include_usage: true } } : {}),
+        ...(stream && (isGoogleUpstream || ep.url.includes("api.openai.com")) ? { stream_options: { include_usage: true } } : {}),
         ...(Array.isArray((body as any).tools) && (!dynamicModel || dynamicModel.allowTools) ? { tools: (body as any).tools } : {}),
         ...(hasToolChoice ? { tool_choice: (body as any).tool_choice } : {}),
         ...((body as any).response_format && typeof (body as any).response_format === "object" ? { response_format: (body as any).response_format } : {}),

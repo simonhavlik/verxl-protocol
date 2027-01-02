@@ -1,7 +1,7 @@
 // Verxl Code: pi (the coding agent) driven from the Verxl page. Pi runs only on the person's own computer, inside the
 // Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
 // and Code points to the desktop app.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Settings, Shuffle } from "lucide-react";
 import SideList, { type SideAction } from "./SideList";
 import { Marked } from "marked";
@@ -9,6 +9,14 @@ import { ago, machineTint } from "../lib/machines";
 import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
 import { DEFAULT_FLUID, pickFluidFallback, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
 import { decryptChatPayload, encryptChatPayload } from "../lib/chatCrypto";
+import { ContextIndicator } from "./ContextIndicator";
+import type { MemorySettingsState } from "./MemorySettingsPanel";
+import {
+  buildCodeContextSnapshot,
+  extractUsageTokens,
+  resolveModelContextWindow,
+  type UsageTokens,
+} from "../lib/contextUsage";
 
 // same look as Chat (markdown, chat-prose), but raw HTML in model output is shown as text, never rendered
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -62,6 +70,8 @@ export const CodeAgent: React.FC<{
   token: string | null;
   chatKey?: CryptoKey | null;
   models: { id: string; name: string }[];
+  modelContextMap?: Record<string, number>;
+  memorySettings?: MemorySettingsState;
   onRememberModel?: (m: CatalogModel) => void;
   onChat: () => void;
   onSignIn: () => void;
@@ -69,7 +79,7 @@ export const CodeAgent: React.FC<{
   fluid?: FluidConfig;
   onFluid?: (f: FluidConfig) => void;
   onDevicesChange?: (devs: FluidDeviceInfo[]) => void;
-}> = ({ token, chatKey = null, models, onRememberModel, onChat, onSignIn, onSettings, fluid = DEFAULT_FLUID, onFluid, onDevicesChange }) => {
+}> = ({ token, chatKey = null, models, modelContextMap, memorySettings, onRememberModel, onChat, onSignIn, onSettings, fluid = DEFAULT_FLUID, onFluid, onDevicesChange }) => {
   const [folder, setFolder] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_folder") || ""; } catch { return ""; } });
   const [remoteFolder, setRemoteFolder] = useState<string>("");
   const [status, setStatus] = useState<"idle" | "connecting" | "ready" | "error">("idle");
@@ -80,6 +90,11 @@ export const CodeAgent: React.FC<{
   const [picking, setPicking] = useState(false);
   const [model, setModel] = useState<string>(() => { try { return localStorage.getItem("vrxl_code_model") || ""; } catch { return ""; } });
   const [think, setThink] = useState<string>("medium");
+  const [piContextWindow, setPiContextWindow] = useState<number | null>(null);
+  const [piUsage, setPiUsage] = useState<(UsageTokens & { itemCount?: number }) | null>(null);
+  const [viewingUsage, setViewingUsage] = useState<(UsageTokens & { itemCount?: number }) | null>(null);
+  const [compacting, setCompacting] = useState(false);
+  const [compactError, setCompactError] = useState<string | null>(null);
   const link = useRef<Link | null>(null);
   const pending = useRef<Map<string, (r: any) => void>>(new Map());
   const endRef = useRef<HTMLDivElement>(null);
@@ -210,6 +225,7 @@ export const CodeAgent: React.FC<{
     try { localStorage.setItem("vrxl_code_device", id); } catch {}
     link.current?.close(); link.current = null;
     setTarget(id); setItems([]); setErr(null); setViewing(null);
+    setPiUsage(null); setPiContextWindow(null); setViewingUsage(null); setCompactError(null);
     if (id === "local") { chosen.current = ""; void connect(); return; }
     chosen.current = id; setStatus("connecting");
     const sock = relayWs.current;
@@ -282,12 +298,32 @@ export const CodeAgent: React.FC<{
     return list;
   };
 
+  const lastUsageFromMessages = (msgs: any[]): UsageTokens | null => {
+    if (!Array.isArray(msgs)) return null;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m?.role === "assistant" && m.stopReason !== "error" && m.stopReason !== "aborted") {
+        const u = extractUsageTokens(m.usage);
+        if (u) return u;
+      }
+    }
+    return null;
+  };
+
+  const applyLoadedMessages = (msgs: any[]) => {
+    const built = fromMessages(msgs || []);
+    setItems(built);
+    const u = lastUsageFromMessages(msgs || []);
+    setPiUsage(u ? { ...u, itemCount: built.filter((it) => it.role !== "note").length } : null);
+  };
+
   const onRecord = (line: string) => {
     let r: any; try { r = JSON.parse(line); } catch { return; }
     if (r.type === "response" && r.id && pending.current.has(r.id)) { pending.current.get(r.id)!(r); pending.current.delete(r.id); return; }
     if (r.type === "host_sessions") { setPast(r.sessions || []); return; }
     if (r.type === "host_exit" || r.type === "host_error") {
       setBusy(false);
+      setCompacting(false);
       if (chosen.current && fluidRef.current.on && itemsRef.current.some((it) => it.role === "user")) {
         void triggerFluidFailover(chosen.current, devices || [], r.error || "disconnected");
         return;
@@ -297,7 +333,38 @@ export const CodeAgent: React.FC<{
       return;
     }
     if (r.type === "agent_start") setBusy(true);
-    if (r.type === "agent_settled") { setBusy(false); void loadPast(); setTimeout(() => void sync(), 300); }
+    if (r.type === "agent_settled") {
+      setBusy(false);
+      setPiUsage((prev) => (prev ? { ...prev, itemCount: itemsRef.current.filter((it) => it.role !== "note").length } : prev));
+      void loadPast();
+      setTimeout(() => void sync(), 300);
+    }
+    if ((r.type === "message_end" || r.type === "turn_end") && r.message?.role === "assistant" && r.message?.stopReason !== "error" && r.message?.stopReason !== "aborted") {
+      const u = extractUsageTokens(r.message.usage);
+      if (u) setPiUsage(u);
+    }
+    if (r.type === "compaction_start") {
+      setCompacting(true);
+      setCompactError(null);
+    }
+    if (r.type === "compaction_end") {
+      setCompacting(false);
+      if (r.result) {
+        const after = Number(r.result.estimatedTokensAfter || 0);
+        setPiUsage(after > 0 ? { total: after, input: after, output: 0, cacheRead: 0, cacheWrite: 0 } : null);
+        void call({ type: "get_messages" }).then((ms) => {
+          if (Array.isArray(ms?.data?.messages)) {
+            const built = fromMessages(ms.data.messages);
+            setItems(built);
+            const u = lastUsageFromMessages(ms.data.messages);
+            if (u) setPiUsage({ ...u, itemCount: built.filter((it) => it.role !== "note").length });
+            else if (after > 0) setPiUsage({ total: after, input: after, output: 0, cacheRead: 0, cacheWrite: 0, itemCount: built.filter((it) => it.role !== "note").length });
+          }
+        });
+      } else if (!r.aborted && r.errorMessage) {
+        setCompactError(String(r.errorMessage).slice(0, 140));
+      }
+    }
     setItems((prev) => {
       const list = prev.map((it) => ({ ...it, blocks: it.blocks.map((b) => ({ ...b })) }));
       if (r.type === "message_start" && r.message?.role === "assistant") list.push({ role: "assistant", blocks: [] });
@@ -337,14 +404,17 @@ export const CodeAgent: React.FC<{
     void loadPast();
     const st = await call({ type: "get_state" });
     if (st?.data?.model?.id) setModel(st.data.model.id);
+    const ctxWin = Number(st?.data?.model?.contextWindow ?? st?.data?.model?.context_window ?? 0);
+    setPiContextWindow(ctxWin > 0 ? Math.floor(ctxWin) : null);
     if (st?.data?.thinkingLevel) setThink(st.data.thinkingLevel);
     if (st?.data?.isStreaming) setBusy(true);
     setCurrent(st?.data?.sessionFile || "");
     const ms = await call({ type: "get_messages" });
-    setItems(fromMessages(ms?.data?.messages || []));
+    applyLoadedMessages(ms?.data?.messages || []);
     if (pendingOpen.current) { const p = pendingOpen.current; pendingOpen.current = ""; await openPast(p); }
     else if (carry.current) {
       await call({ type: "new_session" });
+      setPiUsage(null);
       const c = carry.current;
       const autoResume = autoContinueAfterConnect.current;
       autoContinueAfterConnect.current = false;
@@ -429,8 +499,14 @@ export const CodeAgent: React.FC<{
       ];
       const r = await fetch("/v1/chat/completions", authed({ method: "POST", body: JSON.stringify({ model: model || models[0]?.id, messages: msgs, stream: false }) }));
       const j: any = await r.json().catch(() => ({}));
+      const u = extractUsageTokens(j?.usage);
       const text = j?.choices?.[0]?.message?.content || j?.error?.message || `No answer (HTTP ${r.status}).`;
-      setViewing((cur) => cur && cur.chat.id === v.chat.id ? { ...cur, ask: [...history, { role: "assistant", blocks: [{ kind: "text", text }], error: r.ok ? undefined : "" }] } : cur);
+      const nextAsk = [...history, { role: "assistant" as const, blocks: [{ kind: "text" as const, text }], error: r.ok ? undefined : "" }];
+      setViewing((cur) => cur && cur.chat.id === v.chat.id ? { ...cur, ask: nextAsk } : cur);
+      if (u && r.ok) {
+        const totalItems = [...v.chat.items, ...nextAsk].filter((it) => it.role !== "note").length;
+        setViewingUsage({ ...u, itemCount: totalItems });
+      }
     } finally { setAsking(false); }
   };
   // open a chat from the list: on its machine when that is online, else read it and choose what to do
@@ -459,6 +535,7 @@ export const CodeAgent: React.FC<{
       if (r.ok) {
         const decMeta = await decodeCloudMeta(j.chat);
         const decItems = await decodeCloudItems(j.chat);
+        setViewingUsage(null);
         setViewing({ chat: { ...c, ...decMeta, items: decItems }, ask: [] });
       }
     } catch (e: any) { setErr(String(e?.message || e)); }
@@ -532,6 +609,7 @@ export const CodeAgent: React.FC<{
   const pickModel = async (id: string) => {
     setErr(null);
     setModel(id);
+    setPiContextWindow(null);
     try { localStorage.setItem("vrxl_code_model", id); } catch {}
     if (status === "ready") {
       const res = await call({ type: "set_model", provider: "verxl", modelId: id });
@@ -543,18 +621,57 @@ export const CodeAgent: React.FC<{
           return;
         }
         setErr(res.error || `${id} isn't loaded on the remote machine yet. Restart the remote agent to pick it up.`);
+        return;
       }
+      const st = await call({ type: "get_state" });
+      const ctxWin = Number(st?.data?.model?.contextWindow ?? st?.data?.model?.context_window ?? 0);
+      if (ctxWin > 0) setPiContextWindow(Math.floor(ctxWin));
     }
   };
   const pickThink = async (l: string) => { setThink(l); if (status === "ready") await call({ type: "set_thinking_level", level: l }); };
-  const newSession = async () => { if (status !== "ready") return; await call({ type: "new_session" }); setItems([]); void loadPast(); };
+  const newSession = async () => {
+    if (status !== "ready") return;
+    await call({ type: "new_session" });
+    setItems([]);
+    setPiUsage(null);
+    setCompactError(null);
+    void loadPast();
+  };
   const openPast = async (p: string) => {
     if (!p || status !== "ready") return;
     await call({ type: "switch_session", sessionPath: p });
-    setCurrent(p); setShowList(false);
+    setCurrent(p); setShowList(false); setCompactError(null);
     const ms = await call({ type: "get_messages" });
-    setItems(fromMessages(ms?.data?.messages || []));
+    applyLoadedMessages(ms?.data?.messages || []);
     setTimeout(() => void sync(), 300);
+  };
+  const compactNow = async () => {
+    if (status !== "ready" || viewing || busy || compacting) return;
+    setCompacting(true);
+    setCompactError(null);
+    try {
+      const r = await call({ type: "compact" });
+      if (r && r.success === false) {
+        setCompacting(false);
+        setCompactError(String(r.error || "Compaction unavailable on this pi version.").slice(0, 140));
+      } else {
+        // Some pi builds resolve compact synchronously via response without emitting compaction_end.
+        const after = Number(r?.data?.estimatedTokensAfter ?? r?.result?.estimatedTokensAfter ?? 0);
+        const ms = await call({ type: "get_messages" });
+        if (Array.isArray(ms?.data?.messages)) {
+          const built = fromMessages(ms.data.messages);
+          setItems(built);
+          const u = lastUsageFromMessages(ms.data.messages);
+          const count = built.filter((it) => it.role !== "note").length;
+          if (u) setPiUsage({ ...u, itemCount: count });
+          else if (after > 0) setPiUsage({ total: after, input: after, output: 0, cacheRead: 0, cacheWrite: 0, itemCount: count });
+        }
+        setCompacting(false);
+      }
+    } catch (e: any) {
+      setCompacting(false);
+      setCompactError(String(e?.message || e).slice(0, 140));
+    }
   };
 
   const renderItems = (list: Item[], tintLine?: string) => (<>
@@ -676,6 +793,40 @@ export const CodeAgent: React.FC<{
     return id;
   };
   const modelName = shortModelLabel(model);
+  const activeCodeModelId = model || models[0]?.id || "";
+  const activeCodeLimit = resolveModelContextWindow(activeCodeModelId, {
+    piWindow: viewing ? null : piContextWindow,
+    apiMap: modelContextMap,
+  });
+  const codeContextSnapshot = useMemo(() => {
+    const activeItems = viewing ? [...viewing.chat.items, ...viewing.ask] : items;
+    return buildCodeContextSnapshot({
+      modelId: activeCodeModelId,
+      modelName: activeCodeModelId ? shortModelLabel(activeCodeModelId) : "Model",
+      limit: activeCodeLimit,
+      items: activeItems,
+      draftText: input,
+      piUsage: viewing ? viewingUsage : piUsage,
+      busy: viewing ? asking : busy,
+      viewingOffline: Boolean(viewing),
+      memoryEnabled: Boolean(memorySettings?.enabled),
+      memoryBudget: memorySettings?.contextBudget,
+    });
+  }, [
+    activeCodeModelId,
+    activeCodeLimit,
+    viewing,
+    items,
+    input,
+    viewingUsage,
+    piUsage,
+    asking,
+    busy,
+    memorySettings?.enabled,
+    memorySettings?.contextBudget,
+    models,
+  ]);
+  const canCompactCode = status === "ready" && !viewing && items.filter((it) => it.role !== "note").length >= 2;
   const modelSel = (cls: string) => (
     <button type="button" onClick={() => setPicking(true)} className={`${cls} flex items-center gap-1.5 text-left`} aria-label="Model" title="Choose a model">
       <span className="truncate">{modelName}</span><span className="shrink-0 text-[#65737b]">▾</span>
@@ -904,9 +1055,18 @@ export const CodeAgent: React.FC<{
                 )}
                 <button type="button" onClick={send} disabled={!input.trim() || asking} style={input.trim() ? { background: tint.accent } : undefined} className={`flex h-8 w-8 shrink-0 items-center justify-center transition ${input.trim() ? "text-[#07110d] hover:brightness-110" : "bg-white/[0.04] text-[#65737b]"}`} title="Send" aria-label="Send">↑</button>
               </div>
-              <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-[#65737b]">
-                <span className="truncate" title={viewing ? viewing.chat.folder : activeFolder}>{viewing ? viewing.chat.folder : activeFolder}</span>
-                <span style={{ color: tint.accent }}>{viewing ? `ran on ${viewing.chat.device_name} · read only` : runningName()}</span>
+              <div className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[11px] text-[#65737b]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <ContextIndicator
+                    snapshot={codeContextSnapshot}
+                    onCompact={canCompactCode ? () => { void compactNow(); } : undefined}
+                    compacting={compacting}
+                    compactDisabled={busy}
+                    compactError={compactError}
+                  />
+                  <span className="truncate" title={viewing ? viewing.chat.folder : activeFolder}>{viewing ? viewing.chat.folder : activeFolder}</span>
+                </div>
+                <span className="shrink-0" style={{ color: tint.accent }}>{viewing ? `ran on ${viewing.chat.device_name} · read only` : runningName()}</span>
               </div>
             </div>
           </div>

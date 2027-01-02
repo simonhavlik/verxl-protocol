@@ -878,11 +878,15 @@ export async function routeProfile(
           return summary;
         }).catch((e) => ({ body, compacted: false, error: String(e?.message || e) }));
         if (fit.compacted) log({ userId: caller.userId, keyId: caller.keyId, app, profile, providerId: p.id, model: stepModel, outcome: "compacted", detail: "conversation compacted to fit this model" });
+        const STREAM_USAGE_PRESETS = new Set(["openai", "gemini", "openrouter", "deepseek", "groq", "xai", "moonshot"]);
         const rawStepBody = thinkFor(fit.body, p.preset, stepModel).body;
-        const stepBody = url.includes("generativelanguage.googleapis.com") && Array.isArray(rawStepBody.messages)
+        const withUsageBody = stream && STREAM_USAGE_PRESETS.has(p.preset) && rawStepBody.stream_options === undefined
+          ? { ...rawStepBody, stream_options: { include_usage: true } }
+          : rawStepBody;
+        const stepBody = url.includes("generativelanguage.googleapis.com") && Array.isArray(withUsageBody.messages)
           ? {
-              ...rawStepBody,
-              messages: rawStepBody.messages.map((m: any) => {
+              ...withUsageBody,
+              messages: withUsageBody.messages.map((m: any) => {
                 if (!m || m.role !== "assistant" || !Array.isArray(m.tool_calls) || !m.tool_calls.length) return m;
                 return {
                   ...m,
@@ -894,7 +898,7 @@ export async function routeProfile(
                 };
               }),
             }
-          : rawStepBody;
+          : withUsageBody;
         let sent = await providerFetch(env, url, { method: "POST", headers, body: JSON.stringify({ ...stepBody, model: stepModel }), signal: ctrl.signal }, out, mustUseDevice);
         if (sent.noDevice && appOnlyStep && !localStep) { clearTimeout(timer); const r = await appOnlyFallback(); if (r) return r; continue; }
         if (sent.res.status === 400 && hasThinkFields(stepBody)) {
