@@ -1,12 +1,13 @@
 // Verxl Code: pi (the coding agent) driven from the Verxl page. Pi runs only on the person's own computer, inside the
 // Verxl desktop app, in a folder they pick. Nothing runs code on Verxl's servers; in a browser or on a phone, Chat works
 // and Code points to the desktop app.
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Lock, Settings, Shuffle } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
+import { Lock, Settings, Shuffle, Copy, Check } from "lucide-react";
 import SideList, { type SideAction } from "./SideList";
 import { Marked } from "marked";
 import { ago, machineTint } from "../lib/machines";
-import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
+import type { CatalogModel } from "./ModelBrowser";
+const ModelBrowser = lazy(() => import("./ModelBrowser").then((m) => ({ default: m.ModelBrowser })));
 import { DEFAULT_FLUID, pickFluidFallback, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
 import { decryptChatPayload, encryptChatPayload } from "../lib/chatCrypto";
 import { ContextIndicator } from "./ContextIndicator";
@@ -674,28 +675,87 @@ export const CodeAgent: React.FC<{
     }
   };
 
+  const [copiedToolKey, setCopiedToolKey] = useState<string | null>(null);
+  const copyToolOut = (key: string, text: string) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedToolKey(key);
+    setTimeout(() => setCopiedToolKey((cur) => (cur === key ? null : cur)), 1400);
+  };
+
+  const toolTagStyle = (name?: string) => {
+    const n = String(name || "").toLowerCase();
+    if (n === "bash" || n === "shell" || n === "exec") return "text-[#e8d38a] bg-[#e8d38a]/10 border-[#e8d38a]/25";
+    if (n === "edit" || n === "write" || n === "patch") return "text-[#b8f6dd] bg-[#b8f6dd]/10 border-[#b8f6dd]/25";
+    if (n === "read" || n === "grep" || n === "find" || n === "ls") return "text-[#9ab8d9] bg-[#9ab8d9]/10 border-[#9ab8d9]/25";
+    if (n.includes("mcp")) return "text-[#d5b8f6] bg-[#d5b8f6]/10 border-[#d5b8f6]/25";
+    return "text-[#c9d4d1] bg-white/[0.05] border-white/10";
+  };
+
+  const renderToolOutput = (name: string | undefined, out: string) => {
+    const trimmed = out.slice(-20000);
+    const isDiff = /^(edit|write|patch)$/i.test(String(name || "")) || (/^(\+\+\+|---|@@ )/m.test(trimmed) && /^[+-][^+-]/m.test(trimmed));
+    if (!isDiff) {
+      return <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-white/[0.07] px-3 py-2 font-mono text-[11px] leading-relaxed text-[#c9d3d1]">{trimmed}</pre>;
+    }
+    return (
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-white/[0.07] px-3 py-2 font-mono text-[11px] leading-relaxed">
+        {trimmed.split("\n").map((line, idx) => {
+          const cls = line.startsWith("+") && !line.startsWith("+++")
+            ? "bg-[#b8f6dd]/10 text-[#b8f6dd]"
+            : line.startsWith("-") && !line.startsWith("---")
+            ? "bg-[#d99a9a]/10 text-[#d99a9a]"
+            : line.startsWith("@@")
+            ? "text-[#9ab8d9]"
+            : "text-[#c9d3d1]";
+          return <div key={idx} className={cls}>{line || " "}</div>;
+        })}
+      </pre>
+    );
+  };
+
   const renderItems = (list: Item[], tintLine?: string) => (<>
     {list.map((it, i) => it.role === "note" ? (
           <div key={i} className="text-[12px] text-[#65737b]">{it.blocks.map((b) => b.text).join(" ")}</div>
         ) : (
           <div key={i} className={`flex flex-col ${it.role === "user" ? "items-end" : "items-start"} space-y-1`}>
-            <div style={it.role === "user" ? { borderColor: tintLine || "rgba(255,255,255,0.07)" } : undefined} className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full space-y-2 text-[#dfe9e4]"}`}>
+            <div style={it.role === "user" ? { borderColor: tintLine || "rgba(255,255,255,0.07)" } : undefined} className={`select-text text-[13.5px] leading-7 ${it.role === "user" ? "max-w-[85%] whitespace-pre-wrap rounded-[6px] border bg-[#111a17] px-4 py-3 text-[#e8f0ec]" : "w-full min-w-0 space-y-2 text-[#dfe9e4]"}`}>
               {it.blocks.map((b, j) => b.kind === "text" ? (
                 it.role === "assistant"
                   ? <div key={j} className="chat-prose select-text" dangerouslySetInnerHTML={{ __html: toHtml(b.text) }} />
                   : <div key={j}>{b.text}</div>
               ) : b.kind === "thinking" ? (
                 <details key={j} className="overflow-hidden rounded-[3px] border border-slate-800/80 bg-[#060a0e]">
-                  <summary className="cursor-pointer px-3 py-2 text-[11.5px] text-slate-400">Reasoning</summary>
+                  <summary className="cursor-pointer px-3 py-2 text-[11.5px] text-slate-400 hover:text-slate-200">Reasoning</summary>
                   <div className="whitespace-pre-wrap border-t border-slate-800/40 p-3 text-[11px] italic leading-relaxed text-slate-400">{b.text}</div>
                 </details>
               ) : (
-                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.07] bg-[#060a0e] text-[11.5px]">
-                  <summary className="flex cursor-pointer gap-2 px-3 py-2">
-                    <span className={b.status === "err" ? "text-[#d99a9a]" : b.status === "ok" ? "text-[#b8f6dd]" : "text-[#8b989e]"}>{b.status === "run" ? "…" : b.status === "err" ? "✕" : "✓"}</span>
-                    <span className="text-white">{b.name}</span><span className="truncate text-[#8b989e]">{brief(b.args)}</span>
+                <details key={j} className="overflow-hidden rounded-[3px] border border-white/[0.08] bg-[#060a0e] text-[11.5px]">
+                  <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 hover:bg-white/[0.02]">
+                    {b.status === "run" ? (
+                      <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-[#b8f6dd] border-t-transparent" />
+                    ) : (
+                      <span className={`shrink-0 font-mono ${b.status === "err" ? "text-[#d99a9a]" : "text-[#b8f6dd]"}`}>{b.status === "err" ? "✕" : "✓"}</span>
+                    )}
+                    <span className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] leading-none ${toolTagStyle(b.name)}`}>{b.name || "tool"}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#8b989e]">{brief(b.args)}</span>
+                    {b.out && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); copyToolOut(`${i}-${j}`, b.out || ""); }}
+                        className="shrink-0 p-1 text-[#65737b] hover:text-white"
+                        title="Copy tool output"
+                        aria-label="Copy tool output"
+                      >
+                        {copiedToolKey === `${i}-${j}` ? <Check className="h-3 w-3 text-[#b8f6dd]" /> : <Copy className="h-3 w-3" />}
+                      </button>
+                    )}
                   </summary>
-                  {b.out && <pre className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-white/[0.07] px-3 py-2 text-[#c9d3d1]">{b.out.slice(-20000)}</pre>}
+                  {b.args && (
+                    <div className="border-t border-white/[0.05] bg-[#080d13] px-3 py-1.5 font-mono text-[10.5px] text-[#7e8c92] break-all">
+                      {typeof b.args === "string" ? b.args : JSON.stringify(b.args)}
+                    </div>
+                  )}
+                  {b.out && renderToolOutput(b.name, b.out)}
                 </details>
               ))}
               {it.error && <div className="text-[12px] text-[#d99a9a]">{it.error}</div>}
@@ -913,7 +973,7 @@ export const CodeAgent: React.FC<{
 
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 overflow-hidden bg-[#070a0f] font-sans text-slate-100">
-      {picking && <ModelBrowser mode="modal" token={token} value={model} onClose={() => setPicking(false)} onPick={(m) => { void pickFromBrowser(m); }} pickLabel="Use in Code" />}
+      {picking && <Suspense fallback={null}><ModelBrowser mode="modal" token={token} value={model} onClose={() => setPicking(false)} onPick={(m) => { void pickFromBrowser(m); }} pickLabel="Use in Code" /></Suspense>}
       {showList && <button type="button" aria-label="Close sessions" className="absolute inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setShowList(false)} />}
       {showSide && (
         <aside className={`${showList ? "flex" : "hidden"} z-40 w-[84vw] max-w-[320px] shrink-0 select-none flex-col overflow-hidden border-r border-white/[0.07] bg-[#080c10] max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:shadow-2xl lg:flex lg:w-[248px]`}>

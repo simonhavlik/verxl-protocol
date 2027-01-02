@@ -52,9 +52,60 @@ export function cleanMemory(raw: any, fallback?: MemorySettings): MemorySettings
   };
 }
 
+export interface McpToolSpec {
+  name: string;
+  description?: string;
+  inputSchema?: any;
+}
+
 export interface McpConnection {
   name: string;
   url: string;
+  enabled?: boolean;
+  token?: string;
+  hasToken?: boolean;
+  tools?: McpToolSpec[];
+  lastTestedAt?: number;
+}
+
+export function cleanMcpConnections(raw: any[], existing?: McpConnection[]): McpConnection[] {
+  const prevByUrl = new Map((existing || []).map((c) => [c.url, c]));
+  const out: McpConnection[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item.url !== "string") continue;
+    const url = item.url.trim().slice(0, 500);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const prev = prevByUrl.get(url);
+    const clearToken = item.clearToken === true;
+    const rawToken = typeof item.token === "string" ? item.token.trim().slice(0, 512) : "";
+    const token = clearToken ? "" : rawToken || prev?.token || "";
+    const tools: McpToolSpec[] | undefined = Array.isArray(item.tools)
+      ? item.tools
+          .filter((t: any) => t && typeof t.name === "string" && t.name.trim())
+          .slice(0, 60)
+          .map((t: any) => ({
+            name: String(t.name).trim().slice(0, 80),
+            ...(typeof t.description === "string" ? { description: t.description.slice(0, 400) } : {}),
+            ...(t.inputSchema && typeof t.inputSchema === "object" ? { inputSchema: t.inputSchema } : {}),
+          }))
+      : prev?.tools;
+    out.push({
+      name: String(item.name || url).trim().slice(0, 80),
+      url,
+      enabled: item.enabled !== false,
+      ...(token ? { token, hasToken: true } : { hasToken: false }),
+      ...(tools ? { tools } : {}),
+      ...(Number(item.lastTestedAt) > 0
+        ? { lastTestedAt: Number(item.lastTestedAt) }
+        : prev?.lastTestedAt
+        ? { lastTestedAt: prev.lastTestedAt }
+        : {}),
+    });
+    if (out.length >= 30) break;
+  }
+  return out;
 }
 
 export interface ScheduledTask {
@@ -250,10 +301,22 @@ export async function readChatSettings(userId: string): Promise<ChatSettings | n
       )
     : defaultMem;
   const mcpConnections: McpConnection[] = Array.isArray(extra.mcpConnections)
-    ? extra.mcpConnections
-        .filter((c: any) => c && typeof c.url === "string")
-        .map((c: any) => ({ name: String(c.name || c.url).slice(0, 80), url: String(c.url).slice(0, 500) }))
-        .slice(0, 30)
+    ? await Promise.all(
+        extra.mcpConnections
+          .filter((c: any) => c && typeof c.url === "string")
+          .slice(0, 30)
+          .map(async (c: any) => {
+            const decToken = typeof c.tokenEnc === "string" && c.tokenEnc ? await decryptSearchKey(c.tokenEnc) : "";
+            return {
+              name: String(c.name || c.url).slice(0, 80),
+              url: String(c.url).slice(0, 500),
+              enabled: c.enabled !== false,
+              ...(decToken ? { token: decToken, hasToken: true } : { hasToken: false }),
+              ...(Array.isArray(c.tools) ? { tools: c.tools.slice(0, 60) } : {}),
+              ...(Number(c.lastTestedAt) > 0 ? { lastTestedAt: Number(c.lastTestedAt) } : {}),
+            };
+          })
+      )
     : [];
   let rawSchedules: any[] = [];
   if (typeof extra.schedulesEnc === "string" && extra.schedulesEnc) {
@@ -317,7 +380,16 @@ export async function writeChatSettings(userId: string, settings: ChatSettings):
     };
   }
   if (Array.isArray(settings.mcpConnections)) {
-    extra.mcpConnections = settings.mcpConnections.slice(0, 30);
+    extra.mcpConnections = await Promise.all(
+      settings.mcpConnections.slice(0, 30).map(async (c) => ({
+        name: String(c.name || c.url).slice(0, 80),
+        url: String(c.url).slice(0, 500),
+        enabled: c.enabled !== false,
+        ...(c.token ? { tokenEnc: await encryptSearchKey(c.token.slice(0, 512)) } : {}),
+        ...(Array.isArray(c.tools) ? { tools: c.tools.slice(0, 60) } : {}),
+        ...(Number(c.lastTestedAt) > 0 ? { lastTestedAt: Number(c.lastTestedAt) } : {}),
+      }))
+    );
   }
   if (Array.isArray(settings.schedules)) {
     // Encrypt schedule prompts, paths, and names at rest in Postgres

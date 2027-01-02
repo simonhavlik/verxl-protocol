@@ -26,7 +26,12 @@ const C = {
 };
 const PALETTE = ["#B8F6DD", "#7FAE9D", "#8FA39B", "#D9C99A", "#9AB8D9", "#C9A3D9", "#D99A9A"];
 const colorOf = (i: number) => PALETTE[i % PALETTE.length];
-const fmtMs = (v: any) => (v == null ? "—" : `${(Number(v) / 1000).toFixed(Number(v) < 10000 ? 1 : 0)}s`);
+const fmtMs = (v: any) => {
+  if (v == null || v === "") return "—";
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return "—";
+  return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}s`;
+};
 
 const DupIcon = () => (
   <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
@@ -852,7 +857,12 @@ const AdminPanel: React.FC<{ api: Api; initial?: any; onChange: () => void }> = 
 // Stats: what happened to your calls, in plain words. Summary first, then anything that needs attention,
 // then day-by-day history, then the detail tables.
 const PERIODS: [number, string][] = [[24, "24 h"], [24 * 7, "7 days"], [24 * 30, "30 days"]];
-const pctOf = (ok: any, n: any) => (Number(n) ? Math.round((100 * Number(ok)) / Number(n)) : null);
+const pctOf = (ok: any, n: any) => {
+  const num = Number(n);
+  const pass = Number(ok);
+  if (!Number.isFinite(num) || num <= 0 || !Number.isFinite(pass)) return null;
+  return Math.round((100 * pass) / num);
+};
 const ago = (v: any) => {
   if (!v) return "never";
   const t = typeof v === "number" ? v * 1000 : Date.parse(v);

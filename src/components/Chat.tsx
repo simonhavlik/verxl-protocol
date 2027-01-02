@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { clientKind, reportStep, runClientStep, type ClientStep } from "../lib/deviceSteps";
 import { levelsFor, nearest } from "../../functions/api/lib/think";
 import { useAuth } from "../context/AuthContext";
@@ -18,9 +18,12 @@ import {
 import { connectMetaMask } from "../lib/wallet";
 import { isTempDisabled, TEMP_DEMO_MODEL, TEMP_DISABLED_LABEL } from "../lib/tempModels";
 import { Portal } from "./Portal";
-import { CodeAgent } from "./CodeAgent";
 import SideList from "./SideList";
-import { ModelBrowser, type CatalogModel } from "./ModelBrowser";
+import type { CatalogModel } from "./ModelBrowser";
+import { McpSettingsPanel, type McpConnectionItem } from "./McpSettingsPanel";
+import { bindMcpTools, formatArgsBrief, safeCalculate, type ChatToolCallRecord } from "../lib/chatTools";
+const CodeAgent = lazy(() => import("./CodeAgent").then((m) => ({ default: m.CodeAgent })));
+const ModelBrowser = lazy(() => import("./ModelBrowser").then((m) => ({ default: m.ModelBrowser })));
 import {
   Plus,
   MessageSquare,
@@ -56,6 +59,7 @@ import {
   Brain,
   Clock,
   Shuffle,
+  Wrench,
 } from "lucide-react";
 import { MemorySettingsPanel, type MemorySettingsState } from "./MemorySettingsPanel";
 import { DEFAULT_FLUID, FluidContinuePanel, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
@@ -161,6 +165,7 @@ interface ChatMessage {
   reasoning?: string;
   sources?: SearchSource[];
   charts?: any[];
+  toolCalls?: ChatToolCallRecord[];
   createdAt: number;
   metrics?: MessageMetrics;
 }
@@ -179,7 +184,7 @@ interface ChatSession {
   searchBaseUrl?: string;
   searchKey?: string;
   chartTool?: boolean;
-  mcpConnections?: { name: string; url: string }[];
+  mcpConnections?: McpConnectionItem[];
   pdfOcrEnabled?: boolean;
   forcePdfOcr?: boolean;
   showForcePdfOcrToggle?: boolean;
@@ -196,6 +201,7 @@ interface ActiveStream {
   content: string;
   reasoning: string;
   searching: boolean;
+  toolCalls?: ChatToolCallRecord[];
   startedAt: number;
 }
 
@@ -388,10 +394,16 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   const [mcpResults, setMcpResults] = useState<any[]>([]);
   const [mcpLoading, setMcpLoading] = useState(false);
   const [mcpError, setMcpError] = useState<string | null>(null);
-  const [mcpConnections, setMcpConnections] = useState<{ name: string; url: string }[]>(() => {
+  const [mcpConnections, setMcpConnections] = useState<McpConnectionItem[]>(() => {
     if (typeof window === "undefined") return [];
     try { return JSON.parse(localStorage.getItem("vrxl_mcp_connections") || "[]"); } catch { return []; }
   });
+  const [fetchToolEnabled, setFetchToolEnabled] = useState(() => {
+    if (typeof window === "undefined") return true;
+    const stored = localStorage.getItem("vrxl_fetch_tool");
+    return stored === null ? true : stored === "1";
+  });
+  const [showToolsPopover, setShowToolsPopover] = useState(false);
   const [attachments, setAttachments] = useState<{ name: string; text: string; kind: string }[]>([]);
   const [isParsing, setIsParsing] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -735,10 +747,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
   useEffect(() => {
     if (!authToken || !settingsLoaded) return;
-    const mcpMap: Record<string, { url: string }> = {};
+    const mcpMap: Record<string, { url: string; headers?: Record<string, string> }> = {};
     for (const c of mcpConnections) {
+      if (c.enabled === false) continue;
       const key = (c.name || c.url).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "mcp";
-      mcpMap[key] = { url: c.url };
+      mcpMap[key] = c.token ? { url: c.url, headers: { Authorization: `Bearer ${c.token}` } } : { url: c.url };
     }
     const nativeAgent = typeof window !== "undefined" ? (window as any).verxlNative?.agent : null;
     if (nativeAgent?.settings) {
@@ -1153,8 +1166,6 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [settingsTab, setSettingsTab] = useState<"general" | "search" | "memory" | "fluid" | "mcp" | "schedules" | "account">("general");
   const [showSearchKey, setShowSearchKey] = useState(false);
-  const [mcpManualName, setMcpManualName] = useState("");
-  const [mcpManualUrl, setMcpManualUrl] = useState("");
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [editTitleText, setEditTitleText] = useState("");
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -1577,18 +1588,17 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     }
   };
 
-  const addMcpServer = (name: string, url: string) => {
-    const next = [...mcpConnections.filter((c) => c.url !== url), { name, url }];
+  const updateMcpConnections = (next: McpConnectionItem[]) => {
     setMcpConnections(next);
-    localStorage.setItem("vrxl_mcp_connections", JSON.stringify(next));
+    try {
+      localStorage.setItem("vrxl_mcp_connections", JSON.stringify(next.map(({ token: _t, ...rest }) => rest)));
+    } catch {}
     saveChatSettings({ mcpConnections: next });
   };
 
-  const removeMcpServer = (url: string) => {
-    const next = mcpConnections.filter((c) => c.url !== url);
-    setMcpConnections(next);
-    localStorage.setItem("vrxl_mcp_connections", JSON.stringify(next));
-    saveChatSettings({ mcpConnections: next });
+  const addMcpServer = (name: string, url: string) => {
+    const next: McpConnectionItem[] = [...mcpConnections.filter((c) => c.url !== url), { name, url, enabled: true }];
+    updateMcpConnections(next);
   };
 
   const handleFiles = async (files: File[]) => {
@@ -1748,76 +1758,189 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
     let sources: SearchSource[] = [];
 
     let charts: any[] = [];
-    // Model-callable tools; >40K models only, each behind its own setting.
-    if (
-      currentModelConfig.contextTokens >= 40_000 &&
-      (searchToolEnabled || chartToolEnabled)
-    ) {
-      updateStream(targetSession.id, { searching: true });
-      try {
-        const tools: any[] = [];
-        if (searchToolEnabled) {
-          tools.push({
-            type: "function",
-            function: {
-              name: "web_search",
-              description: "Search the web for current information. Use only when the answer depends on recent events or facts that need live sources.",
-              parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
-            },
-          });
-        }
-        if (chartToolEnabled) {
-          tools.push({
-            type: "function",
-            function: {
-              name: "render_chart",
-              description:
-                "Render a Vega-Lite v5 chart inline in the chat. Provide a complete spec object with inline data. The tool returns usage information and also renders the chart for the user.",
-              parameters: {
-                type: "object",
-                properties: {
-                  spec: {
-                    type: "object",
-                    description:
-                      "Complete Vega-Lite v5 JSON spec, including $schema, mark, encoding and inline data.values.",
-                  },
-                },
-                required: ["spec"],
-              },
-            },
-          });
-        }
-        const planRes = await fetch("/v1/chat/completions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: authorizationHeader },
-          body: JSON.stringify({
-            model: currentModel,
-            messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
-            stream: false,
-            max_tokens: 1024,
-            tools,
-            tool_choice: "auto",
-          }),
+    const executedToolCalls: ChatToolCallRecord[] = [];
+    const toolResultBlocks: string[] = [];
+    const boundMcpTools = bindMcpTools(mcpConnections);
+    const mcpByWire = new Map(boundMcpTools.map((t) => [t.wireName, t]));
+
+    // Model-callable tools: built-in (web_search, fetch_url, render_chart, calculate) + enabled remote MCP tools
+    const canUseTools =
+      currentModelConfig.contextTokens >= 16_000 &&
+      (searchToolEnabled || fetchToolEnabled || chartToolEnabled || boundMcpTools.length > 0);
+
+    if (canUseTools) {
+      const tools: any[] = [];
+      if (searchToolEnabled) {
+        tools.push({
+          type: "function",
+          function: {
+            name: "web_search",
+            description: "Search the live web for current facts, news, or sources.",
+            parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+          },
         });
-        const planData = (await planRes.json()) as any;
-        const calls = planData?.choices?.[0]?.message?.tool_calls || [];
-        for (const call of calls) {
-          if (call?.function?.name === "web_search") {
-            let query = textToSend;
+      }
+      if (fetchToolEnabled && authToken) {
+        tools.push({
+          type: "function",
+          function: {
+            name: "fetch_url",
+            description: "Read the readable text content of a public HTTPS web page.",
+            parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+          },
+        });
+      }
+      if (chartToolEnabled) {
+        tools.push({
+          type: "function",
+          function: {
+            name: "render_chart",
+            description:
+              "Render a Vega-Lite v5 chart inline in the chat. Provide a complete spec object with inline data.",
+            parameters: {
+              type: "object",
+              properties: {
+                spec: {
+                  type: "object",
+                  description: "Complete Vega-Lite v5 JSON spec with $schema, mark, encoding, and inline data.values.",
+                },
+              },
+              required: ["spec"],
+            },
+          },
+        });
+      }
+      tools.push({
+        type: "function",
+        function: {
+          name: "calculate",
+          description: "Evaluate an arithmetic or math expression accurately (supports +, -, *, /, ^, sqrt, log, sin, cos, pi, e).",
+          parameters: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },
+        },
+      });
+      for (const mt of boundMcpTools.slice(0, 32)) {
+        tools.push({
+          type: "function",
+          function: {
+            name: mt.wireName,
+            description: mt.description,
+            parameters: mt.inputSchema,
+          },
+        });
+      }
+
+      const scratchMsgs: any[] = updatedMessages.map((m) => ({ role: m.role, content: m.content }));
+      updateStream(targetSession.id, { searching: true, toolCalls: [] });
+      try {
+        for (let round = 0; round < 3; round++) {
+          if (controller.signal.aborted) break;
+          const planRes = await fetch("/v1/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: authorizationHeader, "X-Title": "verxl chat" },
+            body: JSON.stringify({
+              model: currentModel,
+              messages: scratchMsgs,
+              stream: false,
+              max_tokens: 1024,
+              tools,
+              tool_choice: "auto",
+            }),
+            signal: controller.signal,
+          });
+          if (!planRes.ok) break;
+          const planData = (await planRes.json().catch(() => null)) as any;
+          const assistantMsg = planData?.choices?.[0]?.message;
+          const calls = Array.isArray(assistantMsg?.tool_calls) ? assistantMsg.tool_calls : [];
+          if (calls.length === 0) break;
+
+          scratchMsgs.push({
+            role: "assistant",
+            content: assistantMsg?.content || "",
+            tool_calls: calls,
+          });
+
+          for (const call of calls) {
+            const fnName = String(call?.function?.name || "");
+            const rawArgs = call?.function?.arguments || "{}";
+            let parsedArgs: any = {};
+            try { parsedArgs = JSON.parse(rawArgs); } catch {}
+            const mcpTarget = mcpByWire.get(fnName);
+            const rec: ChatToolCallRecord = {
+              id: call?.id || `tc_${Date.now()}_${executedToolCalls.length}`,
+              name: mcpTarget ? mcpTarget.toolName : fnName,
+              source: mcpTarget ? mcpTarget.serverName : "Built-in",
+              args: formatArgsBrief(parsedArgs),
+              status: "running",
+            };
+            executedToolCalls.push(rec);
+            updateStream(targetSession.id, { toolCalls: [...executedToolCalls] });
+
+            const t0 = performance.now();
+            let resultText = "";
             try {
-              query = JSON.parse(call.function.arguments || "{}").query || textToSend;
-            } catch {}
-            sources = await runSearch(String(query));
-          }
-          if (call?.function?.name === "render_chart") {
-            try {
-              const args = JSON.parse(call.function.arguments || "{}");
-              if (args?.spec && typeof args.spec === "object") charts.push(args.spec);
-            } catch {}
+              if (fnName === "web_search") {
+                const query = String(parsedArgs?.query || textToSend);
+                const found = await runSearch(query);
+                sources = [...sources, ...found];
+                resultText = found.length
+                  ? found.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.description || ""}`).join("\n\n")
+                  : "No web results returned.";
+              } else if (fnName === "fetch_url") {
+                const r = await fetch("/api/fetch-url", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: authorizationHeader },
+                  body: JSON.stringify({ url: String(parsedArgs?.url || "") }),
+                  signal: controller.signal,
+                });
+                const j = (await r.json().catch(() => ({}))) as any;
+                if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+                resultText = `Title: ${j.title || j.url}\nURL: ${j.url}\n\n${String(j.text || "").slice(0, 6000)}`;
+              } else if (fnName === "render_chart") {
+                if (parsedArgs?.spec && typeof parsedArgs.spec === "object") {
+                  charts.push(parsedArgs.spec);
+                  resultText = "Chart rendered inline for the user. Reference it in your reply without pasting raw JSON.";
+                } else {
+                  throw new Error("Missing valid Vega-Lite spec object.");
+                }
+              } else if (fnName === "calculate") {
+                const calc = safeCalculate(String(parsedArgs?.expression || ""));
+                if (!calc.ok) throw new Error(calc.error);
+                resultText = `${parsedArgs.expression} = ${calc.value}`;
+              } else if (mcpTarget) {
+                const r = await fetch("/api/mcp/proxy", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: authorizationHeader },
+                  body: JSON.stringify({
+                    action: "call",
+                    url: mcpTarget.serverUrl,
+                    ...(mcpTarget.serverToken ? { token: mcpTarget.serverToken } : {}),
+                    name: mcpTarget.toolName,
+                    arguments: parsedArgs,
+                  }),
+                  signal: controller.signal,
+                });
+                const j = (await r.json().catch(() => ({}))) as any;
+                if (!r.ok || !j.ok) throw new Error(j.error || j.text || `MCP tool failed (${r.status})`);
+                resultText = String(j.text || "").slice(0, 8000);
+              } else {
+                throw new Error(`Unknown tool: ${fnName}`);
+              }
+              rec.status = "done";
+              rec.latencyMs = Math.round(performance.now() - t0);
+              rec.resultPreview = resultText.slice(0, 500);
+            } catch (toolErr: any) {
+              rec.status = "error";
+              rec.latencyMs = Math.round(performance.now() - t0);
+              resultText = `Tool error: ${toolErr?.message || "failed"}`;
+              rec.resultPreview = resultText;
+            }
+            updateStream(targetSession.id, { toolCalls: [...executedToolCalls] });
+            toolResultBlocks.push(`[Tool ${rec.source} · ${rec.name}(${rec.args})]:\n${resultText.slice(0, 4000)}`);
+            scratchMsgs.push({ role: "tool", tool_call_id: rec.id, content: resultText.slice(0, 6000) });
           }
         }
       } catch {}
-      updateStream(targetSession.id, { searching: false });
+      updateStream(targetSession.id, { searching: false, toolCalls: [...executedToolCalls] });
     }
 
     // Search from the browser IP, so the keyless Firecrawl limit applies per user.
@@ -1920,6 +2043,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
             ? `${searchContext}\n\nAnswer the question below using these results.\nQuestion: ${m.content}`
             : m.content,
       })),
+      ...(toolResultBlocks.length > 0
+        ? [
+            {
+              role: "user",
+              content: `Tool results collected for your answer (use them directly; do not invent unverified facts):\n\n${toolResultBlocks.join("\n\n---\n\n")}`,
+            },
+          ]
+        : []),
       ...(charts.length > 0
         ? [
             {
@@ -2165,13 +2296,14 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
         reasoning: accumulatedReasoning || undefined,
         sources: sources.length > 0 ? sources : undefined,
         charts: allCharts.length > 0 ? allCharts : undefined,
+        toolCalls: executedToolCalls.length > 0 ? executedToolCalls : undefined,
         createdAt: Date.now(),
         metrics: {
-          promptTokens: finalPromptTokens,
-          completionTokens: finalCompletionTokens,
-          costUsd: totalCost,
+          promptTokens: Number.isFinite(finalPromptTokens) ? finalPromptTokens : 0,
+          completionTokens: Number.isFinite(finalCompletionTokens) ? finalCompletionTokens : 0,
+          costUsd: Number.isFinite(totalCost) ? totalCost : 0,
           ttftMs: firstTokenTime || undefined,
-          tps: Math.round((finalCompletionTokens / Math.max(0.05, totalLatency / 1000)) * 10) / 10,
+          tps: Number.isFinite(finalCompletionTokens) ? Math.round((finalCompletionTokens / Math.max(0.05, totalLatency / 1000)) * 10) / 10 : 0,
           provider: "Prague node",
           failed: requestFailed || undefined,
           context: contextStats,
@@ -2406,29 +2538,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                       />
                     )}
                     {settingsTab === "mcp" && (
-                      <div className="space-y-5">
-                        <div className="text-[13px] font-medium text-white">Connected MCP servers</div>
-                        {mcpConnections.length === 0 ? (
-                          <div className="border border-dashed border-white/[0.09] px-4 py-4 text-[11.5px] text-[#8b989e]">No MCP servers connected yet.</div>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {mcpConnections.map((c) => (
-                              <div key={c.url} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2">
-                                <div className="min-w-0">
-                                  <div className="truncate text-[11.5px] text-[#d7e2de]">{c.name}</div>
-                                  <div className="truncate text-[11px] text-[#65737b]">{c.url}</div>
-                                </div>
-                                <button type="button" onClick={() => removeMcpServer(c.url)} className="shrink-0 font-mono text-[9px] text-[#8b989e] hover:text-[#d99a9a]">Remove</button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
-                          <input value={mcpManualName} onChange={(e) => setMcpManualName(e.target.value)} placeholder="Name (optional)" className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white outline-none focus:border-[#b8f6dd]/50" />
-                          <input value={mcpManualUrl} onChange={(e) => setMcpManualUrl(e.target.value)} placeholder="https://mcp.example.com/mcp" className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white outline-none focus:border-[#b8f6dd]/50" />
-                          <button type="button" disabled={!/^https?:\/\//.test(mcpManualUrl.trim())} onClick={() => { const url = mcpManualUrl.trim(); if (!/^https?:\/\//.test(url)) return; addMcpServer(mcpManualName.trim() || url, url); setMcpManualName(""); setMcpManualUrl(""); }} className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] text-[#b8f6dd] disabled:opacity-40">Add</button>
-                        </div>
-                      </div>
+                      <McpSettingsPanel
+                        value={mcpConnections}
+                        token={authToken}
+                        onChange={updateMcpConnections}
+                      />
                     )}
                     {settingsTab === "schedules" && (
                       <div className="space-y-4">
@@ -2473,20 +2587,22 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
   if (mode === "code") {
     return (
       <div className={`flex min-h-0 w-full lg:h-dvh ${appMode ? "h-[calc(100dvh-56px)]" : "h-[calc(100dvh-121px)]"}`}>
-        <CodeAgent
-          token={authToken}
-          chatKey={chatKey}
-          models={modelList.map((m) => ({ id: m.id, name: m.name }))}
-          modelContextMap={modelContextMap}
-          memorySettings={memorySettings}
-          onRememberModel={rememberModel}
-          onChat={() => setMode("chat")}
-          fluid={fluid}
-          onFluid={(f) => { setFluid(f); try { localStorage.setItem("vrxl_code_fluid", JSON.stringify(f)); } catch {} }}
-          onDevicesChange={setLiveCodeDevices}
-          onSettings={() => { setSettingsTab("memory"); setShowSettingsModal(true); }}
-          onSignIn={() => { setMode("chat"); setShowAuthModal(true); }}
-        />
+        <Suspense fallback={<div className="flex flex-1 items-center justify-center bg-[#070a0f] font-mono text-[11px] text-[#65737b]">Loading Verxl Code…</div>}>
+          <CodeAgent
+            token={authToken}
+            chatKey={chatKey}
+            models={modelList.map((m) => ({ id: m.id, name: m.name }))}
+            modelContextMap={modelContextMap}
+            memorySettings={memorySettings}
+            onRememberModel={rememberModel}
+            onChat={() => setMode("chat")}
+            fluid={fluid}
+            onFluid={(f) => { setFluid(f); try { localStorage.setItem("vrxl_code_fluid", JSON.stringify(f)); } catch {} }}
+            onDevicesChange={setLiveCodeDevices}
+            onSettings={() => { setSettingsTab("memory"); setShowSettingsModal(true); }}
+            onSignIn={() => { setMode("chat"); setShowAuthModal(true); }}
+          />
+        </Suspense>
         {settingsModalNode}
       </div>
     );
@@ -2845,9 +2961,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
         {/* Messages Scroll Area */}
         {showModelDropdown && (
-          <ModelBrowser mode="modal" token={authToken} value={activeSession?.model} recent={recentModelIds}
-            onClose={() => setShowModelDropdown(false)}
-            onPick={(m) => { rememberModel(m); selectModel(m.id); }} />
+          <Suspense fallback={null}>
+            <ModelBrowser mode="modal" token={authToken} value={activeSession?.model} recent={recentModelIds}
+              onClose={() => setShowModelDropdown(false)}
+              onPick={(m) => { rememberModel(m); selectModel(m.id); }} />
+          </Suspense>
         )}
         <div
           ref={scrollContainerRef}
@@ -2934,6 +3052,30 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
  : "w-full text-[#dfe9e4]"
  }`}
                   >
+                    {/* Tool calls executed during this turn */}
+                    {msg.role === "assistant" && msg.toolCalls && msg.toolCalls.length > 0 && (
+                      <div className="mb-3 space-y-1.5">
+                        {msg.toolCalls.map((tc) => (
+                          <details key={tc.id} className="overflow-hidden rounded-[3px] border border-white/[0.08] bg-[#060a0e] text-[11.5px]">
+                            <summary className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 hover:bg-white/[0.02]">
+                              <span className={tc.status === "error" ? "text-[#d99a9a]" : "text-[#b8f6dd]"}>
+                                {tc.status === "error" ? "✕" : "✓"}
+                              </span>
+                              <span className="font-mono text-[11px] text-white">{tc.name}</span>
+                              <span className="border border-white/10 bg-white/[0.04] px-1 py-0.5 font-mono text-[9.5px] text-[#9ab8d9]">{tc.source}</span>
+                              {tc.args && <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-[#7e8c92]">{tc.args}</span>}
+                              {tc.latencyMs != null && <span className="shrink-0 font-mono text-[10px] text-[#65737b]">{tc.latencyMs}ms</span>}
+                            </summary>
+                            {tc.resultPreview && (
+                              <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-white/[0.06] px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-[#a9b6b2]">
+                                {tc.resultPreview}
+                              </pre>
+                            )}
+                          </details>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Collapsible Reasoning Process Accordion */}
                     {msg.reasoning && (
                       <div className="mb-3 rounded-[3px] bg-[#060a0e] border border-slate-800/80 overflow-hidden">
@@ -3118,6 +3260,27 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   </div>
 
                   <div className="w-full text-[13.5px] leading-7 text-[#dfe9e4]">
+                    {/* Live Tool Calls in flight */}
+                    {activeStream?.toolCalls && activeStream.toolCalls.length > 0 && (
+                      <div className="mb-3 space-y-1.5">
+                        {activeStream.toolCalls.map((tc) => (
+                          <div key={tc.id} className="flex items-center gap-2 rounded-[3px] border border-white/[0.08] bg-[#060a0e] px-2.5 py-1.5 text-[11.5px]">
+                            {tc.status === "running" ? (
+                              <span className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-[#b8f6dd] border-t-transparent" />
+                            ) : (
+                              <span className={tc.status === "error" ? "text-[#d99a9a]" : "text-[#b8f6dd]"}>
+                                {tc.status === "error" ? "✕" : "✓"}
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] text-white">{tc.name}</span>
+                            <span className="border border-white/10 bg-white/[0.04] px-1 py-0.5 font-mono text-[9.5px] text-[#9ab8d9]">{tc.source}</span>
+                            {tc.args && <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-[#7e8c92]">{tc.args}</span>}
+                            {tc.latencyMs != null && <span className="shrink-0 font-mono text-[10px] text-[#65737b]">{tc.latencyMs}ms</span>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Live Streaming Reasoning */}
                     {streamingReasoning && (
                       <div className="mb-3 rounded-[3px] bg-[#060a0e] border border-[#b8f6dd]/20 p-2.5">
@@ -3249,6 +3412,154 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
                   OCR
                 </button>
               )}
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowToolsPopover((v) => !v)}
+                  className={`flex h-8 shrink-0 items-center gap-1 px-2 text-[11px] transition ${
+                    showToolsPopover
+                      ? "bg-[#b8f6dd]/12 text-[#b8f6dd]"
+                      : "text-[#8b989e] hover:bg-white/[0.04] hover:text-white"
+                  }`}
+                  title="Tools & connected MCP servers"
+                  aria-expanded={showToolsPopover}
+                  aria-label="Tools and MCP"
+                >
+                  <Wrench className="h-[14px] w-[14px]" />
+                  <span className="hidden font-mono text-[10.5px] sm:inline">
+                    Tools{(() => {
+                      const n =
+                        (searchToolEnabled ? 1 : 0) +
+                        (fetchToolEnabled ? 1 : 0) +
+                        (chartToolEnabled ? 1 : 0) +
+                        (memorySettings.enabled ? 1 : 0) +
+                        mcpConnections.filter((c) => c.enabled !== false).reduce((s, c) => s + (c.tools?.length || 0), 0);
+                      return n > 0 ? ` · ${n}` : "";
+                    })()}
+                  </span>
+                </button>
+                {showToolsPopover && (
+                  <>
+                    <button type="button" aria-label="Close tools menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setShowToolsPopover(false)} />
+                    <div className="absolute bottom-full right-0 z-50 mb-2 w-72 rounded-[4px] border border-white/[0.12] bg-[#0a0f14] p-3 text-left shadow-2xl">
+                      <div className="flex items-center justify-between border-b border-white/[0.07] pb-2">
+                        <span className="text-[12px] font-medium text-white">Tools &amp; MCP</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowToolsPopover(false);
+                            setSettingsTab("mcp");
+                            setShowSettingsModal(true);
+                          }}
+                          className="font-mono text-[10.5px] text-[#b8f6dd] hover:underline"
+                        >
+                          Manage MCP →
+                        </button>
+                      </div>
+                      <div className="mt-2 space-y-1.5 text-[12px]">
+                        {[
+                          {
+                            label: "Web search",
+                            hint: "Live web lookup",
+                            on: searchToolEnabled,
+                            toggle: () => {
+                              const next = !searchToolEnabled;
+                              setSearchToolEnabled(next);
+                              localStorage.setItem("vrxl_search_tool", next ? "1" : "0");
+                            },
+                          },
+                          {
+                            label: "URL reader",
+                            hint: "Read HTTPS pages",
+                            on: fetchToolEnabled,
+                            toggle: () => {
+                              const next = !fetchToolEnabled;
+                              setFetchToolEnabled(next);
+                              localStorage.setItem("vrxl_fetch_tool", next ? "1" : "0");
+                            },
+                          },
+                          {
+                            label: "Inline charts",
+                            hint: "Vega-Lite visuals",
+                            on: chartToolEnabled,
+                            toggle: () => {
+                              const next = !chartToolEnabled;
+                              setChartToolEnabled(next);
+                              localStorage.setItem("vrxl_chart_tool", next ? "1" : "0");
+                            },
+                          },
+                          {
+                            label: "Memory",
+                            hint: memorySettings.provider,
+                            on: Boolean(memorySettings.enabled),
+                            toggle: () => {
+                              const next = { ...memorySettings, enabled: !memorySettings.enabled };
+                              setMemorySettings(next);
+                              try { localStorage.setItem("vrxl_memory_settings", JSON.stringify(next)); } catch {}
+                            },
+                          },
+                        ].map((item) => (
+                          <button
+                            key={item.label}
+                            type="button"
+                            onClick={item.toggle}
+                            className="flex w-full items-center justify-between gap-2 rounded-[3px] px-2 py-1.5 hover:bg-white/[0.04]"
+                          >
+                            <span className="min-w-0">
+                              <span className="block text-[12px] text-white">{item.label}</span>
+                              <span className="block text-[10.5px] text-[#65737b]">{item.hint}</span>
+                            </span>
+                            <span className={`font-mono text-[10px] ${item.on ? "text-[#b8f6dd]" : "text-[#65737b]"}`}>
+                              {item.on ? "ON" : "OFF"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-2.5 border-t border-white/[0.07] pt-2">
+                        <div className="mb-1 text-[10.5px] text-[#65737b]">MCP servers</div>
+                        {mcpConnections.length === 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowToolsPopover(false);
+                              setSettingsTab("mcp");
+                              setShowSettingsModal(true);
+                            }}
+                            className="w-full rounded-[3px] border border-dashed border-white/15 px-2.5 py-1.5 text-center text-[11px] text-[#8b989e] hover:border-[#b8f6dd]/40 hover:text-white"
+                          >
+                            + Connect Verxl, DeepWiki, Context7…
+                          </button>
+                        ) : (
+                          <div className="max-h-36 space-y-1 overflow-y-auto">
+                            {mcpConnections.map((c) => {
+                              const on = c.enabled !== false;
+                              return (
+                                <button
+                                  key={c.url}
+                                  type="button"
+                                  onClick={() =>
+                                    updateMcpConnections(
+                                      mcpConnections.map((x) => (x.url === c.url ? { ...x, enabled: !on } : x))
+                                    )
+                                  }
+                                  className="flex w-full items-center justify-between gap-2 rounded-[3px] px-2 py-1 text-left hover:bg-white/[0.04]"
+                                >
+                                  <span className="min-w-0 truncate text-[11.5px] text-[#d7e2de]">{c.name}</span>
+                                  <span className="shrink-0 font-mono text-[10px] text-[#65737b]">
+                                    {c.tools?.length ? `${c.tools.length}t · ` : ""}
+                                    <span className={on ? "text-[#b8f6dd]" : "text-[#65737b]"}>{on ? "ON" : "OFF"}</span>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
 
               <button
                 onClick={() => setSearchEnabled((v) => !v)}
@@ -3888,68 +4199,11 @@ export const Chat: React.FC<ChatProps> = ({ onNavigate, appMode = false }) => {
 
                     {settingsTab === "mcp" && (
                       <div className="space-y-7">
-                        <div>
-                          <div className="text-[13px] font-medium text-white">Connected MCP servers</div>
-                          <p className="mt-1 max-w-lg text-[11px] leading-relaxed text-[#8b989e]">
-                            Remote Streamable HTTP servers available to this conversation. Add one from the official registry or by URL.
-                          </p>
-                          <div className="mt-3 space-y-1.5">
-                            {mcpConnections.length === 0 ? (
-                              <div className="border border-dashed border-white/[0.09] px-4 py-5 text-center">
-                                <Server className="mx-auto h-4 w-4 text-[#65737b]" />
-                                <p className="mt-2 text-[11px] text-[#8b989e]">No MCP servers connected yet.</p>
-                              </div>
-                            ) : (
-                              mcpConnections.map((c) => (
-                                <div key={c.url} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2.5">
-                                  <div className="min-w-0">
-                                    <div className="truncate text-[11.5px] text-[#d7e2de]">{c.name}</div>
-                                    <div className="truncate text-[11px] text-[#65737b]">{c.url}</div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => removeMcpServer(c.url)}
-                                    className="shrink-0 font-mono text-[8px] text-[#8b989e] transition hover:text-[#d99a9a]"
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
-                              ))
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="border-t border-white/[0.07] pt-5">
-                          <div className="text-[13px] font-medium text-white">Add by URL</div>
-                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
-                            <input
-                              value={mcpManualName}
-                              onChange={(e) => setMcpManualName(e.target.value)}
-                              placeholder="Name (optional)"
-                              className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white placeholder-[#65737b] outline-none focus:border-[#b8f6dd]/50"
-                            />
-                            <input
-                              value={mcpManualUrl}
-                              onChange={(e) => setMcpManualUrl(e.target.value)}
-                              placeholder="https://mcp.example.com/mcp"
-                              className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[11px] text-white placeholder-[#65737b] outline-none focus:border-[#b8f6dd]/50"
-                            />
-                            <button
-                              type="button"
-                              disabled={!/^https?:\/\//.test(mcpManualUrl.trim())}
-                              onClick={() => {
-                                const url = mcpManualUrl.trim();
-                                if (!/^https?:\/\//.test(url)) return;
-                                addMcpServer(mcpManualName.trim() || url, url);
-                                setMcpManualName("");
-                                setMcpManualUrl("");
-                              }}
-                              className="border border-[#b8f6dd]/25 px-3 py-2 font-mono text-[9px] text-[#b8f6dd] transition hover:border-[#b8f6dd]/60 disabled:cursor-not-allowed disabled:border-white/[0.06] disabled:text-[#65737b]"
-                            >
-                              Add
-                            </button>
-                          </div>
-                        </div>
+                        <McpSettingsPanel
+                          value={mcpConnections}
+                          token={authToken}
+                          onChange={updateMcpConnections}
+                        />
 
                         <div className="border-t border-white/[0.07] pt-5">
                           <div className="flex items-baseline justify-between gap-3">

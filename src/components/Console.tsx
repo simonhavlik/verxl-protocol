@@ -1,7 +1,7 @@
-import { AdminConsole } from "./AdminConsole";
-import { ConsoleSettingsTab } from "./ConsoleSettingsTab";
 import { ApiSignedOut } from "./ApiSignedOut";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, lazy, Suspense } from "react";
+const AdminConsole = lazy(() => import("./AdminConsole").then((m) => ({ default: m.AdminConsole })));
+const ConsoleSettingsTab = lazy(() => import("./ConsoleSettingsTab").then((m) => ({ default: m.ConsoleSettingsTab })));
 import { useAuth } from "../context/AuthContext";
 import {
   Key,
@@ -80,6 +80,28 @@ interface UsageItem {
   created_at: string;
 }
 
+interface UsageSummary {
+  total_calls: number;
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  total_cost_usd: number;
+  total_fee_usd: number;
+  by_model: Array<{
+    model: string;
+    calls: number;
+    prompt_tokens: number;
+    completion_tokens: number;
+    cost_usd: number;
+  }>;
+}
+
+interface LocalEarnings {
+  calls: number;
+  earned_usd: number;
+  earned_24h_usd: number;
+  tokens: number;
+}
+
 const TREASURY_WALLET = "0x14f10A865e277C0B1949e18Dd9856602DB11742b";
 
 export const Console: React.FC = () => {
@@ -99,6 +121,8 @@ export const Console: React.FC = () => {
   } = useAuth();
   const [loading, setLoading] = useState(false);
   const [usage, setUsage] = useState<UsageItem[]>([]);
+  const [usageSummary, setUsageSummary] = useState<UsageSummary | null>(null);
+  const [localEarnings, setLocalEarnings] = useState<LocalEarnings | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
 
   // Auth Inputs
@@ -401,12 +425,14 @@ export const Console: React.FC = () => {
         setUsage(
           (data.usage || []).map((u: any) => ({
             ...u,
-            prompt_tokens: Number(u.prompt_tokens || 0),
-            completion_tokens: Number(u.completion_tokens || 0),
-            total_cost_usd: Number(u.total_cost_usd || 0),
-            protocol_fee_usd: Number(u.protocol_fee_usd || 0),
+            prompt_tokens: Number.isFinite(Number(u.prompt_tokens)) ? Number(u.prompt_tokens) : 0,
+            completion_tokens: Number.isFinite(Number(u.completion_tokens)) ? Number(u.completion_tokens) : 0,
+            total_cost_usd: Number.isFinite(Number(u.total_cost_usd)) ? Number(u.total_cost_usd) : 0,
+            protocol_fee_usd: Number.isFinite(Number(u.protocol_fee_usd)) ? Number(u.protocol_fee_usd) : 0,
           }))
         );
+        if (data.usage_summary) setUsageSummary(data.usage_summary);
+        if (data.local_earnings) setLocalEarnings(data.local_earnings);
         if (data.user?.email?.toLowerCase() === "me@simonhavlik.com" || data.user?.is_admin) {
           setIsAdminUser(true);
           fetchGrantKeys(currentToken);
@@ -1774,7 +1800,7 @@ null
           )}
         </div>
       </>)}
-      {tab === "admin" && isAdminUser && <AdminConsole keysPanel={<>
+      {tab === "admin" && isAdminUser && <Suspense fallback={<div className="py-8 text-[13px] text-white/50">Loading admin console…</div>}><AdminConsole keysPanel={<>
       {/* SECTION 3.5: ADMIN CONTROL — PUBLIC DEMO & GRANT KEYS */}
       {(user?.email?.toLowerCase() === "me@simonhavlik.com" || user?.is_admin) && (
         <div className="bg-[#0d1116] border-2 border-white/[0.1] rounded-lg p-4 sm:p-5 space-y-4 relative overflow-hidden">
@@ -2006,7 +2032,7 @@ null
         </div>
       )}
 
-      </>} />}
+      </>} /></Suspense>}
       {tabShown === "provide" && (<>
       {pageHead("Sharing", "Serve models to other Verxl users from your own server or an OpenAI-compatible URL, and earn per token.", <a href="/share" className={ui.secondary}>Share from a Mac or PC instead</a>)}
       {user && (
@@ -2322,33 +2348,90 @@ null
       )}
 
       </>)}
-      {tabShown === "usage" && (<>
-        {pageHead("Usage", "Your recent calls: which model answered, how many tokens, and what it cost.")}
-        <div className={`${ui.card} overflow-hidden`}>
-          {usage.length === 0 ? (
-            <div className="px-5 py-12 text-center"><div className="text-[14px] text-white">No calls yet</div><p className="mt-1 text-[13px] text-white/45">Calls made with your keys show up here within seconds.</p></div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="border-b border-white/[0.07]"><tr>
-                  <th className={ui.th}>Time</th><th className={ui.th}>Model</th><th className={`${ui.th} text-right`}>Input</th><th className={`${ui.th} text-right`}>Output</th><th className={`${ui.th} text-right`}>Cost</th>
-                </tr></thead>
-                <tbody className="divide-y divide-white/[0.05]">
-                  {usage.map((u) => (
-                    <tr key={u.id} className="transition hover:bg-white/[0.02]">
-                      <td className={`${ui.td} whitespace-nowrap text-white/50`}>{new Date(u.created_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
-                      <td className={`${ui.td} text-white`}>{u.model}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.prompt_tokens || 0).toLocaleString()}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.completion_tokens || 0).toLocaleString()}</td>
-                      <td className={`${ui.td} text-right tabular-nums text-white/80`} title={`Includes the 0.5% Verxl fee ($${Number(u.protocol_fee_usd || 0).toFixed(6)})`}>${Number(u.total_cost_usd || 0).toFixed(4)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {tabShown === "usage" && (() => {
+        const totalCalls = usageSummary?.total_calls ?? usage.length;
+        const totalTokens = usageSummary
+          ? (usageSummary.total_prompt_tokens || 0) + (usageSummary.total_completion_tokens || 0)
+          : usage.reduce((a, u) => a + (u.prompt_tokens || 0) + (u.completion_tokens || 0), 0);
+        const totalSpentAll = Number.isFinite(Number(user.total_spent_usd))
+          ? Math.max(Number(user.total_spent_usd || 0), Number(usageSummary?.total_cost_usd || 0))
+          : spent;
+        const byModel = usageSummary?.by_model || [];
+        const maxModelCost = Math.max(0.000001, ...byModel.map((m) => Number(m.cost_usd || 0)));
+        return (<>
+          {pageHead("Usage", "Your billed calls, token totals, and per-model breakdown. BYOK and personal route traffic is never billed.")}
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Total spent", money(totalSpentAll), "Incl. 0.5% protocol fee"],
+              ["Balance left", money(Number(user.balance_usd || 0)), "Prepaid Arbitrum USDC"],
+              ["Total calls", totalCalls.toLocaleString(), usage.length < totalCalls ? `Showing latest ${usage.length}` : "All recorded calls"],
+              ["Total tokens", totalTokens >= 1e6 ? `${(totalTokens / 1e6).toFixed(2)}M` : totalTokens >= 1e3 ? `${(totalTokens / 1e3).toFixed(1)}K` : totalTokens.toLocaleString(), "Prompt + completion"],
+            ].map(([label, val, sub]) => (
+              <div key={label} className={`${ui.card} p-4`}>
+                <div className="text-[12px] text-white/50">{label}</div>
+                <div className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-white tabular-nums">{val}</div>
+                <div className="mt-0.5 text-[11.5px] text-white/40">{sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {byModel.length > 0 && (
+            <div className={`${ui.card} overflow-hidden`}>
+              <div className="border-b border-white/[0.07] px-5 py-3 text-[12.5px] font-medium text-white">Breakdown by model</div>
+              <div className="divide-y divide-white/[0.05]">
+                {byModel.map((m) => {
+                  const pct = Math.min(100, Math.max(2, (Number(m.cost_usd || 0) / maxModelCost) * 100));
+                  const toks = (Number(m.prompt_tokens || 0) + Number(m.completion_tokens || 0)).toLocaleString();
+                  return (
+                    <div key={m.model} className="px-5 py-3">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12.5px]">
+                        <span className="font-mono text-white">{m.model}</span>
+                        <span className="flex items-center gap-3 font-mono text-[11.5px] text-white/60 tabular-nums">
+                          <span>{m.calls.toLocaleString()} call{m.calls === 1 ? "" : "s"}</span>
+                          <span>{toks} tok</span>
+                          <span className="text-[#b8f6dd]">${Number(m.cost_usd || 0).toFixed(4)}</span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1 w-full bg-white/[0.05]">
+                        <div className="h-full bg-[#b8f6dd]/70" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
-        </div>
-      </>)}
+
+          <div className={`${ui.card} overflow-hidden`}>
+            <div className="border-b border-white/[0.07] px-5 py-3 text-[12.5px] font-medium text-white">Recent calls</div>
+            {usage.length === 0 ? (
+              <div className="px-5 py-12 text-center">
+                <div className="text-[14px] text-white">No billed calls yet</div>
+                <p className="mt-1 text-[13px] text-white/45">Calls made with your Verxl credit show up here within seconds. Check <a href="/routes" className="text-[#b8f6dd] underline">Routes → Stats</a> for BYOK traffic.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="border-b border-white/[0.07]"><tr>
+                    <th className={ui.th}>Time</th><th className={ui.th}>Model</th><th className={`${ui.th} text-right`}>Input</th><th className={`${ui.th} text-right`}>Output</th><th className={`${ui.th} text-right`}>Cost</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {usage.map((u) => (
+                      <tr key={u.id} className="transition hover:bg-white/[0.02]">
+                        <td className={`${ui.td} whitespace-nowrap text-white/50`}>{new Date(u.created_at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                        <td className={`${ui.td} font-mono text-[12px] text-white`}>{u.model}</td>
+                        <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.prompt_tokens || 0).toLocaleString()}</td>
+                        <td className={`${ui.td} text-right tabular-nums text-white/60`}>{Number(u.completion_tokens || 0).toLocaleString()}</td>
+                        <td className={`${ui.td} text-right tabular-nums text-white/80`} title={`Includes the 0.5% Verxl fee ($${Number(u.protocol_fee_usd || 0).toFixed(6)})`}>${Number(u.total_cost_usd || 0).toFixed(4)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>);
+      })()}
       {tabShown === "billing" && (<>
         {pageHead("Billing", "Pay in USDC on Arbitrum and get prepaid credit, 1 USD for each USDC. Calls draw from your credit.", <button type="button" onClick={() => setShowDepositModal(true)} className={ui.primary}><Plus className="h-4 w-4" />Add funds</button>)}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -2360,13 +2443,31 @@ null
           </div>
           <div className={`${ui.card} p-5`}>
             <div className="text-[12.5px] text-white/50">Earnings from sharing</div>
-            <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">{providerNodes.length ? "Ready" : "None yet"}</div>
-            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40"><span>{providerNodes.length ? "Paid to your provider's payout address from $1" : "Share a model to earn 95% of every token"}</span>
-              {providerNodes.length ? <button type="button" onClick={() => setShowPayoutModal(true)} className={ui.link}>Request payout</button> : <a href="/share" className={ui.link}>Start sharing</a>}</div>
+            <div className="mt-1.5 text-[34px] font-semibold tracking-[-0.02em] text-white tabular-nums">
+              {localEarnings && localEarnings.earned_usd > 0
+                ? money(localEarnings.earned_usd)
+                : providerNodes.length
+                ? "Ready"
+                : "$0.00"}
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[12.5px] text-white/40">
+              <span>
+                {localEarnings && localEarnings.calls > 0
+                  ? `${localEarnings.calls.toLocaleString()} calls served · $${localEarnings.earned_24h_usd.toFixed(4)} in 24h`
+                  : providerNodes.length
+                  ? "Paid to your provider's payout address from $1"
+                  : "Share a model to earn 95% of every token"}
+              </span>
+              {providerNodes.length ? <button type="button" onClick={() => setShowPayoutModal(true)} className={ui.link}>Request payout</button> : <a href="/share" className={ui.link}>Start sharing</a>}
+            </div>
           </div>
         </div>
       </>)}
-      {tabShown === "settings" && <ConsoleSettingsTab token={token} />}
+      {tabShown === "settings" && (
+        <Suspense fallback={<div className="py-8 text-[13px] text-white/50">Loading settings…</div>}>
+          <ConsoleSettingsTab token={token} />
+        </Suspense>
+      )}
       {tabShown === "security" && (<>
         {pageHead("Security", "How you sign in, and what protects your keys and payouts.")}
         <div className={`${ui.card} divide-y divide-white/[0.06]`}>

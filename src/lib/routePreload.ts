@@ -2,6 +2,10 @@ type Loader = () => Promise<unknown>;
 
 const loaders: Record<string, Loader> = {
   chat: () => import("../components/Chat"),
+  routes: () => import("../components/RoutesApp"),
+  share: () => import("../components/SharePage"),
+  docs: () => import("../components/DocsPage"),
+  products: () => import("../components/products/Products"),
   playground: () => import("../components/Playground"),
   registry: () => import("../components/Registry"),
   oracle: () => import("../components/Oracle"),
@@ -21,5 +25,5 @@ export const preloadRoute = (tab: string): void => {
 };
 
 export const preloadCoreRoutes = (): void => {
-  ["playground", "chat", "about", "console"].forEach(preloadRoute);
+  ["routes", "share", "chat", "console"].forEach(preloadRoute);
 };

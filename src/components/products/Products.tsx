@@ -277,7 +277,7 @@ const Phone: React.FC<{ p: number }> = ({ p }) => {
 };
 
 // ------------------------------------------------------------------ SHARE panel
-const SHARE_PICKS = ["lfm3-1.7b", "qwen3.5-4b-uncensored", "bonsai-2-9b", "qwen3.5-9b"].map((id) => LOCAL_MODELS.find((m) => m.id === id)!).filter(Boolean);
+const SHARE_PICKS = ["lfm3-1.7b", "qwen3.5-4b-uncensored", "bonsai-2.5-27b", "qwen3.5-9b"].map((id) => LOCAL_MODELS.find((m) => m.id === id)!).filter(Boolean);
 const CITIES = ["Lyon", "Brno", "Oslo", "Porto", "Graz", "Riga", "Turin", "Gdańsk", "Leeds", "Ghent", "Kraków", "Bilbao"];
 export const SharePanel: React.FC<{ p: number; tall?: boolean }> = ({ p, tall }) => {
   const scan = seg(p, 0.02, 0.1), choose = p > 0.13, down = seg(p, 0.14, 0.34), on = p > 0.38;

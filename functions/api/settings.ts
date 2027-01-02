@@ -1,6 +1,6 @@
 import { CORS_HEADERS, hashSha256, verifySessionToken } from "./lib/auth";
 import { db } from "./lib/db";
-import { cleanFluid, cleanMemory, readChatSettings, writeChatSettings, type ChatSettings } from "./lib/chat-settings";
+import { cleanFluid, cleanMcpConnections, cleanMemory, readChatSettings, writeChatSettings, type ChatSettings } from "./lib/chat-settings";
 
 interface Env {}
 
@@ -96,10 +96,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request }) => {
       : {}),
     ...(Array.isArray(body.mcpConnections)
       ? {
-          mcpConnections: body.mcpConnections
-            .filter((c: any) => c && typeof c.url === "string")
-            .map((c: any) => ({ name: String(c.name || c.url).slice(0, 80), url: String(c.url).slice(0, 500) }))
-            .slice(0, 30),
+          mcpConnections: cleanMcpConnections(body.mcpConnections, existing?.mcpConnections),
         }
       : existing?.mcpConnections
       ? { mcpConnections: existing.mcpConnections }

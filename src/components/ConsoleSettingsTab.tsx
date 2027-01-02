@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Brain, Clock, RefreshCw, Server, Shuffle, Check } from "lucide-react";
 import { MemorySettingsPanel, type MemorySettingsState } from "./MemorySettingsPanel";
 import { DEFAULT_FLUID, FluidContinuePanel, type FluidConfig, type FluidDeviceInfo } from "./FluidContinuePanel";
+import { McpSettingsPanel, type McpConnectionItem } from "./McpSettingsPanel";
 
 const DEFAULT_MEMORY: MemorySettingsState = {
   enabled: false,
@@ -28,11 +29,9 @@ export const ConsoleSettingsTab: React.FC<{ token: string | null }> = ({ token }
   const [savedAt, setSavedAt] = useState<number>(0);
   const [memory, setMemory] = useState<MemorySettingsState>(DEFAULT_MEMORY);
   const [fluid, setFluid] = useState<FluidConfig>(DEFAULT_FLUID);
-  const [mcps, setMcps] = useState<{ name: string; url: string }[]>([]);
+  const [mcps, setMcps] = useState<McpConnectionItem[]>([]);
   const [schedules, setSchedules] = useState<Array<{ id: string; name: string; every_mins: number; cwd: string; prompt: string; enabled: boolean }>>([]);
   const [devices, setDevices] = useState<FluidDeviceInfo[]>([]);
-  const [mcpName, setMcpName] = useState("");
-  const [mcpUrl, setMcpUrl] = useState("");
   const [schName, setSchName] = useState("");
   const [schMins, setSchMins] = useState(60);
   const [schPrompt, setSchPrompt] = useState("");
@@ -60,7 +59,7 @@ export const ConsoleSettingsTab: React.FC<{ token: string | null }> = ({ token }
     return () => { dead = true; };
   }, [token]);
 
-  const persist = async (patch: { memory?: MemorySettingsState; fluid?: FluidConfig; mcpConnections?: { name: string; url: string }[]; schedules?: any[] }) => {
+  const persist = async (patch: { memory?: MemorySettingsState; fluid?: FluidConfig; mcpConnections?: McpConnectionItem[]; schedules?: any[] }) => {
     if (!token) return;
     const nextMem = patch.memory ?? memory;
     const nextFluid = patch.fluid ?? fluid;
@@ -69,7 +68,7 @@ export const ConsoleSettingsTab: React.FC<{ token: string | null }> = ({ token }
     try {
       localStorage.setItem("vrxl_memory_settings", JSON.stringify(nextMem));
       localStorage.setItem("vrxl_code_fluid", JSON.stringify(nextFluid));
-      localStorage.setItem("vrxl_mcp_connections", JSON.stringify(nextMcps));
+      localStorage.setItem("vrxl_mcp_connections", JSON.stringify(nextMcps.map(({ token: _t, ...rest }) => rest)));
       localStorage.setItem("vrxl_schedules", JSON.stringify(nextSched));
     } catch {}
     const r = await fetch("/api/settings", {
@@ -156,66 +155,14 @@ export const ConsoleSettingsTab: React.FC<{ token: string | null }> = ({ token }
         )}
 
         {sub === "mcp" && (
-          <div className="space-y-4">
-            <div className="text-[13px] font-medium text-white">Connected MCP servers</div>
-            {mcps.length === 0 ? (
-              <div className="border border-dashed border-white/[0.09] px-4 py-4 text-[12px] text-[#8b989e]">
-                No MCP servers configured yet.
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {mcps.map((c) => (
-                  <div key={c.url} className="flex items-center justify-between gap-3 border border-white/[0.07] bg-[#0b1117] px-3 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-[12px] text-white">{c.name}</div>
-                      <div className="truncate font-mono text-[11px] text-[#65737b]">{c.url}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = mcps.filter((x) => x.url !== c.url);
-                        setMcps(next);
-                        void persist({ mcpConnections: next });
-                      }}
-                      className="text-[11px] text-[#8b989e] hover:text-[#d99a9a]"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
-              <input
-                value={mcpName}
-                onChange={(e) => setMcpName(e.target.value)}
-                placeholder="Name (optional)"
-                className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 text-[12px] text-white outline-none focus:border-[#b8f6dd]/50"
-              />
-              <input
-                value={mcpUrl}
-                onChange={(e) => setMcpUrl(e.target.value)}
-                placeholder="https://mcp.example.com/mcp"
-                className="border border-white/[0.09] bg-[#0b1117] px-3 py-2 font-mono text-[12px] text-white outline-none focus:border-[#b8f6dd]/50"
-              />
-              <button
-                type="button"
-                disabled={!/^https?:\/\//.test(mcpUrl.trim())}
-                onClick={() => {
-                  const url = mcpUrl.trim();
-                  if (!/^https?:\/\//.test(url)) return;
-                  const next = [...mcps.filter((x) => x.url !== url), { name: mcpName.trim() || url, url }];
-                  setMcps(next);
-                  setMcpName("");
-                  setMcpUrl("");
-                  void persist({ mcpConnections: next });
-                }}
-                className="border border-[#b8f6dd]/40 px-3 py-2 font-mono text-[11px] text-[#b8f6dd] disabled:opacity-35"
-              >
-                Add
-              </button>
-            </div>
-          </div>
+          <McpSettingsPanel
+            value={mcps}
+            token={token}
+            onChange={(next) => {
+              setMcps(next);
+              void persist({ mcpConnections: next });
+            }}
+          />
         )}
 
         {sub === "schedules" && (

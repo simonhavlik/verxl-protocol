@@ -1,21 +1,20 @@
-import { Landing } from "./components/Landing";
-import { ByokPage } from "./components/ByokPage";
-import { RoutesApp } from "./components/RoutesApp";
 import React, { useState, useEffect, lazy, Suspense, Component, type ErrorInfo } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { AuthProvider } from "./context/AuthContext";
 import { LegalGate } from "./components/LegalGate";
 import { Header } from "./components/Header";
-const Hero = lazy(() => import("./components/Hero").then((m) => ({ default: m.Hero })));
 import { Footer } from "./components/Footer";
-import { ShmackBackground } from "./components/ShmackBackground";
 import { preloadRoute } from "./lib/routePreload";
-import { connectMetaMask } from "./lib/wallet";
 import { ProductRail } from "./components/ProductRail";
-import { CommandPalette } from "./components/CommandPalette";
 import { MobileAppNav } from "./components/MobileAppNav";
 
-// Code-split interior tabs for instant mobile initial page loads & sub-200ms TTI
+// Code-split routes & heavy ambient surfaces so initial landing & chat loads stay tiny and fast
+const Hero = lazy(() => import("./components/Hero").then((m) => ({ default: m.Hero })));
+const Landing = lazy(() => import("./components/Landing").then((m) => ({ default: m.Landing })));
+const ByokPage = lazy(() => import("./components/ByokPage").then((m) => ({ default: m.ByokPage })));
+const RoutesApp = lazy(() => import("./components/RoutesApp").then((m) => ({ default: m.RoutesApp })));
+const ShmackBackground = lazy(() => import("./components/ShmackBackground").then((m) => ({ default: m.ShmackBackground })));
+const CommandPalette = lazy(() => import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette })));
 const Home = lazy(() => import("./components/home/Home").then((m) => ({ default: m.Home })));
 const Products = lazy(() => import("./components/products/Products").then((m) => ({ default: m.Products })));
 const SharePage = lazy(() => import("./components/SharePage").then((m) => ({ default: m.SharePage })));
@@ -277,6 +276,7 @@ export default function App() {
 
   const handleConnectWallet = async () => {
     try {
+      const { connectMetaMask } = await import("./lib/wallet");
       const accounts = await connectMetaMask();
       const account = accounts?.[0];
       if (!account) return;
@@ -302,10 +302,16 @@ export default function App() {
     <GlobalErrorBoundary>
       <AuthProvider>
         <LegalGate />
-        <CommandPalette />
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
         <div className={`${appMode ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#05070b] text-slate-100 flex flex-col font-sans selection:bg-[#b8f6dd] selection:text-[#07110d] relative ${isProductRoute && !appMode ? "lg:h-[100dvh] lg:overflow-hidden" : ""}`}>
-          {/* Shmack OS Shifting Dynamic Background for all marketing tabs */}
-          {activeTab !== "overview" && activeTab !== "oldhome" && activeTab !== "products" && activeTab !== "docs" && !isProductRoute && <ShmackBackground activeTab={activeTab} />}
+          {/* Shmack OS Shifting Dynamic Background for secondary marketing tabs */}
+          {activeTab !== "overview" && activeTab !== "oldhome" && activeTab !== "products" && activeTab !== "docs" && !isProductRoute && (
+            <Suspense fallback={null}>
+              <ShmackBackground activeTab={activeTab} />
+            </Suspense>
+          )}
 
           {/* Marketing header; product routes use their own app chrome on desktop. */}
           {!appMode && (
@@ -334,7 +340,9 @@ export default function App() {
             </div>
           ) : activeTab === "byok" ? (
             <div className="flex-1 flex flex-col relative z-10">
-              <ByokPage onNavigate={handleTabChange} />
+              <Suspense fallback={<div className="min-h-[100svh] bg-[#05070b]" />}>
+                <ByokPage onNavigate={handleTabChange} />
+              </Suspense>
             </div>
           ) : activeTab === "overview" ? (
             <div className="flex-1 flex flex-col relative z-10">
@@ -346,8 +354,8 @@ export default function App() {
             <div className="flex-1 flex flex-col relative z-10">
               <Suspense fallback={<div className="min-h-[60vh]" />}>
                 <Hero onNavigate={handleTabChange} />
+                <Landing onNavigate={handleTabChange} />
               </Suspense>
-              <Landing onNavigate={handleTabChange} />
             </div>
           ) : isProductRoute ? (
             <main className="relative z-10 flex min-h-0 w-full flex-1">

@@ -139,12 +139,15 @@ pub fn write_agent_config(agent_dir: &Path, data_dir: &Path, models_json: &Value
         let _ = fs::write(sp, txt);
     }
 
-    // Write MCP config when configured
+    // Sync MCP config (clear stale mcp.json when user disables/removes all servers)
+    let mcp_path = agent_dir.join("mcp.json");
     if !settings.mcp_servers.is_empty() {
         let mcp = json!({ "mcpServers": settings.mcp_servers });
         if let Ok(txt) = serde_json::to_string_pretty(&mcp) {
-            let _ = fs::write(agent_dir.join("mcp.json"), txt);
+            let _ = fs::write(&mcp_path, txt);
         }
+    } else if mcp_path.exists() {
+        let _ = fs::remove_file(&mcp_path);
     }
 
     // Write AGENTS.md with Honcho memory context + 2-sentence scheduler hint

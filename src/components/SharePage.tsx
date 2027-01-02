@@ -4,13 +4,43 @@
 // start), model downloads with progress, what to share, when, and at what price.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { contextOf, fmtCtx } from "../../functions/api/lib/context";
-import { LOCAL_MODELS, canShare, contextFor, fits, usableMem, type Hardware, type LocalModel } from "../../functions/api/lib/localModels";
+import {
+  LOCAL_MODELS,
+  SMARTNESS_TIERS,
+  canShare,
+  contextFor,
+  fits,
+  usableMem,
+  type Hardware,
+  type LocalModel,
+  type SmartnessTier,
+} from "../../functions/api/lib/localModels";
 import { useAuth } from "../context/AuthContext";
 import { ShareDevices } from "./ShareDevices";
+import { PriceChart, Spark, fmtUsdPrice, type PricePoint } from "./PriceSpark";
+import { ExpertModeToggle, SmartnessBadge, SmartnessMeter, TIER_COLORS, useExpertMode } from "../lib/expertMode";
 
-type Point = { at: string; price_in: number; price_out: number; providers: number };
+export { PriceChart, Spark };
+
+type Point = PricePoint;
 type MarketModel = LocalModel & { market_in: number; market_out: number; online: number; available: number; best_in: number | null; best_out: number | null;
   sellers: { name: string; available: boolean; price_in: number; price_out: number; mode: string; spec?: { params: string; quant: string; ctx: number } | null }[]; history: Point[] };
+type TierSummary = {
+  id: SmartnessTier;
+  level: 1 | 2 | 3 | 4;
+  label: string;
+  short: string;
+  blurb: string;
+  model_id: string;
+  models: string[];
+  online: number;
+  available: number;
+  best_in: number | null;
+  best_out: number | null;
+  min_market_out: number;
+  max_market_out: number;
+  max_ctx: number;
+};
 type Info = { hardware: Hardware; ollama: { installed: boolean; running: boolean; version: string }; local: { name: string; size: number }[];
   share: { enabled: boolean; idleOnly: boolean; optimise: boolean; models: { id: string; tag: string; ctx: number }[] }; state: { serves: string[]; available: boolean }; platform: string; compliance?: Compliance };
 type Check = { ok: boolean; state: "checking" | "verified" | "failed"; reason: string; params: string; quant: string; ctx: number; max_ctx: number; format: string };
@@ -19,9 +49,8 @@ type Offer = { model_id: string; mode: "under" | "market" | "fixed"; price_in: n
 type Mine = { offers: Offer[]; earnings: { calls: number; earned: number; calls_24h: number; earned_24h: number; tokens: number } };
 type Pull = { total: number; completed: number; status: string; error?: string };
 
-const MINT = "#b8f6dd";
 const prov = (): any => (typeof window !== "undefined" ? (window as any).verxlNative?.provider : null);
-const usd = (v: number | null | undefined, d = 3) => (v == null ? "—" : `$${Number(v).toFixed(v < 0.01 && v > 0 ? 4 : d)}`);
+const usd = fmtUsdPrice;
 const gb = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} GB`;
 const kctx = (n: number) => `${Math.round(n / 1024)}k`;
 const sameTag = (a: string, b: string) => {
@@ -30,76 +59,16 @@ const sameTag = (a: string, b: string) => {
 };
 const FILTERS: { id: string; label: string; test: (m: LocalModel) => boolean }[] = [
   { id: "all", label: "All", test: () => true },
-  { id: "pick", label: "Recommended", test: (m) => Boolean(m.pick) },
-  { id: "uncensored", label: "Uncensored", test: (m) => Boolean(m.uncensored) },
-  { id: "standard", label: "Standard", test: (m) => !m.uncensored },
-  { id: "small", label: "Small & fast", test: (m) => m.kinds.includes("small") },
+  { id: "pick", label: "Top picks", test: (m) => Boolean(m.pick) },
+  { id: "tier:quick", label: "L1 Quick", test: (m) => m.tier === "quick" },
+  { id: "tier:balanced", label: "L2 Balanced", test: (m) => m.tier === "balanced" },
+  { id: "tier:smart", label: "L3 Smart", test: (m) => m.tier === "smart" },
+  { id: "tier:flagship", label: "L4 Max", test: (m) => m.tier === "flagship" },
   { id: "coding", label: "Coding", test: (m) => m.kinds.includes("coding") },
   { id: "reasoning", label: "Reasoning", test: (m) => m.kinds.includes("reasoning") },
-  { id: "vision", label: "Sees images", test: (m) => m.kinds.includes("vision") },
+  { id: "vision", label: "Vision", test: (m) => m.kinds.includes("vision") },
+  { id: "uncensored", label: "Uncensored", test: (m) => Boolean(m.uncensored) },
 ];
-
-// ---------------------------------------------------------------- charts
-export const Spark: React.FC<{ pts: Point[]; now: number }> = ({ pts, now }) => {
-  const vals = pts.length >= 2 ? pts.map((p) => p.price_out) : [now, now];
-  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || hi * 0.2 || 1;
-  const d = vals.map((v, i) => `${i ? "L" : "M"}${(i / (vals.length - 1)) * 100},${28 - ((v - lo) / span) * 24 - 2}`).join(" ");
-  return (
-    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-7 w-full" aria-hidden>
-      <path d={`${d} L100,30 L0,30 Z`} fill="rgba(184,246,221,0.08)" />
-      <path d={d} fill="none" stroke={MINT} strokeWidth="1.2" vectorEffect="non-scaling-stroke" strokeDasharray={pts.length >= 2 ? undefined : "3 3"} />
-    </svg>
-  );
-};
-
-/** OpenRouter-style price history: output and input price per 1M tokens over 30 days, people sharing as bars. */
-export const PriceChart: React.FC<{ m: Pick<MarketModel, "name" | "history" | "market_in" | "market_out" | "online"> }> = ({ m }) => {
-  const [hover, setHover] = useState<number | null>(null);
-  const pts: Point[] = m.history.length ? m.history : [{ at: new Date().toISOString(), price_in: m.market_in, price_out: m.market_out, providers: m.online }];
-  const W = 640, H = 200, P = { l: 48, r: 12, t: 12, b: 26 };
-  const t0 = Date.parse(pts[0].at), t1 = Math.max(Date.parse(pts[pts.length - 1].at), t0 + 3600e3);
-  const hi = Math.max(...pts.map((p) => Math.max(p.price_out, p.price_in))) * 1.15 || 1;
-  const maxProv = Math.max(1, ...pts.map((p) => p.providers));
-  const x = (t: string) => P.l + ((Date.parse(t) - t0) / (t1 - t0)) * (W - P.l - P.r);
-  const y = (v: number) => H - P.b - (v / hi) * (H - P.t - P.b);
-  const line = (k: "price_in" | "price_out") => pts.map((p, i) => `${i ? "L" : "M"}${pts.length === 1 ? (i ? W - P.r : P.l) : x(p.at)},${y(p[k])}`).join(" ") + (pts.length === 1 ? ` L${W - P.r},${y(pts[0][k])}` : "");
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => hi * f);
-  const hp = hover != null ? pts[hover] : null;
-  return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${m.name} price history`}
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => {
-          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-          const px = ((e.clientX - r.left) / r.width) * W;
-          let best = 0, bd = Infinity; pts.forEach((p, i) => { const dd = Math.abs(x(p.at) - px); if (dd < bd) { bd = dd; best = i; } });
-          setHover(best);
-        }}>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.06)" />
-            <text x={P.l - 6} y={y(v) + 3} textAnchor="end" fontSize="9" fill="#65737b" fontFamily="monospace">${v.toFixed(v < 0.1 ? 3 : 2)}</text>
-          </g>
-        ))}
-        {pts.map((p, i) => (
-          <rect key={i} x={(pts.length === 1 ? P.l : x(p.at)) - 2} width={4} y={H - P.b - (p.providers / maxProv) * 30} height={(p.providers / maxProv) * 30} fill="rgba(154,184,217,0.25)" />
-        ))}
-        <path d={line("price_in")} fill="none" stroke="#9ab8d9" strokeWidth="1.5" />
-        <path d={line("price_out")} fill="none" stroke={MINT} strokeWidth="2" />
-        {hp && <line x1={x(hp.at)} x2={x(hp.at)} y1={P.t} y2={H - P.b} stroke="rgba(255,255,255,0.25)" strokeDasharray="2 3" />}
-        <text x={P.l} y={H - 8} fontSize="9" fill="#65737b" fontFamily="monospace">{new Date(t0).toLocaleDateString()}</text>
-        <text x={W - P.r} y={H - 8} textAnchor="end" fontSize="9" fill="#65737b" fontFamily="monospace">{pts.length > 1 ? new Date(t1).toLocaleDateString() : "now"}</text>
-      </svg>
-      <div className="mt-1 flex flex-wrap gap-4 text-[11.5px] text-[#8b989e]">
-        <span><span className="mr-1 inline-block h-[2px] w-3 align-middle" style={{ background: MINT }} />output / 1M</span>
-        <span><span className="mr-1 inline-block h-[2px] w-3 align-middle bg-[#9ab8d9]" />input / 1M</span>
-        <span><span className="mr-1 inline-block h-2 w-2 align-middle bg-[#9ab8d9]/30" />people sharing</span>
-        {hp ? <span className="text-white">{new Date(hp.at).toLocaleString()} · {usd(hp.price_in)} in · {usd(hp.price_out)} out · {hp.providers} sharing</span>
-          : m.history.length < 2 && <span>History builds up hour by hour while people share it.</span>}
-      </div>
-    </div>
-  );
-};
 
 const Switch: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }> = ({ on, onChange, label, disabled }) => (
   <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
@@ -111,7 +80,10 @@ const Switch: React.FC<{ on: boolean; onChange: (v: boolean) => void; label: str
 // ---------------------------------------------------------------- page
 export const SharePage: React.FC = () => {
   const { token } = useAuth();
+  const [expert, setExpert] = useExpertMode();
   const [market, setMarket] = useState<MarketModel[] | null>(null);
+  const [tiers, setTiers] = useState<TierSummary[] | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
   const [pulls, setPulls] = useState<Record<string, Pull>>({});
@@ -132,7 +104,14 @@ export const SharePage: React.FC = () => {
   }, [token]);
 
   const loadMarket = useCallback(async () => {
-    try { const r = await fetch("/api/market", { cache: "no-store" }); const j: any = await r.json(); setMarket(j.models || []); } catch { setMarket((x) => x || []); }
+    try {
+      const r = await fetch("/api/market", { cache: "no-store" });
+      const j: any = await r.json();
+      setMarket(j.models || []);
+      if (Array.isArray(j.tiers)) setTiers(j.tiers);
+    } catch {
+      setMarket((x) => x || []);
+    }
   }, []);
   const loadInfo = useCallback(async () => { if (prov()) try { setInfo(await prov().info()); } catch (e: any) { setErr(String(e?.message || e)); } }, []);
   const loadMine = useCallback(async () => {
@@ -212,8 +191,9 @@ export const SharePage: React.FC = () => {
             <span className="flex items-center gap-1.5">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "shared" ? (checkOf(m.id)?.state === "failed" ? "bg-[#d99a9a]" : live && checkOf(m.id)?.ok ? "bg-[#b8f6dd]" : "bg-[#d9c99a]") : st === "downloaded" ? "bg-white/50" : "bg-white/10"}`} />
               <span className="truncate text-[13px] text-white">{m.name}</span>
-              {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 text-[11px] text-[#b8f6dd]">pick</span>}
-              {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 text-[11px] text-[#d9c99a]">uncensored</span>}
+              <SmartnessBadge tier={m.tier} level={m.smartness} compact />
+              {m.pick && <span className="shrink-0 bg-[#b8f6dd]/12 px-1 text-[10.5px] text-[#b8f6dd]">pick</span>}
+              {m.uncensored && <span className="shrink-0 bg-[#d9c99a]/12 px-1 text-[10.5px] text-[#d9c99a]">uncensored</span>}
             </span>
             {st === "pulling" ? <span className="mt-1 block"><span className="block h-1 bg-white/10"><span className="block h-full bg-[#b8f6dd]" style={{ width: `${p.total ? (p.completed / p.total) * 100 : 6}%` }} /></span></span>
               : <span className="mt-0.5 block truncate text-[11.5px] text-[#65737b]">{st === "shared" ? (checkOf(m.id)?.ok ? "Shared · verified" : checkOf(m.id)?.state === "failed" ? "Not offered · see why" : "Shared · checking") : st === "downloaded" ? "Downloaded" : ok ? m.maker : `Needs ${gb(m.mem)}`}{m.available ? ` · ${m.available} sharing` : ""}</span>}
@@ -324,7 +304,10 @@ export const SharePage: React.FC = () => {
         {cur ? (
           <aside className="flex min-h-0 flex-col border-l border-white/[0.07]">
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <div className="text-[17px] leading-tight text-white">{cur.name}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="text-[17px] leading-tight text-white">{cur.name}</div>
+                <SmartnessBadge tier={cur.tier} level={cur.smartness} />
+              </div>
               <div className="mt-1 text-[12px] text-[#65737b]">{cur.maker} · {cur.tag}</div>
               <p className="mt-2 text-[12.5px] leading-5 text-[#8b989e]">{cur.blurb}</p>
               <div className="mt-3 grid grid-cols-3 gap-px overflow-hidden border border-white/[0.07] bg-white/[0.07]">
@@ -393,6 +376,40 @@ export const SharePage: React.FC = () => {
   const sharingNow = (market || []).reduce((n, m) => n + m.online, 0);
   const modelsLive = (market || []).filter((m) => m.available > 0).length;
   const cheapest = (market || []).filter((m) => m.best_out != null).sort((a, b) => (a.best_out! - b.best_out!))[0];
+  const tierCards: TierSummary[] = useMemo(() => {
+    if (tiers && tiers.length > 0) return tiers;
+    const base = market || [];
+    return SMARTNESS_TIERS.map((t) => {
+      const tModels = LOCAL_MODELS.filter((m) => m.tier === t.id);
+      const mks = tModels.map((m) => base.find((x) => x.id === m.id)).filter(Boolean) as MarketModel[];
+      const online = mks.reduce((s, x) => s + x.online, 0);
+      const available = mks.reduce((s, x) => s + x.available, 0);
+      const bestOut = mks.map((x) => x.best_out).filter((v): v is number => v != null).sort((a, b) => a - b)[0] ?? null;
+      const bestIn = mks.map((x) => x.best_in).filter((v): v is number => v != null).sort((a, b) => a - b)[0] ?? null;
+      const outs = mks.length ? mks.map((x) => x.market_out) : tModels.map((m) => m.ref[1]);
+      return {
+        id: t.id,
+        level: t.level,
+        label: t.label,
+        short: t.short,
+        blurb: t.blurb,
+        model_id: t.modelId,
+        models: tModels.map((m) => m.id),
+        online,
+        available,
+        best_in: bestIn,
+        best_out: bestOut,
+        min_market_out: Math.min(...outs),
+        max_market_out: Math.max(...outs),
+        max_ctx: Math.max(...tModels.map((m) => m.maxCtx)),
+      };
+    });
+  }, [tiers, market]);
+  const copyId = (id: string) => {
+    navigator.clipboard?.writeText(id);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1400);
+  };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-8 sm:px-6">
@@ -514,17 +531,103 @@ export const SharePage: React.FC = () => {
       <section id="market" className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-[24px] text-white">{inApp ? "Models for this computer" : "The market"}</h2>
-            <p className="mt-1 text-[13px] text-[#8b989e]">{inApp ? "Download, share and price. What fits your memory comes first." : "What people share right now, at what price. Call any of them as local/<model> with your Verxl key."}</p>
+            <h2 className="text-[24px] text-white">{inApp ? "Models for this computer" : expert ? "Curated shared models" : "Pick by smartness level"}</h2>
+            <p className="mt-1 text-[13px] text-[#8b989e]">
+              {inApp
+                ? "Download, share and price. What fits your memory comes first."
+                : expert
+                ? "Only the best open-weight models worth sharing. Call any of them directly as local/<model>."
+                : "Skip model jargon: pick a smartness level and Verxl routes to the best available shared model automatically."}
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {[...(hw ? [{ id: "fits", label: "Fits this computer" }] : []), ...FILTERS].map((f) => (
-              <button key={f.id} type="button" onClick={() => setFilter(f.id)}
-                className={`border px-2.5 py-1 font-mono text-[10.5px] ${filter === f.id ? "border-[#b8f6dd] bg-[#b8f6dd] text-[#070a0f]" : "border-white/15 text-[#a9b6b2] hover:border-white/35"}`}>{f.label}</button>
-            ))}
+          {!inApp && <ExpertModeToggle expert={expert} onChange={setExpert} />}
+        </div>
+
+        {/* Simple (Casual) view: 4 clean Smartness Level cards */}
+        {!inApp && !expert && (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {tierCards.map((t) => {
+              const col = TIER_COLORS[t.id];
+              const priceRange =
+                t.best_out != null
+                  ? `${usd(t.best_out)} / 1M`
+                  : t.min_market_out === t.max_market_out
+                  ? `${usd(t.min_market_out)} / 1M`
+                  : `${usd(t.min_market_out)}–${usd(t.max_market_out)}`;
+              const tierModelNames = t.models
+                .map((id) => LOCAL_MODELS.find((m) => m.id === id)?.name)
+                .filter(Boolean);
+              return (
+                <article
+                  key={t.id}
+                  className="flex flex-col justify-between rounded-[3px] border border-white/10 bg-[#0a0f14] p-4 transition hover:border-white/25"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] ${col.text}`}>
+                        <SmartnessMeter level={t.level} tier={t.id} />
+                        <span>{t.short}</span>
+                      </span>
+                      <span className="text-[11px] text-[#8b989e]">
+                        <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full ${t.available ? "bg-[#b8f6dd]" : "bg-white/20"}`} />
+                        {t.available ? `${t.available} live` : t.online ? `${t.online} paused` : "0 online"}
+                      </span>
+                    </div>
+                    <h3 className="mt-2.5 text-[18px] font-medium text-white">{t.label}</h3>
+                    <p className="mt-1 text-[12.5px] leading-5 text-[#8b989e]">{t.blurb}</p>
+                    <div className="mt-3 flex flex-wrap gap-1">
+                      {tierModelNames.map((nm) => (
+                        <span key={nm} className="border border-white/[0.07] bg-white/[0.02] px-1.5 py-0.5 text-[10.5px] text-[#a9b6b2]">
+                          {nm}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-4 space-y-2 border-t border-white/[0.07] pt-3">
+                    <div className="flex items-baseline justify-between text-[12px]">
+                      <span className="text-[#65737b]">{t.best_out != null ? "Cheapest live" : "Market est."}</span>
+                      <span className="font-mono text-white">{priceRange}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <code className="min-w-0 flex-1 truncate border border-white/10 bg-[#070a0f] px-2 py-1 font-mono text-[11px] text-[#c9d3d1]">
+                        {t.model_id}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => copyId(t.model_id)}
+                        className="shrink-0 border border-white/15 px-2 py-1 font-mono text-[10.5px] text-[#b8f6dd] hover:border-[#b8f6dd]"
+                      >
+                        {copiedId === t.model_id ? "Copied" : "Copy"}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
+        )}
+
+        <div className={`flex flex-wrap items-center justify-between gap-2 ${!inApp && !expert ? "mt-7 border-t border-white/[0.07] pt-5" : "mt-4"}`}>
+          {!inApp && !expert && (
+            <div className="text-[12.5px] text-[#8b989e]">
+              {LOCAL_MODELS.length} curated open-weight models power these 4 levels.{" "}
+              <button type="button" onClick={() => setExpert(true)} className="text-[#b8f6dd] underline hover:text-white">
+                Switch to Expert view
+              </button>{" "}
+              for exact model IDs, VRAM requirements, and 30-day pricing history.
+            </div>
+          )}
+          {(inApp || expert) && (
+            <div className="flex flex-wrap gap-1.5">
+              {[...(hw ? [{ id: "fits", label: "Fits this computer" }] : []), ...FILTERS].map((f) => (
+                <button key={f.id} type="button" onClick={() => setFilter(f.id)}
+                  className={`border px-2.5 py-1 font-mono text-[10.5px] ${filter === f.id ? "border-[#b8f6dd] bg-[#b8f6dd] text-[#070a0f]" : "border-white/15 text-[#a9b6b2] hover:border-white/35"}`}>{f.label}</button>
+              ))}
+            </div>
+          )}
         </div>
         {err && <div className="mt-3 text-[12.5px] text-[#d99a9a]">{err}</div>}
+        {(inApp || expert) && (
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((m) => {
             const ok = hw ? fits(m, hw) : true;
@@ -540,9 +643,9 @@ export const SharePage: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[15px] text-white">{m.name}</span>
-                        {m.pick && <span className="bg-[#b8f6dd]/15 px-1.5 py-0.5 text-[11px] text-[#b8f6dd]">Pick</span>}
-                        {m.uncensored ? <span className="bg-[#d9c99a]/15 px-1.5 py-0.5 text-[11px] text-[#d9c99a]">Uncensored</span>
-                          : <span className="bg-white/5 px-1.5 py-0.5 text-[11px] text-[#8b989e]">Standard</span>}
+                        <SmartnessBadge tier={m.tier} level={m.smartness} compact />
+                        {m.pick && <span className="bg-[#b8f6dd]/15 px-1.5 py-0.5 text-[10.5px] text-[#b8f6dd]">Pick</span>}
+                        {m.uncensored && <span className="bg-[#d9c99a]/15 px-1.5 py-0.5 text-[10.5px] text-[#d9c99a]">Uncensored</span>}
                       </div>
                       <div className="mt-0.5 text-[12px] text-[#65737b]">{m.maker} · {gb(m.size)} download · needs {gb(m.mem)}</div>
                     </div>
@@ -637,6 +740,7 @@ export const SharePage: React.FC = () => {
             );
           })}
         </div>
+        )}
       </section>
 
       {/* ---------------- hidden admin-only: share non-Ollama, Routing providers/routes, and official providers */}

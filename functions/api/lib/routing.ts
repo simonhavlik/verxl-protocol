@@ -14,7 +14,7 @@
 
 import { SUMMARY_PROMPT, approxJsonChars, fitContext } from "./compact";
 import { contextOf, fmtCtx } from "./context";
-import { queryPg, execPg, queryPgDirect, execPgDirect, withPgClient } from "./db";
+import { execPg, queryPgDirect, execPgDirect, withPgClient } from "./db";
 import { hashSha256, verifySessionToken } from "./auth";
 import { thinkFor, withoutThink } from "./think";
 import { ChatGPTError, asSSE, complete as chatgptComplete, egressFrom, refreshIfNeeded, type ChatGPTTokens } from "./chatgpt";
@@ -1042,83 +1042,108 @@ export async function routeProfile(
 export async function routingStats(userId: string, hours: number) {
   const h = Math.max(1, Math.min(24 * 30, Math.floor(hours)));
   const params = [userId, `${h} hours`];
-  const [models, providers, apps, profiles, timeline, recentFails] = await Promise.all([
-    queryPg(
-      `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, e.model,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
-              count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
-              count(*) FILTER (WHERE outcome = 'refused') AS refused,
-              count(*) FILTER (WHERE outcome IN ('server_error','client_error','gone','error')) AS errors,
-              count(*) FILTER (WHERE outcome = 'timeout') AS timeouts,
-              count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
-              count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome = 'busy') AS busy,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS hits_1h,
-              round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
-              percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
-              percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
-              max(e.created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
-              max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS last_fail
-         FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
-        GROUP BY 1, 2, 3 ORDER BY attempts DESC`, params),
-    queryPg(
-      `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, p.preset, p.per_min, p.per_hour, p.per_day,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
-              count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
-              count(*) FILTER (WHERE outcome = 'refused') AS refused,
-              count(*) FILTER (WHERE outcome = 'skip') AS skipped,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 minute') AS used_min,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS used_hour,
-              count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 day') AS used_day
-         FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
-        GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`, params),
-    queryPg(
-      `SELECT COALESCE(app, 'unknown') AS app,
-              count(*) FILTER (WHERE outcome = 'ok') AS served,
-              count(*) FILTER (WHERE outcome = 'exhausted') AS failed,
-              percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS median_ms,
-              array_agg(DISTINCT profile) AS profiles, max(created_at) AS last
-         FROM routing_events WHERE user_id = $1 AND created_at > now() - $2::interval
-        GROUP BY 1 ORDER BY served DESC`, params),
-    queryPg(
-      `SELECT profile, count(*) FILTER (WHERE outcome = 'ok') AS served, count(*) FILTER (WHERE outcome = 'exhausted') AS failed,
-              percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS median_ms
-         FROM routing_events WHERE user_id = $1 AND created_at > now() - $2::interval GROUP BY 1`, params),
-    queryPg(
-      `SELECT date_trunc('hour', e.created_at) AS hour, COALESCE(p.name, e.provider_id, 'none') AS provider,
-              count(*) FILTER (WHERE outcome = 'ok') AS ok,
-              count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS failed
-         FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval
-        GROUP BY 1, 2 ORDER BY 1`, params),
-    queryPg(
-      `SELECT e.created_at, COALESCE(p.name, e.provider_id) AS provider, e.model, e.outcome, e.status_code, e.detail, e.app, e.profile
-         FROM routing_events e LEFT JOIN routing_providers p ON p.id = e.provider_id
-        WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')
-        ORDER BY e.created_at DESC LIMIT 30`, params),
-  ]);
-  // Day-by-day history for the whole period (hourly buckets are only useful for a day or two).
-  const daily = await queryPg(
-    `SELECT date_trunc('day', created_at) AS day,
-            count(*) FILTER (WHERE outcome = 'ok') AS ok,
-            count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','busy','too_long')) AS failed
-       FROM routing_events WHERE user_id = $1 AND created_at > now() - $2::interval AND provider_id IS NOT NULL
-      GROUP BY 1 ORDER BY 1`, params);
-  // Last few attempts per model, newest first: a model whose recent tries all failed is flagged even
-  // when it was fine earlier in the period (free models get retired without notice).
-  const lastTries = await queryPg<{ provider_id: string; model: string; outcomes: string[]; status_codes: (number | null)[]; details: (string | null)[] }>(
-    `SELECT provider_id, model, array_agg(outcome ORDER BY created_at DESC) AS outcomes,
-            array_agg(status_code ORDER BY created_at DESC) AS status_codes, array_agg(detail ORDER BY created_at DESC) AS details
-       FROM (SELECT provider_id, model, outcome, status_code, detail, created_at,
-                    row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS n
-               FROM routing_events
-              WHERE user_id = $1 AND provider_id IS NOT NULL AND created_at > now() - interval '30 days'
-                AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')) t
-      WHERE n <= 5 GROUP BY 1, 2`, [userId]);
+  const { models, providers, apps, profiles, timeline, recentFails, daily, lastTries } = await withPgClient(async (client) => {
+    const [mR, pR, aR, prR, tR, fR, dR, lR] = await Promise.all([
+      client.query(
+        `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, e.model,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
+                count(*) FILTER (WHERE outcome = 'ok') AS ok,
+                count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
+                count(*) FILTER (WHERE outcome = 'refused') AS refused,
+                count(*) FILTER (WHERE outcome IN ('server_error','client_error','gone','error')) AS errors,
+                count(*) FILTER (WHERE outcome = 'timeout') AS timeouts,
+                count(*) FILTER (WHERE outcome = 'bad_answer') AS bad_answers,
+                count(*) FILTER (WHERE outcome = 'skip') AS skipped,
+                count(*) FILTER (WHERE outcome = 'busy') AS busy,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS hits_1h,
+                round(avg(latency_ms) FILTER (WHERE outcome = 'ok'))::int AS ttft_avg_ms,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_median_ms,
+                percentile_cont(0.9) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS ttft_p90_ms,
+                max(e.created_at) FILTER (WHERE outcome = 'ok') AS last_ok,
+                max(e.created_at) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS last_fail
+           FROM verxl.routing_events e LEFT JOIN verxl.routing_providers p ON p.id = e.provider_id
+          WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
+          GROUP BY 1, 2, 3 ORDER BY attempts DESC`,
+        params
+      ),
+      client.query(
+        `SELECT e.provider_id, COALESCE(p.name, e.provider_id) AS provider, p.preset, p.per_min, p.per_hour, p.per_day,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long')) AS attempts,
+                count(*) FILTER (WHERE outcome = 'ok') AS ok,
+                count(*) FILTER (WHERE outcome = 'rate_limited') AS rate_limited,
+                count(*) FILTER (WHERE outcome = 'refused') AS refused,
+                count(*) FILTER (WHERE outcome = 'skip') AS skipped,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 minute') AS used_min,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 hour') AS used_hour,
+                count(*) FILTER (WHERE outcome NOT IN ('skip','handoff','retry','compacted','too_long') AND e.created_at > now() - interval '1 day') AS used_day
+           FROM verxl.routing_events e LEFT JOIN verxl.routing_providers p ON p.id = e.provider_id
+          WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.provider_id IS NOT NULL
+          GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY attempts DESC`,
+        params
+      ),
+      client.query(
+        `SELECT COALESCE(app, 'unknown') AS app,
+                count(*) FILTER (WHERE outcome = 'ok') AS served,
+                count(*) FILTER (WHERE outcome = 'exhausted') AS failed,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS median_ms,
+                array_agg(DISTINCT profile) AS profiles, max(created_at) AS last
+           FROM verxl.routing_events WHERE user_id = $1 AND created_at > now() - $2::interval
+          GROUP BY 1 ORDER BY served DESC`,
+        params
+      ),
+      client.query(
+        `SELECT profile, count(*) FILTER (WHERE outcome = 'ok') AS served, count(*) FILTER (WHERE outcome = 'exhausted') AS failed,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'ok') AS median_ms
+           FROM verxl.routing_events WHERE user_id = $1 AND created_at > now() - $2::interval GROUP BY 1`,
+        params
+      ),
+      client.query(
+        `SELECT date_trunc('hour', e.created_at) AS hour, COALESCE(p.name, e.provider_id, 'none') AS provider,
+                count(*) FILTER (WHERE outcome = 'ok') AS ok,
+                count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')) AS failed
+           FROM verxl.routing_events e LEFT JOIN verxl.routing_providers p ON p.id = e.provider_id
+          WHERE e.user_id = $1 AND e.created_at > now() - $2::interval
+          GROUP BY 1, 2 ORDER BY 1`,
+        params
+      ),
+      client.query(
+        `SELECT e.created_at, COALESCE(p.name, e.provider_id) AS provider, e.model, e.outcome, e.status_code, e.detail, e.app, e.profile
+           FROM verxl.routing_events e LEFT JOIN verxl.routing_providers p ON p.id = e.provider_id
+          WHERE e.user_id = $1 AND e.created_at > now() - $2::interval AND e.outcome NOT IN ('ok','skip','handoff','retry','compacted','too_long')
+          ORDER BY e.created_at DESC LIMIT 30`,
+        params
+      ),
+      client.query(
+        `SELECT date_trunc('day', created_at) AS day,
+                count(*) FILTER (WHERE outcome = 'ok') AS ok,
+                count(*) FILTER (WHERE outcome NOT IN ('ok','skip','handoff','retry','compacted','busy','too_long')) AS failed
+           FROM verxl.routing_events WHERE user_id = $1 AND created_at > now() - $2::interval AND provider_id IS NOT NULL
+          GROUP BY 1 ORDER BY 1`,
+        params
+      ),
+      client.query(
+        `SELECT provider_id, model, array_agg(outcome ORDER BY created_at DESC) AS outcomes,
+                array_agg(status_code ORDER BY created_at DESC) AS status_codes, array_agg(detail ORDER BY created_at DESC) AS details
+           FROM (SELECT provider_id, model, outcome, status_code, detail, created_at,
+                        row_number() OVER (PARTITION BY provider_id, model ORDER BY created_at DESC) AS n
+                   FROM verxl.routing_events
+                  WHERE user_id = $1 AND provider_id IS NOT NULL AND created_at > now() - interval '30 days'
+                    AND outcome NOT IN ('skip','handoff','retry','compacted','busy','too_long')) t
+          WHERE n <= 5 GROUP BY 1, 2`,
+        [userId]
+      ),
+    ]);
+    return {
+      models: mR.rows,
+      providers: pR.rows,
+      apps: aR.rows,
+      profiles: prR.rows,
+      timeline: tR.rows,
+      recentFails: fR.rows,
+      daily: dR.rows,
+      lastTries: lR.rows as { provider_id: string; model: string; outcomes: string[]; status_codes: (number | null)[]; details: (string | null)[] }[],
+    };
+  }, { setSearchPath: false });
   const tries = new Map(lastTries.map((r) => [`${r.provider_id}|${r.model}`, r]));
   for (const m of models as any[]) {
     Object.assign(m, modelStatus(m, tries.get(`${m.provider_id}|${m.model}`)));
