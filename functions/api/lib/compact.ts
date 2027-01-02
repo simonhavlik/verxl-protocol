@@ -11,7 +11,11 @@ export type Summarize = (text: string, maxTokens: number) => Promise<string>;
 export function approxJsonChars(v: any, depth = 0): number {
   if (v == null) return 4;
   const t = typeof v;
-  if (t === "string") return v.length + 2;
+  if (t === "string") {
+    // Base64 image data URIs cost ~1-2k tokens, not hundreds of thousands of text tokens.
+    if (v.length > 512 && v.startsWith("data:image/")) return 4000;
+    return v.length + 2;
+  }
   if (t === "number" || t === "boolean") return 8;
   if (depth > 8) return 16;
   if (Array.isArray(v)) {

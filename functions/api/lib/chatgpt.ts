@@ -82,12 +82,35 @@ export async function refreshIfNeeded(t: ChatGPTTokens): Promise<ChatGPTTokens |
 const textOf = (c: any): string => typeof c === "string" ? c : Array.isArray(c)
   ? c.filter((p: any) => p && ["text", "input_text", "output_text"].includes(p.type)).map((p: any) => p.text || "").join("\n") : c == null ? "" : String(c);
 
+const userContentOf = (c: any): any[] => {
+  if (typeof c === "string") return [{ type: "input_text", text: c }];
+  if (!Array.isArray(c)) return [{ type: "input_text", text: c == null ? "" : String(c) }];
+  const out: any[] = [];
+  for (const p of c) {
+    if (!p) continue;
+    if (typeof p === "string") {
+      out.push({ type: "input_text", text: p });
+    } else if (["text", "input_text", "output_text"].includes(p.type)) {
+      out.push({ type: "input_text", text: p.text || "" });
+    } else if (p.type === "image_url" || p.type === "input_image") {
+      const url = typeof p.image_url === "string" ? p.image_url : p.image_url?.url;
+      if (url) {
+        const part: any = { type: "input_image", image_url: url };
+        const detail = typeof p.image_url === "object" ? p.image_url?.detail : p.detail;
+        if (detail && ["low", "high", "auto"].includes(detail)) part.detail = detail;
+        out.push(part);
+      }
+    }
+  }
+  return out.length ? out : [{ type: "input_text", text: "" }];
+};
+
 export function toResponses(req: any, model: string): any {
   const instructions: string[] = [];
   const items: any[] = [];
   for (const m of req.messages || []) {
     if (m.role === "system" || m.role === "developer") instructions.push(textOf(m.content));
-    else if (m.role === "user") items.push({ type: "message", role: "user", content: [{ type: "input_text", text: textOf(m.content) }] });
+    else if (m.role === "user") items.push({ type: "message", role: "user", content: userContentOf(m.content) });
     else if (m.role === "assistant") {
       const t = textOf(m.content);
       if (t) items.push({ type: "message", role: "assistant", content: [{ type: "output_text", text: t }] });
