@@ -462,7 +462,7 @@ export function buildCodeContextSnapshot(inp: CodeContextInput): ContextSnapshot
       label: "System & instructions",
       tokens: base.system,
       color: CATEGORY_COLORS.system,
-      detail: inp.viewingOffline ? "read-only prompt" : "AGENTS.md + tools",
+      detail: inp.viewingOffline ? "prompt" : "AGENTS.md",
     },
     {
       id: "memory",

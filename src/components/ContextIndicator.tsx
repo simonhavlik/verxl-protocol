@@ -274,9 +274,9 @@ export const ContextIndicator: React.FC<ContextIndicatorProps> = ({
                           opacity: empty ? 0.28 : 1,
                         }}
                       />
-                      <span className="truncate">{c.label}</span>
+                      <span className="shrink-0">{c.label}</span>
                       {c.detail && (
-                        <span className="shrink-0 font-mono text-[10px] text-[#65737b]">
+                        <span className="truncate font-mono text-[10px] text-[#65737b]">
                           · {c.detail}
                         </span>
                       )}
